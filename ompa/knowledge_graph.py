@@ -758,6 +758,7 @@ class KnowledgeGraph:
             rows = conn.execute(
                 f"""SELECT id, predicate, object, source_file FROM triples
                     WHERE subject = ? AND valid_to IS NULL AND source_file IS NOT NULL
+                      AND source_sha256 IS NOT NULL
                       AND predicate IN ({marks})""",  # nosec B608 - constant placeholders
                 (subject, *NOTE_DERIVED_PREDICATES),
             ).fetchall()
@@ -765,9 +766,19 @@ class KnowledgeGraph:
                 r
                 for r in rows
                 if (r["predicate"], r["object"]) not in asserted
-                # else: stated by another note that shares this name
-                and gone_or_this_note(r["source_file"])
+                # A row last stated by a namesake is a candidate too: whether
+                # any namesake still states it is checked below.
+                and (
+                    gone_or_this_note(r["source_file"])
+                    or (vault_path is not None and Path(r["source_file"]).stem == subject)
+                )
             ]
+            if stale and vault_path is not None:
+                # add_triple() keeps one row per fact and its source_file is the
+                # note that stated it last.  When two notes share a name, this
+                # one withdrawing a fact says nothing about the other.
+                elsewhere = self._stated_by_namesakes(subject, note_path, vault_path)
+                stale = [r for r in stale if (r["predicate"], r["object"]) not in elsewhere]
             if stale:
                 self._check("write")
             for r in stale:
@@ -788,6 +799,60 @@ class KnowledgeGraph:
                     },
                 )
         return len(closed)
+
+    @staticmethod
+    def _stated_by_namesakes(subject: str, note_path: Path, vault_path: Path) -> set:
+        """``(predicate, object)`` pairs stated by other notes named ``subject``.
+
+        Reads what populate_from_note() reads: wikilinks, tags, folders, date.
+        Only walked when a note withdraws a fact, which is rare.
+        """
+        from .vault import walk_notes
+
+        try:
+            this = note_path.resolve()
+        except OSError:
+            this = note_path
+        stated: set[tuple[str, str]] = set()
+        for path_str, _ in walk_notes(vault_path):
+            other = Path(path_str)
+            if other.stem != subject:
+                continue
+            try:
+                if other.resolve() == this:
+                    continue
+                raw = other.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            try:
+                import frontmatter as fm
+
+                post = fm.loads(raw)
+                content, metadata = post.content, dict(post.metadata)
+            except Exception:
+                content, metadata = raw, {}
+            for m in re.finditer(r"\[\[([^\]]+)\]\]", content):
+                target = m.group(1).split("|")[0].strip()
+                if target:
+                    stated.add(("links_to", target))
+            tags = metadata.get("tags", [])
+            if isinstance(tags, str):
+                tags = [t.strip() for t in tags.split(",") if t.strip()]
+            if isinstance(tags, list):
+                stated.update(
+                    ("has_tag", t.strip()) for t in tags if isinstance(t, str) and t.strip()
+                )
+            try:
+                parts = other.relative_to(vault_path).parts
+            except ValueError:
+                parts = ()
+            if len(parts) > 1:
+                stated.add(("in_folder", parts[0]))
+            if len(parts) > 2:
+                stated.add(("in_subfolder", f"{parts[0]}/{parts[1]}"))
+            if metadata.get("date"):
+                stated.add(("created_on", str(metadata["date"])[:10]))
+        return stated
 
     def populate_from_vault(self, vault_path: Path, exclude_patterns: list = None) -> int:
         """

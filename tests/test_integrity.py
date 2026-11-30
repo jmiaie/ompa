@@ -45,8 +45,16 @@ def test_retraction_keeps_history(tmp_path):
     note = tmp_path / "work" / "active" / "billing.md"
     note.parent.mkdir(parents=True, exist_ok=True)
     note.write_text("Owner is [[Alice]].\n", encoding="utf-8")
-    # the link was first recorded in January
-    ao.kg.add_triple("billing", "links_to", "Alice", valid_from="2026-01-10", source=str(note))
+    # the link was first read from the note in January (a fact read from a note
+    # carries the hash of what was read; one an agent adds does not)
+    ao.kg.add_triple(
+        "billing",
+        "links_to",
+        "Alice",
+        valid_from="2026-01-10",
+        source=str(note),
+        source_sha256="0" * 64,
+    )
 
     note.write_text("Owner is [[Bob]].\n", encoding="utf-8")
     ao.post_tool("edit", {"file_path": str(note)})

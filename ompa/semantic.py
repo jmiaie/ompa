@@ -693,20 +693,22 @@ class SemanticIndex:
         query: str,
         limit: int = 5,
         hybrid: bool = True,
+        max_limit: int = 100,
     ) -> list[SearchResult]:
         """
         Search the vault.
 
         Args:
             query: Search query
-            limit: Max results (capped at 100)
+            limit: Max results (capped at ``max_limit``, 100 unless a caller
+                that filters the ranking afterwards raises it)
             hybrid: fuse semantic + BM25 keyword rankings (reciprocal rank fusion)
                 if a keyword index is attached; semantic only if False
 
         Returns:
             List of SearchResult, best first
         """
-        limit = max(0, min(limit, 100))  # Cap to prevent DoS
+        limit = max(0, min(limit, max_limit))  # Cap to prevent DoS
         if limit == 0:
             return []
 
@@ -721,7 +723,7 @@ class SemanticIndex:
             # for the fused results that have none (the keyword-only hits).
             fused = fuse_rrf(
                 self._semantic_ranked(query, depth),
-                self.keyword_index.search(query, depth, excerpts=False),
+                self.keyword_index.search(query, depth, excerpts=False, max_limit=max(depth, 100)),
                 limit,
             )
             self.keyword_index.fill_excerpts(query, fused)
@@ -733,7 +735,7 @@ class SemanticIndex:
     def _keyword_search(self, query: str, limit: int) -> list[SearchResult]:
         """Keyword search: BM25 via the attached FTS5 index, else a substring scan."""
         if self.keyword_index is not None and getattr(self.keyword_index, "available", False):
-            return self.keyword_index.search(query, limit)
+            return self.keyword_index.search(query, limit, max_limit=max(limit, 100))
 
         query_lower = query.lower()
         results = []

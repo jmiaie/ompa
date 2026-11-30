@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import shutil
+import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -118,6 +119,13 @@ def walk_notes(
             stack.append((rel + name + os.sep, parts + (name,)))
 
 
+def _umask() -> int:
+    """The process umask (reading it means setting it, so set it straight back)."""
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
 def _safe_resolve(base: Path, untrusted: str) -> Path:
     """
     Resolve an untrusted path relative to a base directory.
@@ -219,12 +227,19 @@ class Note:
         post = frontmatter.Post(self.content, **self.frontmatter)
         # write through a symlink instead of replacing the link itself
         target = self.path.resolve() if self.path.is_symlink() else self.path
-        tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+        # mkstemp creates the file itself (O_EXCL) under a name nobody could
+        # have predicted.  The name used to be ".<note>.<pid>.tmp": a symlink
+        # left under that name was written through, to wherever it pointed,
+        # and two saves of one note in the same process shared the file.
+        fd, tmp_name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+        tmp = Path(tmp_name)
         try:
-            with open(tmp, "w", encoding="utf-8") as f:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(frontmatter.dumps(post))
             if target.exists():
                 shutil.copymode(target, tmp)
+            else:
+                os.chmod(tmp, 0o666 & ~_umask())  # mkstemp's 0600 → what open() gave
             os.replace(tmp, target)
         finally:
             tmp.unlink(missing_ok=True)

@@ -25,6 +25,10 @@ Measured on 10,000 notes (`benchmarks/README.md` section 5; 4 vCPU). Keyword-onl
 - `export_to_shared()` checks `read` on the personal vault before returning its preview. The check ran only on the export itself, so a principal denied `search` on the personal vault could still read the first 500 characters of a note through the preview.
 - The export sanitizer recognises current credential formats: `sk-proj-` and `sk-ant-` keys, GitHub tokens, Slack tokens, AWS and Google key ids, JWTs, bearer tokens, PEM private keys and `name = value` pairs such as `aws_secret_access_key`. It caught 1 of 8 of these before. Frontmatter is now sanitised too; it was exported untouched. Redaction is still best effort.
 - `post_tool()` only indexes notes that are inside one of the instance's vaults. It used to add whatever path the tool call named to the vault's knowledge graph and search index, so a file elsewhere on disk became searchable. In dual-vault mode a note in the personal vault is now indexed there rather than into the shared vault. A vault-relative path is accepted.
+- **`ao_write` checks where a name leads, not only how it is spelled.** `work/note.md` could be a symlink to a hidden or non-markdown file inside the vault and was written through.
+- **A null or non-string `vault_path` is refused.** It skipped the vault check and was then opened as the working directory.
+- **Note saves use an exclusively created temporary file.** The name was predictable (`.<note>.<pid>.tmp`), so a symlink left under it was written through to its target.
+- **The export sanitizer redacts a credential whatever YAML made of it.** `password: 123456` is an integer and was exported unchanged.
 
 ### Changed
 - **Retention ages notes by when they were written, not by their frontmatter `date`.** The date is part of the note, so the writer decided when the note expired: a note dated 2099 was never deleted, and a back-dated note (which `write(date=...)` creates on purpose) was deleted on the next run. Age is now the file's modification time, or the last write recorded in the audit log when that is earlier. Facts were already aged by recorded time. **Upgrade note:** notes imported with an old `date` but a recent mtime now expire later than before.
@@ -51,6 +55,13 @@ Measured on 10,000 notes (`benchmarks/README.md` section 5; 4 vCPU). Keyword-onl
 - `RsyncBackend` passes `--update`, so `pull` no longer replaces notes that are newer locally. The documented "pull, then push" overwrote local edits with the remote's older copies. `update=False` restores the old behaviour.
 - `RsyncBackend` counts files. `files_changed` counted rsync's header and summary lines, so a sync that sent nothing reported changes and every count was a few too high, and `status()` left out any note whose name began with "sent", "total" or "sending". Counts now come from rsync's itemized output: files sent and files deleted, not folders.
 - **Folder exclusions match path components.** `.git`, `.claude` and `thinking` were matched as substrings of the absolute path, so a vault stored under `~/.claude/`, `.github/` or any directory containing "thinking" indexed no notes at all (empty search, empty knowledge graph, empty audit baseline), and a note named `Rethinking auth.md` was skipped. New helper `ompa.vault.is_excluded()`; a pattern may also name a folder path such as `work/archive`.
+- `search(wing=…)` and `search(room=…)` look as far down the ranking as it takes. With a hundred better-ranked notes elsewhere, a match in the wing asked for was never reached.
+- Two writers whose auto-named notes open the same way no longer land on one file: the name is claimed before the note is written.
+- `write(tags=[])` clears a note's tags; `tags=None` (and an MCP call without `tags`) keeps them. An empty list used to keep them too.
+- Graph retraction only closes facts that were read from a note (they carry the hash of what was read). A fact an agent added with the note as its `source` was closed as well. Facts read by versions before 1.1.0 carry no hash and are left as they are until a note states them again.
+- A fact that two notes with the same name both state stays current until both withdraw it.
+- A relative path given to `post_tool()` finds the note in the vault that has it, not the first vault it could belong to.
+- The refresh clock and the index cache treat one vault as one vault, however its path is spelled (relative, absolute, through a symlink), and an edit made without the embedding model always makes the next search check the vault.
 
 ---
 

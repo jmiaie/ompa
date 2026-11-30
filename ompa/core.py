@@ -48,6 +48,17 @@ def _index_key(vault_path: Path, note_path: Path) -> Path:
         return Path(note_path)
 
 
+def _same_place(path: Any) -> str:
+    """One spelling per file, for keys shared between instances.
+
+    A vault opened as "./vault", by its absolute path and through a symlink is
+    one vault: its refresh clock and cached index must not be three.
+    """
+    if not isinstance(path, str | os.PathLike) or not str(path):
+        return str(path)
+    return os.path.realpath(path)
+
+
 def _valid_iso(value: str) -> bool:
     from datetime import date as _date
 
@@ -291,7 +302,7 @@ class Ompa:
         """
         index_path = root / ".palace" / "semantic_index"
         cache = self._semantic_cache
-        key = str(index_path)
+        key = _same_place(index_path)
         if cache is not None:
             held = cache.get(key)
             if (
@@ -301,7 +312,11 @@ class Ompa:
             ):
                 held.keyword_index = keyword
                 return held
-            cache.pop(key, None)
+            if cache.pop(key, None) is not None:
+                # It may have held changes that were never saved (a write
+                # updates a loaded index in memory).  The copy on disk is older,
+                # so the vault has to be checked before the next ranking.
+                self._changed_behind_semantic(None, keyword, root)
         index = SemanticIndex(
             index_path=index_path,
             embedding_backend=self._embedding_backend,
@@ -320,7 +335,7 @@ class Ompa:
     def _forget_cached_semantic(self, root: Path) -> None:
         """Drop a vault's index from the shared cache (after erasure or deletion)."""
         if self._semantic_cache is not None:
-            self._semantic_cache.pop(str(Path(root) / ".palace" / "semantic_index"), None)
+            self._semantic_cache.pop(_same_place(Path(root) / ".palace" / "semantic_index"), None)
 
     @property
     def semantic(self) -> SemanticIndex | None:
@@ -425,6 +440,10 @@ class Ompa:
         if self.personal_vault is not None:
             roots.append(("personal", self.personal_vault.vault_path))
         candidates = [raw] if raw.is_absolute() else [raw, *(root / raw for _, root in roots)]
+        # A relative path names a file in whichever vault has it.  The first
+        # vault it could belong to used to win, so a note that exists only in
+        # the personal vault was looked for in the shared one and never found.
+        fallback: tuple[str, Path] | None = None
         for candidate in candidates:
             try:
                 resolved = candidate.resolve()
@@ -432,8 +451,10 @@ class Ompa:
                 continue
             for name, root in roots:
                 if resolved != root and root in resolved.parents:
-                    return name, resolved
-        return None
+                    if resolved.exists():
+                        return name, resolved
+                    fallback = fallback or (name, resolved)
+        return fallback
 
     def pre_compact(self, transcript: str) -> HookResult:
         """Run pre-compact hook before context compaction."""
@@ -529,7 +550,7 @@ class Ompa:
         except Exception as e:
             logger.debug("Keyword index update failed for %s: %s", path, e)
         if not self._enable_semantic:
-            return
+            semantic = None  # not followed here: the next search has to catch up
         try:
             if semantic is not None:
                 semantic.update_file(key)
@@ -712,13 +733,45 @@ class Ompa:
         as a last resort (e.g. SQLite without FTS5, or no keyword hit).
         """
         self._maybe_refresh(semantic, vault.vault_path, keyword)
-        # A filter is applied after ranking, so look further down the ranking.
-        fetch = min(max(limit * 10, 50), 100) if (wing or room) else limit
-        results: list[SearchResult] = []
-        if semantic is not None and semantic.available and semantic.chunks:
-            results = semantic.search(query, fetch, hybrid)
-        elif keyword is not None and keyword.available:
-            results = keyword.search(query, fetch)
+        filtering = bool(wing or room)
+
+        def ranked(n: int) -> list[SearchResult]:
+            if semantic is not None and semantic.available and semantic.chunks:
+                return semantic.search(query, n, hybrid, max_limit=max(n, 100))
+            if keyword is not None and keyword.available:
+                return keyword.search(query, n, max_limit=max(n, 100))
+            return []
+
+        # Match against the path inside the vault.  The absolute path was
+        # used before, so a vault stored under ".../Orion/..." matched every
+        # note for wing="Orion"; and when nothing matched, the unfiltered
+        # results were returned as if they were in that wing.
+        def inside(r: SearchResult) -> str:
+            try:
+                return Path(r.path).resolve().relative_to(vault.vault_path).as_posix().lower()
+            except (ValueError, OSError):
+                return r.path.lower()
+
+        def kept(found: list[SearchResult]) -> list[SearchResult]:
+            if not filtering:
+                return found
+            return [
+                r
+                for r in found
+                if (not wing or wing.lower() in inside(r))
+                and (not room or room.lower() in inside(r))
+            ]
+
+        # A filter is applied after ranking, so look further down the ranking,
+        # and keep going while it is the depth that is short rather than the
+        # vault: with a hundred better-ranked notes in other wings, the first
+        # hundred results held none from the wing asked for and the search
+        # returned nothing.
+        fetch = max(limit * 10, 50) if filtering else limit
+        results = ranked(fetch)
+        while filtering and len(kept(results)) < limit and len(results) >= fetch:
+            fetch *= 8
+            results = ranked(fetch)
 
         if not results:
             notes = vault.search_by_name(query)
@@ -729,28 +782,10 @@ class Ompa:
                     score=1.0,
                     match_type="name",
                 )
-                for n in notes[:fetch]
+                for n in (notes if filtering else notes[:fetch])
             ]
 
-        if wing or room:
-            # Match against the path inside the vault.  The absolute path was
-            # used before, so a vault stored under ".../Orion/..." matched every
-            # note for wing="Orion"; and when nothing matched, the unfiltered
-            # results were returned as if they were in that wing.
-            def inside(r: SearchResult) -> str:
-                try:
-                    return Path(r.path).resolve().relative_to(vault.vault_path).as_posix().lower()
-                except (ValueError, OSError):
-                    return r.path.lower()
-
-            results = [
-                r
-                for r in results
-                if (not wing or wing.lower() in inside(r))
-                and (not room or room.lower() in inside(r))
-            ][:limit]
-
-        return results
+        return kept(results)[:limit] if filtering else results
 
     def _maybe_refresh(
         self,
@@ -766,8 +801,10 @@ class Ompa:
         # Keyed by where the indexes live, so instances that share a clock and a
         # vault share the check.  A refresh is saved, so the next instance loads it.
         key = (
-            str(getattr(semantic, "index_path", id(semantic))) if semantic is not None else "",
-            str(getattr(keyword, "db_path", id(keyword))) if keyword is not None else "",
+            _same_place(getattr(semantic, "index_path", id(semantic)))
+            if semantic is not None
+            else "",
+            _same_place(getattr(keyword, "db_path", id(keyword))) if keyword is not None else "",
         )
         last = self._last_refresh.get(key)
         if last is not None and now - last < self.index_refresh_interval:
@@ -808,7 +845,7 @@ class Ompa:
         index_dir = Path(root) / ".palace" / "semantic_index"
         if not ((index_dir / META_FILE).exists() or (index_dir / LEGACY_FILE).exists()):
             return
-        db = str(getattr(keyword, "db_path", ""))
+        db = _same_place(getattr(keyword, "db_path", ""))
         for key in [k for k in self._last_refresh if k[1] == db]:
             del self._last_refresh[key]
 
@@ -949,7 +986,7 @@ class Ompa:
         self,
         content: str,
         file_path: str = None,
-        tags: list[str] = None,
+        tags: list[str] | None = None,
         vault: str = None,
         date: str | None = None,
     ) -> dict:
@@ -962,7 +999,8 @@ class Ompa:
         Args:
             content: Note content to write
             file_path: Target file path (relative to vault root)
-            tags: Tags for classification and frontmatter
+            tags: Tags for classification and frontmatter.  ``None`` keeps the
+                tags an existing note has; a list, empty included, replaces them.
             vault: Force target vault: "shared" or "personal"
             date: frontmatter ``date`` as "YYYY-MM-DD" (default: today), e.g.
                 when the recorded conversation happened; used by date-aware
@@ -971,6 +1009,7 @@ class Ompa:
         Returns:
             dict with {vault, path, classified_as}
         """
+        tags_given = tags is not None  # [] clears a note's tags; None leaves them
         tags = tags or []
         if date is not None and not (
             isinstance(date, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) and _valid_iso(date)
@@ -994,6 +1033,8 @@ class Ompa:
             target_vault = self.vault if target == VaultTarget.SHARED else self.personal_vault
 
         # Build file path if not provided
+        auto_named = not file_path
+        folder = name = ""
         if not file_path:
             # Use classifier to determine folder
             classification = self.classifier.classify(content[:200])
@@ -1016,11 +1057,36 @@ class Ompa:
 
         full_path = _safe_resolve(target_vault.vault_path, file_path)
         gov = self.gov if target == VaultTarget.SHARED else self.personal_gov
+        assert gov is not None  # a vault that is a write target has its governance
         # ACL + legal hold checks happen before any change (denials are logged)
         gov.require("write", "write", full_path)
         existed = full_path.exists()
         if existed:
             gov.check_hold_note(full_path, "overwrite")
+        # A name OMPA chose is claimed before the note is written.  Two writers
+        # whose notes open the same way both saw the name unused, and the
+        # second save replaced the first note.  Creating the file exclusively
+        # lets one of them have it; the other picks the next name.
+        reserved = False
+        while auto_named:
+            if not existed:
+                try:
+                    full_path.parent.mkdir(parents=True, exist_ok=True)
+                    os.close(os.open(full_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
+                    reserved = True
+                    break
+                except FileExistsError:
+                    pass  # taken since the name was chosen
+            elif full_path.stat().st_size and (
+                Note.from_file(full_path).content.strip() == content.strip()
+            ):
+                break  # the same note written again: reuse its file
+            file_path = self._unused_note_path(target_vault.vault_path, folder, name, content)
+            full_path = _safe_resolve(target_vault.vault_path, file_path)
+            gov.require("write", "write", full_path)
+            existed = full_path.exists()
+            if existed:
+                gov.check_hold_note(full_path, "overwrite")
 
         # Rewriting a note replaces its content, not its metadata: fields this
         # call does not set (description, status, owner, the original date...)
@@ -1028,14 +1094,19 @@ class Ompa:
         frontmatter: dict[str, Any] = dict(Note.from_file(full_path).frontmatter) if existed else {}
         if date or "date" not in frontmatter:
             frontmatter["date"] = date or datetime.now().strftime("%Y-%m-%d")
-        if tags or "tags" not in frontmatter:
+        if tags_given or "tags" not in frontmatter:
             frontmatter["tags"] = tags
         frontmatter["vault"] = target.value
         note = Note(path=full_path, frontmatter=frontmatter, content=content)
         target_kg = self.kg if target == VaultTarget.SHARED else self.personal_kg
         # One audit transaction: the note write and every fact derived from it
         with gov.txn():
-            note.save()
+            try:
+                note.save()
+            except BaseException:
+                if reserved and full_path.exists() and full_path.stat().st_size == 0:
+                    full_path.unlink()  # give the name back
+                raise
             # Update KG + index
             if target_kg:
                 target_kg.populate_from_note(full_path, target_vault.vault_path)
@@ -1088,7 +1159,9 @@ class Ompa:
             existing = vault_root / rel
             if not existing.exists():
                 return rel
-            if Note.from_file(existing).content.strip() == content.strip():
+            if existing.stat().st_size and (
+                Note.from_file(existing).content.strip() == content.strip()
+            ):
                 return rel
             n += 1
 
@@ -1469,13 +1542,15 @@ class Ompa:
 
     def _sanitize_frontmatter(self, value: Any, key: str = "") -> Any:
         """Apply the same redaction to frontmatter, which is exported with the note."""
+        if key and value is not None and re.fullmatch(self._SECRET_NAME, key, re.I):
+            # Whatever YAML made of it: "password: 123456" is an integer, and
+            # only strings used to be redacted.
+            return "[REDACTED]"
         if isinstance(value, dict):
             return {k: self._sanitize_frontmatter(v, str(k)) for k, v in value.items()}
         if isinstance(value, list):
             return [self._sanitize_frontmatter(v, key) for v in value]
         if isinstance(value, str):
-            if key and re.fullmatch(self._SECRET_NAME, key, re.I):
-                return "[REDACTED]"
             return self._sanitize_content(value)
         return value
 

@@ -368,11 +368,32 @@ def ao_write(arguments: dict) -> dict:
                 "detail": "ao_write writes markdown notes (*.md) outside hidden folders.",
             }
     ao = _make_ompa(arguments, enable_semantic=False)
+    if file_path is not None:
+        # The same rule for where the name leads: "work/note.md" may be a
+        # symlink to .palace/acl.json, which is inside the vault and so passes
+        # the vault-boundary check in write().
+        roots = [ao.vault.vault_path]
+        if ao.personal_vault is not None:
+            roots.append(ao.personal_vault.vault_path)
+        for root in roots:
+            try:
+                inside = (root / str(file_path)).resolve().relative_to(root.resolve())
+            except (ValueError, OSError):
+                continue  # outside this vault: write() refuses it
+            if inside.suffix.lower() != ".md" or any(p.startswith(".") for p in inside.parts):
+                return {
+                    "error": "Invalid file_path",
+                    "detail": "ao_write writes markdown notes (*.md) outside hidden folders.",
+                }
     content = arguments.get("content", "")
-    tags_raw = arguments.get("tags") or []
-    if isinstance(tags_raw, str):  # documented form: comma-separated
-        tags_raw = tags_raw.split(",")
-    tags = [str(t).strip() for t in tags_raw if str(t).strip()]
+    # Absent (or null) tags leave an existing note's tags alone; an empty list
+    # or empty string clears them.
+    tags_raw = arguments.get("tags")
+    tags: list[str] | None = None
+    if tags_raw is not None:
+        if isinstance(tags_raw, str):  # documented form: comma-separated
+            tags_raw = tags_raw.split(",")
+        tags = [str(t).strip() for t in tags_raw if str(t).strip()]
     result = ao.write(
         content,
         file_path=arguments.get("file_path"),
@@ -822,6 +843,12 @@ def handle_call_tool(name: str, arguments: dict) -> dict:
         # Extract and validate vault_path ($OMPA_VAULT_PATH when omitted)
         if "vault_path" not in arguments:
             arguments = {**arguments, "vault_path": default_vault_path()}
+        if not isinstance(arguments["vault_path"], str | os.PathLike) or not str(
+            arguments["vault_path"]
+        ):
+            # An explicit null skipped the check below and was then opened as
+            # the working directory (ao_write) or as a folder named "None".
+            return {"error": "Invalid vault_path", "detail": "vault_path must be a path string."}
         vault_path = str(arguments["vault_path"])
         for key in ("vault_path", "shared_vault_path", "personal_vault_path"):
             if arguments.get(key) is None:

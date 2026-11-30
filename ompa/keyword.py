@@ -251,7 +251,7 @@ class KeywordIndex:
 
     # ------------------------------------------------------------------ reads
 
-    def search(self, query: str, limit: int = 5, excerpts: bool = True):
+    def search(self, query: str, limit: int = 5, excerpts: bool = True, max_limit: int = 100):
         """BM25-ranked notes matching any word of ``query`` (best first).
 
         Returns :class:`ompa.semantic.SearchResult` objects with
@@ -267,10 +267,13 @@ class KeywordIndex:
 
         Pass ``excerpts=False`` to get the ranking alone (``content_excerpt`` is
         then empty) and call :meth:`fill_excerpts` for the results that are kept.
+
+        ``limit`` is capped at ``max_limit``.  A search that filters the ranking
+        afterwards raises it, so that the filter sees the whole ranking.
         """
         from .semantic import SearchResult
 
-        limit = max(0, min(int(limit), 100))
+        limit = max(0, min(int(limit), max_limit))
         words = _query_words(query)
         fts_q = _any_of(words)
         if self._conn is None or not fts_q or limit == 0:
