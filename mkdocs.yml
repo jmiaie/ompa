@@ -48,6 +48,7 @@ nav:
   - Home: index.md
   - Quickstart: quickstart.md
   - Why OMPA: why-ompa.md
+  - OMPA vs Locus: ompa-vs-locus.md
   - Guides:
     - Lifecycle Hooks: guides/hooks.md
     - MCP Server: guides/mcp.md

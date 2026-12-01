@@ -45,16 +45,19 @@ ao wrap-up
 
 For consulting leads: **[Why OMPA vs raw Obsidian?](why-ompa.md)** — one page on the agent-memory wedge, dual-vault hygiene, and the Locus / CognitionOS companion stack.
 
+**[Locus vs OMPA: when to use which](ompa-vs-locus.md)** — retrieval over a folder of files, or a vault the agent writes and cites.
+
 ## Companion stack
 
 | Layer | Project | Role |
 |---|---|---|
 | Memory | **OMPA** | Vault + palace + temporal KG |
 | Retrieval | **[Locus](https://github.com/jmiaie/locus)** | Vectorless, explainable RAG |
-| Compliance | **[CognitionOS](https://github.com/jmiaie/cognition-os)** | Audit / RBAC / retention productization |
+| Compliance | **CognitionOS** (private; not a public install) | Audit / RBAC / retention productization |
 
 ## What's next
 
+- [Locus vs OMPA](ompa-vs-locus.md) — which library to install
 - [Why OMPA vs raw Obsidian?](why-ompa.md) — consulting one-pager
 - [Quickstart guide](quickstart.md) — detailed walkthrough
 - [Lifecycle Hooks](guides/hooks.md) — wire OMPA into any agent

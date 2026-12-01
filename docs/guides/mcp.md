@@ -92,23 +92,7 @@ did, for most plain statements, and those notes could not be found again.
 
 ## Available tools
 
-| Tool | Description |
-|------|-------------|
-| `ao_session_start` | Inject full memory context (~2K tokens) |
-| `ao_classify` | Classify and route a message to the right vault folder |
-| `ao_search` | Semantic search across the vault |
-| `ao_kg_query` | Query knowledge graph for an entity |
-| `ao_kg_add` | Add a triple (subject, predicate, object) to the KG |
-| `ao_kg_stats` | Knowledge graph statistics |
-| `ao_palace_wings` | List all palace wings |
-| `ao_palace_rooms` | List rooms in a wing |
-| `ao_palace_tunnel` | Create or traverse a cross-wing tunnel |
-| `ao_validate` | Validate vault structure and note frontmatter |
-| `ao_wrap_up` | Session summary and persist to vault |
-| `ao_status` | Vault health status |
-| `ao_orphans` | Detect orphaned notes (no wikilinks) |
-| `ao_init` | Initialize a new vault |
-| `ao_stop` | Clean session shutdown |
+The server registers 24 tools. Names and descriptions are in the [README](https://github.com/jmiaie/ompa/blob/main/README.md#mcp-server-24-tools). Session end is `ao_wrap_up`.
 
 ## Usage in Claude Desktop
 

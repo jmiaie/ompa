@@ -1,39 +1,56 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jmiaie/ompa/main/docs/assets/hero-dark.svg">
-  <img alt="OMPA: persistent memory for any AI agent. R@5 0.981 and MRR@10 0.933 on LongMemEval-S (470 questions), 0 LLM calls." src="https://raw.githubusercontent.com/jmiaie/ompa/main/docs/assets/hero-light.svg" width="100%">
-</picture>
+<!-- mcp-name: io.github.jmiaie/ompa -->
 
-<h3 align="center">Give any AI agent a memory it can cite: verbatim markdown vault, temporal knowledge graph and local hybrid search, served over MCP. No LLM calls to store or search.</h3>
+<div align="center">
 
-<p align="center">
-  <a href="https://github.com/jmiaie/ompa/actions/workflows/ci.yml"><img src="https://github.com/jmiaie/ompa/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://pypi.org/project/ompa/"><img src="https://img.shields.io/pypi/v/ompa?color=blue" alt="PyPI"></a>
-  <a href="https://pypi.org/project/ompa/"><img src="https://img.shields.io/pypi/dm/ompa?color=blue" alt="Downloads"></a>
-  <a href="https://pypi.org/project/ompa/"><img src="https://img.shields.io/pypi/pyversions/ompa" alt="Python"></a>
-  <a href="https://github.com/jmiaie/ompa/blob/main/LICENSE"><img src="https://img.shields.io/pypi/l/ompa" alt="License"></a>
-  <a href="https://codecov.io/gh/jmiaie/ompa"><img src="https://codecov.io/gh/jmiaie/ompa/branch/main/graph/badge.svg" alt="Coverage"></a>
-  <a href="https://jmiaie.github.io/ompa/"><img src="https://img.shields.io/badge/docs-jmiaie.github.io%2Fompa-blue" alt="Docs"></a>
-  <img src="https://img.shields.io/badge/code%20style-ruff-purple" alt="Ruff">
-  <a href="#mcp-server-24-tools"><img src="https://img.shields.io/badge/MCP-24%20tools-blueviolet" alt="MCP: 24 tools"></a>
-</p>
+# OMPA
 
----
+Give any AI agent a memory it can cite: a verbatim markdown vault, a temporal knowledge graph, and local search, served over MCP. No LLM calls to store or search.
 
-> **Obsidian-MemPalace-Agnostic** — Give any AI agent persistent memory in one `pip install`.
-> Works with Claude Code, OpenClaw, Codex, Gemini CLI, LangChain, or any custom agent.
+[![CI](https://github.com/jmiaie/ompa/actions/workflows/ci.yml/badge.svg)](https://github.com/jmiaie/ompa/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/ompa?color=blue)](https://pypi.org/project/ompa/)
+[![Python](https://img.shields.io/pypi/pyversions/ompa)](https://pypi.org/project/ompa/)
+[![License: MIT](https://img.shields.io/pypi/l/ompa)](https://github.com/jmiaie/ompa/blob/main/LICENSE)
+[![Docs](https://img.shields.io/badge/docs-jmiaie.github.io%2Fompa-blue)](https://jmiaie.github.io/ompa/)
+
+</div>
+
+**Obsidian-MemPalace-Agnostic** — persistent memory in one `pip install`. Works with Claude Code, Cursor, Codex, Gemini CLI, LangChain, or any custom agent.
+
+Sibling library: **[Locus](https://github.com/jmiaie/locus)** (`locus-rag`) is explainable retrieval over a folder of files. Use OMPA when the agent needs a vault that survives sessions; use Locus when you need to search existing documents. [When to use which](docs/ompa-vs-locus.md).
+
+## Quick start
+
+Thirty seconds, Python 3.10+:
 
 ```bash
 pip install ompa
-ao init && ao session-start
+mkdir my-vault && cd my-vault && ao init
+python -c "
+from ompa import Ompa
+ao = Ompa(vault_path='.')
+ao.write(content='We decided to use Postgres for sessions.', file_path='work/decisions/postgres.md', date='2026-11-02')
+for r in ao.search('Postgres sessions'):
+    print(r.path, r.match_type, 'line', r.citation['line_start'])
+"
 ```
 
-<!-- mcp-name: io.github.jmiaie/ompa -->
+That prints the note path, `keyword`, and `line 7`. Without the semantic extra, Python also logs `sentence-transformers not installed. Semantic search unavailable. Install with: pip install ompa[semantic]`. The search still returns the note.
 
-Verbatim storage plus local hybrid search (BM25 + embeddings), with no API cost for search. Measured on
-the full LongMemEval-S (n=470) with OMPA's benchmark script for 1.1.0: **R@5 0.979** [95% CI 0.964–0.991] for hybrid
-search and **0.970** with keyword-only search, which needs no ML dependencies. Method, machine and reproduction steps
-are in [`benchmarks/README.md`](https://github.com/jmiaie/ompa/blob/main/benchmarks/README.md). The 2026-11-12
-cross-system run, in the same harness as Locus, gives R@5 0.981 and MRR@10 0.933 ([Benchmarks](#benchmarks)).
+Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`.
+
+MCP:
+
+```bash
+claude mcp add ompa -e OMPA_VAULT_PATH=/path/to/vault -- ao-mcp
+```
+
+`ao-mcp` is the console script for `python -m ompa.mcp_server`. The server opens only `OMPA_VAULT_PATH` (the working directory when that is unset) and directories listed in `OMPA_VAULT_ROOTS`. A `vault_path` outside those is refused. Upgrading from a release that accepted any client path: [changelog](CHANGELOG.md) and [MCP guide](docs/guides/mcp.md).
+
+On the full LongMemEval-S set (470 questions) the 2026-11-12 cross-system harness measures **R@5 0.981** and **MRR@10 0.933** at **26 ms** per search (p50), with **0 LLM calls**. OMPA's own script for 1.1.0 measures hybrid R@5 **0.979**. Method and caveats: [Benchmarks](#benchmarks) and [`benchmarks/README.md`](benchmarks/README.md).
+
+Docs: https://jmiaie.github.io/ompa/ · MCP tool list: [MCP server](#mcp-server-24-tools).
+
+---
 
 ## Why OMPA?
 
@@ -77,23 +94,9 @@ OMPA solves all three:
 
 ---
 
-## Quick Start
+## Setup in detail
 
-**30 seconds, Python 3.10+:**
-
-```bash
-pip install ompa
-mkdir my-vault && cd my-vault && ao init
-python -c "
-from ompa import Ompa
-ao = Ompa(vault_path='.')
-ao.write(content='We decided to use Postgres for sessions.', file_path='work/decisions/postgres.md', date='2026-11-02')
-for r in ao.search('Postgres sessions'):
-    print(r.path, r.match_type, 'line', r.citation['line_start'])
-"
-# .../my-vault/work/decisions/postgres.md keyword line 7
-# (without ompa[all] it also prints a one-line note that semantic search is off)
-```
+The [quick start](#quick-start) writes one note and searches it. The same install, with the CLI and the rest of the Python API:
 
 ### 1. Install
 
@@ -350,9 +353,9 @@ OMPA is the **memory + temporal KG** layer. For retrieval and compliance, pair i
 |---|---|---|
 | Memory schema | **OMPA** ([PyPI](https://pypi.org/project/ompa/)) | Vault · palace · temporal KG · MCP · lifecycle hooks |
 | Explainable retrieval | **[Locus](https://github.com/jmiaie/locus)** ([`locus-rag`](https://pypi.org/project/locus-rag/)) | Vectorless RAG — BM25 + KG + link walking, zero GPU |
-| Compliance product | **[CognitionOS](https://github.com/jmiaie/cognition-os)** | Audit · RBAC · retention · PHI redaction on top of Locus + OMPA |
+| Compliance product | **CognitionOS** (private; not a public install) | Audit · RBAC · retention · PHI redaction on top of Locus + OMPA |
 
-**Consulting one-pager:** [Why OMPA vs raw Obsidian?](docs/why-ompa.md)
+**When to use Locus or OMPA:** [docs/ompa-vs-locus.md](docs/ompa-vs-locus.md). **Consulting one-pager:** [Why OMPA vs raw Obsidian?](docs/why-ompa.md)
 
 ---
 

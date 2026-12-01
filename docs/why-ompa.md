@@ -63,7 +63,7 @@ OMPA is the **memory schema and temporal KG**. Pair it with:
 |---|---|---|
 | **OMPA** | [jmiaie/ompa](https://github.com/jmiaie/ompa) · [PyPI](https://pypi.org/project/ompa/) | Vault + palace + temporal KG; agent lifecycle + MCP |
 | **Locus** | [jmiaie/locus](https://github.com/jmiaie/locus) · [PyPI `locus-rag`](https://pypi.org/project/locus-rag/) | Vectorless RAG (BM25 + KG + link walking); explainable retrieval, zero GPU |
-| **CognitionOS** | [jmiaie/cognition-os](https://github.com/jmiaie/cognition-os) | Compliance-grade composition — audit, RBAC, retention, PHI redaction on top of Locus + OMPA |
+| **CognitionOS** | Private; not a public install | Compliance-grade composition — audit, RBAC, retention, PHI redaction on top of Locus + OMPA |
 
 **Pitch in one sentence:** install OMPA for agent memory; add Locus when you need defensible “why this result”; bring CognitionOS when regulated clients need audit trails.
 
