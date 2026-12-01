@@ -44,7 +44,7 @@ MCP:
 claude mcp add ompa -e OMPA_VAULT_PATH=/path/to/vault -- ao-mcp
 ```
 
-`ao-mcp` is the console script for `python -m ompa.mcp_server`. A tool call that omits `vault_path` uses `OMPA_VAULT_PATH`, or the working directory when that variable is unset.
+`ao-mcp` is the console script for `python -m ompa.mcp_server`. The server opens only `OMPA_VAULT_PATH` (the working directory when that is unset) and directories listed in `OMPA_VAULT_ROOTS`. A `vault_path` outside those is refused. Upgrading from a release that accepted any client path: [changelog](CHANGELOG.md) and [MCP guide](docs/guides/mcp.md).
 
 On the full LongMemEval-S set (470 questions) the 2026-11-12 cross-system harness measures **R@5 0.981** and **MRR@10 0.933** at **26 ms** per search (p50), with **0 LLM calls**. OMPA's own script for 1.1.0 measures hybrid R@5 **0.979**. Method and caveats: [Benchmarks](#benchmarks) and [`benchmarks/README.md`](benchmarks/README.md).
 
