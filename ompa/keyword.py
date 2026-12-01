@@ -100,9 +100,10 @@ def _fts_query(query: str) -> str:
 class KeywordIndex:
     """BM25 full-text index over a vault's markdown notes (one row per note)."""
 
-    def __init__(self, db_path: Path | str):
+    def __init__(self, db_path: Path | str, contextual: bool = False):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.contextual = bool(contextual)
         self._lock = threading.RLock()
         self.available = fts5_available()
         self._conn: sqlite3.Connection | None = None
@@ -123,11 +124,54 @@ class KeywordIndex:
                     path TEXT PRIMARY KEY, mtime_ns INTEGER NOT NULL, size INTEGER NOT NULL,
                     fts_rowid INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS index_meta (
+                    key TEXT PRIMARY KEY, value TEXT NOT NULL
+                );
                 """
             )
+            self._note_contextual_mode(self._conn)
             self._conn.commit()
         else:
             logger.warning("SQLite FTS5 unavailable; keyword search falls back to substring scan")
+
+    def _indexed_body(self, path: Path, raw: str) -> str:
+        """Note text as stored in FTS. The file itself is never rewritten."""
+        if not self.contextual:
+            return raw
+        from .context import extractive_context
+
+        return extractive_context(path, raw) + raw
+
+    def _note_contextual_mode(self, conn: sqlite3.Connection) -> None:
+        """Record whether rows were indexed with a context prefix.
+
+        Rows written before this table existed have no prefix. Opening them
+        with ``contextual=True`` stores ``0`` so the next refresh rebuilds.
+        """
+        row = conn.execute("SELECT value FROM index_meta WHERE key = 'contextual'").fetchone()
+        want = "1" if self.contextual else "0"
+        if row is not None:
+            return
+        n = conn.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+        stored = "0" if self.contextual and n else want
+        # Several processes can open a new index at once. The first insert
+        # wins; the others must not raise, or a concurrent write is dropped.
+        conn.execute(
+            "INSERT OR IGNORE INTO index_meta (key, value) VALUES ('contextual', ?)",
+            (stored,),
+        )
+
+    def _sync_contextual(self, conn: sqlite3.Connection) -> None:
+        """Rebuild every row when the prefix flag no longer matches the index."""
+        want = "1" if self.contextual else "0"
+        row = conn.execute("SELECT value FROM index_meta WHERE key = 'contextual'").fetchone()
+        if row is None or row[0] == want:
+            return
+        conn.execute("DELETE FROM notes_fts")
+        conn.execute("DELETE FROM files")
+        conn.execute("UPDATE index_meta SET value = ? WHERE key = 'contextual'", (want,))
+        self._common = {}
+        self._common_stamp = None
 
     # ------------------------------------------------------------------ writes
 
@@ -140,7 +184,10 @@ class KeywordIndex:
             logger.debug("Keyword index skipping %s: %s", path, e)
             return False
         self._delete_note(conn, path_str)
-        cur = conn.execute("INSERT INTO notes_fts (path, body) VALUES (?, ?)", (path_str, body))
+        cur = conn.execute(
+            "INSERT INTO notes_fts (path, body) VALUES (?, ?)",
+            (path_str, self._indexed_body(path, body)),
+        )
         conn.execute(
             "INSERT INTO files (path, mtime_ns, size, fts_rowid) VALUES (?, ?, ?, ?)",
             (path_str, st.st_mtime_ns, st.st_size, cur.lastrowid),
@@ -196,6 +243,7 @@ class KeywordIndex:
             snapshot = scan_vault(vault_path, exclude_patterns)
         with self._lock:
             conn = self._conn
+            self._sync_contextual(conn)
             known = {
                 p: [m, s] for p, m, s in conn.execute("SELECT path, mtime_ns, size FROM files")
             }

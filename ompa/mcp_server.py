@@ -58,12 +58,24 @@ def _refresh_interval() -> float:
         return 1.0
 
 
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def Ompa(*args, **kwargs) -> _Ompa:  # noqa: N802 - drop-in for the class inside tools
-    """Construct :class:`ompa.Ompa` acting as the current call's principal."""
+    """Construct :class:`ompa.Ompa` acting as the current call's principal.
+
+    ``OMPA_CONTEXTUAL_INDEX=1`` and ``OMPA_TIME_EXPAND=1`` turn those opt-in
+    features on for every tool call. Unset, both stay off.
+    """
     kwargs.setdefault("principal", _PRINCIPAL.get())
     kwargs.setdefault("refresh_clock", _REFRESH_CLOCK)
     kwargs.setdefault("semantic_cache", _SEMANTIC_CACHE)
     kwargs.setdefault("index_refresh_interval", _refresh_interval())
+    if _env_flag("OMPA_CONTEXTUAL_INDEX"):
+        kwargs.setdefault("contextual_index", True)
+    if _env_flag("OMPA_TIME_EXPAND"):
+        kwargs.setdefault("time_expand", True)
     return _Ompa(*args, **kwargs)
 
 
@@ -94,6 +106,7 @@ def _resolve_principal(arguments: dict) -> str | None:
 TOOL_PERMS = {
     "ao_session_start": "read",
     "ao_search": "read",
+    "ao_retrieve": "read",
     "ao_kg_query": "read",
     "ao_kg_stats": "read",
     "ao_palace_wings": "read",
@@ -161,10 +174,23 @@ def ao_classify(message: str, vault_path: str = ".") -> dict:
     }
 
 
-def ao_search(query: str, vault_path: str = ".", limit: int = 5) -> dict:
+def ao_search(
+    query: str,
+    vault_path: str = ".",
+    limit: int = 5,
+    time_expand: bool | None = None,
+    reference_date: str | None = None,
+    event_anchors: bool = False,
+) -> dict:
     """Search the vault with hybrid semantic + keyword search."""
     ao = Ompa(vault_path=vault_path, enable_semantic=True)
-    results = ao.search(query, limit=limit)
+    results = ao.search(
+        query,
+        limit=limit,
+        time_expand=time_expand,
+        reference_date=reference_date,
+        event_anchors=event_anchors,
+    )
     return {
         "results": [
             {
@@ -179,23 +205,35 @@ def ao_search(query: str, vault_path: str = ".", limit: int = 5) -> dict:
     }
 
 
-def ao_kg_query(entity: str, vault_path: str = ".", as_of: str = None) -> dict:
+def _fact_dict(t, with_flag: bool) -> dict:
+    row = {
+        "subject": t.subject,
+        "predicate": t.predicate,
+        "object": t.object,
+        "valid_from": t.valid_from,
+        "valid_to": t.valid_to,
+        "citation": t.citation,
+    }
+    if with_flag:
+        row["superseded"] = t.superseded
+    return row
+
+
+def ao_kg_query(
+    entity: str,
+    vault_path: str = ".",
+    as_of: str = None,
+    include_superseded: bool = False,
+) -> dict:
     """Query the knowledge graph for an entity."""
     ao = Ompa(vault_path=vault_path, enable_semantic=False)
-    triples = ao.kg.query_entity(entity, as_of=as_of)
+    if include_superseded:
+        triples = ao.kg.history(entity)
+    else:
+        triples = ao.kg.query_entity(entity, as_of=as_of)
     return {
         "entity": entity,
-        "facts": [
-            {
-                "subject": t.subject,
-                "predicate": t.predicate,
-                "object": t.object,
-                "valid_from": t.valid_from,
-                "valid_to": t.valid_to,
-                "citation": t.citation,
-            }
-            for t in triples
-        ],
+        "facts": [_fact_dict(t, include_superseded) for t in triples],
     }
 
 
@@ -256,6 +294,7 @@ def ao_kg_add(
     valid_from: str = None,
     source: str = None,
     vault_path: str = ".",
+    supersede: bool = False,
 ) -> dict:
     """
     Add a fact to the knowledge graph.
@@ -267,8 +306,40 @@ def ao_kg_add(
         object_,
         valid_from=valid_from,
         source=source,
+        supersede=supersede,
     )
-    return {"success": True, "added": f"{subject} --{predicate}--> {object_}"}
+    result = {"success": True, "added": f"{subject} --{predicate}--> {object_}"}
+    if supersede:
+        closed = [
+            t.object
+            for t in ao.kg.history(subject, predicate)
+            if t.superseded and t.object != object_
+        ]
+        result["superseded"] = closed
+    return result
+
+
+def ao_retrieve(
+    query: str,
+    vault_path: str = ".",
+    limit: int = 3,
+    max_chars: int = 1500,
+    budget_chars: int = 4000,
+    time_expand: bool | None = None,
+    reference_date: str | None = None,
+    event_anchors: bool = False,
+) -> dict:
+    """Search, then read a bounded slice of each hit. Caps are enforced in ``Ompa.retrieve``."""
+    ao = Ompa(vault_path=vault_path, enable_semantic=True)
+    return ao.retrieve(
+        query,
+        limit=limit,
+        max_chars=max_chars,
+        budget_chars=budget_chars,
+        time_expand=time_expand,
+        reference_date=reference_date,
+        event_anchors=event_anchors,
+    )
 
 
 def ao_kg_stats(vault_path: str = ".") -> dict:
@@ -475,6 +546,52 @@ TOOLS = {
                 "query": {"type": "string", "description": "Search query."},
                 "vault_path": {"type": "string", "default": "."},
                 "limit": {"type": "integer", "default": 5},
+                "time_expand": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Parse dates in the query (in March, before March, last week) "
+                    "into ranking boosts. Off by default.",
+                },
+                "reference_date": {
+                    "type": "string",
+                    "description": "YYYY-MM-DD the query's relative dates are resolved against.",
+                },
+                "event_anchors": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "With time_expand, resolve 'before <event>' against dated notes.",
+                },
+            },
+            "required": ["query"],
+        },
+    },
+    "ao_retrieve": {
+        "description": "Retrieve then read. Searches the vault and returns a bounded slice of "
+        "each hit (default 3 hits, 1500 characters each, 4000 total) so the agent can read "
+        "the memory without pulling the whole note. time_expand is off unless set.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Search query."},
+                "vault_path": {"type": "string", "default": "."},
+                "limit": {
+                    "type": "integer",
+                    "default": 3,
+                    "description": "Hits to read, at most 5.",
+                },
+                "max_chars": {
+                    "type": "integer",
+                    "default": 1500,
+                    "description": "Characters of body per hit, at most 4000.",
+                },
+                "budget_chars": {
+                    "type": "integer",
+                    "default": 4000,
+                    "description": "Characters across all hits, at most 12000.",
+                },
+                "time_expand": {"type": "boolean", "default": False},
+                "reference_date": {"type": "string"},
+                "event_anchors": {"type": "boolean", "default": False},
             },
             "required": ["query"],
         },
@@ -488,6 +605,11 @@ TOOLS = {
                 "as_of": {
                     "type": "string",
                     "description": "Historical date (YYYY-MM-DD).",
+                },
+                "include_superseded": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Also return closed intervals, each flagged superseded.",
                 },
                 "vault_path": {"type": "string", "default": "."},
             },
@@ -509,6 +631,11 @@ TOOLS = {
                 "source": {
                     "type": "string",
                     "description": "Source file or drawer reference.",
+                },
+                "supersede": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Close other open values of this subject and predicate.",
                 },
                 "vault_path": {"type": "string", "default": "."},
             },
@@ -875,12 +1002,27 @@ def handle_call_tool(name: str, arguments: dict) -> dict:
                 query=arguments["query"],
                 vault_path=vault_path,
                 limit=arguments.get("limit", 5),
+                time_expand=arguments.get("time_expand"),
+                reference_date=arguments.get("reference_date"),
+                event_anchors=bool(arguments.get("event_anchors", False)),
+            )
+        elif name == "ao_retrieve":
+            result = ao_retrieve(
+                query=arguments["query"],
+                vault_path=vault_path,
+                limit=arguments.get("limit", 3),
+                max_chars=arguments.get("max_chars", 1500),
+                budget_chars=arguments.get("budget_chars", 4000),
+                time_expand=arguments.get("time_expand"),
+                reference_date=arguments.get("reference_date"),
+                event_anchors=bool(arguments.get("event_anchors", False)),
             )
         elif name == "ao_kg_query":
             result = ao_kg_query(
                 entity=arguments["entity"],
                 vault_path=vault_path,
                 as_of=arguments.get("as_of"),
+                include_superseded=bool(arguments.get("include_superseded", False)),
             )
         elif name == "ao_kg_add":
             result = ao_kg_add(
@@ -890,6 +1032,7 @@ def handle_call_tool(name: str, arguments: dict) -> dict:
                 valid_from=arguments.get("valid_from"),
                 source=arguments.get("source"),
                 vault_path=vault_path,
+                supersede=bool(arguments.get("supersede", False)),
             )
         elif name == "ao_kg_stats":
             result = ao_kg_stats(vault_path)

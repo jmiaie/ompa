@@ -109,13 +109,25 @@ def search(
     vault: str | None = typer.Option(None, help="Which vault: shared, personal, or both"),
     shared_vault: Path | None = typer.Option(None, help="Shared vault path"),
     personal_vault: Path | None = typer.Option(None, help="Personal vault path"),
+    time_expand: bool = typer.Option(
+        False, "--time-expand", help="Boost notes matching dates in the query"
+    ),
+    reference_date: str | None = typer.Option(
+        None, "--reference-date", help="YYYY-MM-DD for relative dates"
+    ),
 ):
     """Search the vault (hybrid BM25 + semantic; keyword-only without ompa[semantic])."""
     ao = make_ompa(vault_path, shared_vault, personal_vault, enable_semantic=True)
     vaults = [vault] if vault and vault != "both" else None
     if vault == "both":
         vaults = ["shared", "personal"]
-    results = ao.search(query, limit=limit, vaults=vaults)
+    results = ao.search(
+        query,
+        limit=limit,
+        vaults=vaults,
+        time_expand=time_expand,
+        reference_date=reference_date,
+    )
 
     table = Table(title=f"Search: {query}")
     table.add_column("Score")

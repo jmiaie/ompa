@@ -160,6 +160,37 @@ Point-in-time phrases ("3 weeks ago", "last Tuesday", "yesterday", "last weekend
 
 **Measured on LongMemEval-S** (470 questions, session retrieval, paired bootstrap): the overall effect is small and **not significant** (MRR 0.932 → 0.935, +0.003 [−0.006, +0.012]). On **temporal-reasoning questions** (n=127) it is **significant**: 0.893 → 0.918, +0.025 [+0.002, +0.053]. Multi-session (−0.008) and single-session-user (−0.014) dip slightly; neither change is significant. It adds no measurable latency. See [`benchmarks/published/2026-11-12-temporal/`](benchmarks/published/2026-11-12-temporal/README.md).
 
+### 6. Time-aware query expansion and contextual indexing (opt-in, off by default)
+
+```python
+ao = Ompa(vault_path="./workspace", contextual_index=True)  # prepend source, title, date before BM25
+ao.search("appointments in March", time_expand=True, reference_date="2023-05-30")
+ao.retrieve("appointments in March", limit=3, max_chars=1500)  # search, then read a bounded slice
+ao.kg_add("Kai", "lives_in", "Berlin", valid_from="2026-02-01", supersede=True)  # close the previous city
+```
+
+`time_expand` parses "last week", "in March", "March 2023", "2023-03-15", and before/after/until/since
+applied to those, and boosts notes whose frontmatter `date` falls in a window of at most 45 days.
+Month names the query does not already contain are appended for keyword matching. A query with no
+time reference is ranked exactly as usual. `event_anchors=True` also resolves "before the trip"
+against dated notes; that switch is off because it hurt retrieval (below).
+
+`contextual_index` prepends the file name, the first heading (or the file stem), and the frontmatter
+date — including the month name — to the keyword index only. The note file is not modified.
+
+`retrieve` reads at most 5 hits, 4000 characters each, 12000 in total. The MCP tool is `ao_retrieve`.
+`ao_kg_add(..., supersede=True)` closes other open values of the same subject and predicate.
+`ao_kg_query(..., include_superseded=True)` returns those closed intervals with `superseded: true`.
+
+**Measured** (LongMemEval-S, n=470, keyword only, flags off vs on; hybrid was not re-run). Default
+keyword top-10 lists are identical to the pre-change run on all 470 questions. R@5 stays **0.970**.
+With session dates in frontmatter, `time_expand` plus contextual indexing moves keyword R@5 from
+0.9702 to 0.9766 (+0.0064 [−0.0043, +0.0170], not significant) and temporal-reasoning R@5 from
+0.9449 to 0.9843 (**+0.0394 [+0.0079, +0.0709]**, significant; 5 questions gained, 0 lost).
+Contextual indexing alone changes no recall or MRR figure. `event_anchors=True` lowers MRR by
+0.0127 and R_all@5 by 0.0255 (both significant), so it stays off. See
+[`benchmarks/published/2026-12-01-retrieval/`](benchmarks/published/2026-12-01-retrieval/README.md).
+
 ---
 
 ## Three-Layer Architecture
@@ -210,7 +241,7 @@ ao classify "We decided to go with Postgres over MySQL"
 # → MessageType.DECISION → vault/work/decisions/2026-05-07-postgres.md
 ```
 
-### MCP Server (24 Tools)
+### MCP Server (25 Tools)
 
 Plug directly into **Claude Desktop, Cursor, or Windsurf** with one command:
 
@@ -225,6 +256,7 @@ claude mcp add ompa -e OMPA_VAULT_PATH=/path/to/vault -- ao-mcp
 | `ao_session_start` | Inject full memory context (~2K tokens) |
 | `ao_classify` | Route a message to the right vault folder |
 | `ao_search` | Hybrid keyword + semantic search across vault |
+| `ao_retrieve` | Search, then read a bounded slice of each hit |
 | `ao_kg_query` | Query knowledge graph for an entity |
 | `ao_kg_add` | Add a triple to the knowledge graph |
 | `ao_kg_stats` | Knowledge graph statistics |
@@ -407,7 +439,7 @@ ao acl …             init | show                   (vault access control)
 | Memory layers | **Vault + Palace + KG** | Palace + KG | Vault only |
 | Search | **Local BM25 + optional local embeddings (free)** | ChromaDB API | QMD (paid) |
 | Temporal KG | **SQLite ✓** | SQLite ✓ | ✗ |
-| MCP server | **24 tools** | 15 tools | ✗ |
+| MCP server | **25 tools** | 15 tools | ✗ |
 | CLI | **40 commands** | ✗ | ✗ |
 | Lifecycle hooks | **5** | 3 | 3 |
 | Message types | **15** | 15 | 5 |
@@ -456,7 +488,7 @@ ompa/
 ├── audit.py             # Hash-chained audit log, Merkle checkpoints, signing, bundles
 ├── governance.py        # ACL, retention, legal hold, forget(), as_of views
 ├── provenance.py        # Citations for search / KG results
-├── mcp_server.py        # MCP protocol server (24 tools)
+├── mcp_server.py        # MCP protocol server (25 tools)
 ├── config.py            # Dual-vault configuration
 └── cli.py               # typer CLI (40 commands)
 ```

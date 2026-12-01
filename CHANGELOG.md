@@ -9,6 +9,16 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Time-aware query expansion (opt-in, off by default).** `Ompa.search(..., time_expand=True, reference_date=...)` and `Ompa(time_expand=True)` parse "last week", "in March", "March 2023", "2023-03-15", and before/after/until/since applied to those. Notes whose frontmatter `date` falls in a window of at most 45 days are boosted by the same reciprocal-rank fusion as `temporal=True`. Month names the query does not already contain are appended for keyword matching. A query with no time reference returns the normal ranking. `event_anchors=True` also resolves "before the trip" against the earliest dated hit; it is off because on LongMemEval-S it lowered MRR and R_all@5 (see below).
+- **Contextual keyword indexing (opt-in, off by default).** `Ompa(contextual_index=True)` prepends the file name, the first heading or file stem, and the frontmatter date (ISO and month name) to each note before BM25 indexing. The note file is not modified. `OMPA_CONTEXTUAL_INDEX=1` and `OMPA_TIME_EXPAND=1` turn the two flags on for the MCP server.
+- **Bounded retrieve-then-read.** `Ompa.retrieve` and the MCP tool `ao_retrieve` search and return a slice of each hit: at most 5 hits, 4000 characters each, 12000 in total. `ao_search` accepts `time_expand`, `reference_date`, and `event_anchors`, all off unless the caller sets them.
+- **Superseded facts (opt-in).** `KnowledgeGraph.add_triple(..., supersede=True)` and `ao_kg_add` close other open values of the same subject and predicate (`valid_to` is the day before the new fact). `history()` and `ao_kg_query(include_superseded=True)` return closed intervals with `superseded: true`. The default still keeps two current values of one predicate.
+- Opening a keyword index records whether contextual indexing is on. Concurrent first opens use `INSERT OR IGNORE`, so one of them no longer fails the unique constraint and drops a write.
+
+### Measured
+On LongMemEval-S (n=470, keyword only, 2026-12-01) the default keyword top-10 is identical to the pre-change run on every question (R@5 0.9702). `time_expand` plus contextual indexing: R@5 0.9766 (+0.0064 [−0.0043, +0.0170], not significant); temporal-reasoning R@5 0.9449 → 0.9843 (+0.0394 [+0.0079, +0.0709], significant). Contextual indexing alone does not change R@5 or MRR. `event_anchors=True` changes MRR by −0.0127 [−0.0257, −0.0012] and R_all@5 by −0.0255 [−0.0426, −0.0106]. Hybrid was not re-run. See `benchmarks/published/2026-12-01-retrieval/`.
+
 ---
 
 ## [1.2.1] — 2026-11-18
