@@ -154,8 +154,10 @@ class KeywordIndex:
             return
         n = conn.execute("SELECT COUNT(*) FROM files").fetchone()[0]
         stored = "0" if self.contextual and n else want
+        # Several processes can open a new index at once. The first insert
+        # wins; the others must not raise, or a concurrent write is dropped.
         conn.execute(
-            "INSERT INTO index_meta (key, value) VALUES ('contextual', ?)",
+            "INSERT OR IGNORE INTO index_meta (key, value) VALUES ('contextual', ?)",
             (stored,),
         )
 
