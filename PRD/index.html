@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -1662,9 +1662,10 @@ with the reason each was chosen (term match, KG edge, link hop).
   The first semantic use downloads the <code>all-MiniLM-L6-v2</code> model unless it is cached; document this for offline users.</li>
 <li><strong>Local data.</strong> All state lives under the vault directory. Nothing leaves the machine unless a sync backend is set up.</li>
 <li><strong>Backward compatibility.</strong> STABILITY.md semver rules apply. KG readers follow kg-schema-v1 section 8.</li>
-<li><strong>Latency.</strong> No measured targets exist yet. <strong>[Owner]</strong> pick targets after the benchmark work in the roadmap.
-  1.1.0 removed the per-call model reload (the model is cached per process) and made the index a resident float16
-  matrix; measured latencies are in <code>benchmarks/README.md</code>.</li>
+<li><strong>Latency.</strong> No targets are set yet. <strong>[Owner]</strong> pick them from the measurements: whole MCP tool calls are timed
+  by <code>benchmarks/mcp_latency.py</code> (<code>benchmarks/README.md</code> section 5). On 10,000 notes, keyword-only, 1.2.1 measures
+  <code>ao_session_start</code> 308 ms, <code>ao_status</code> 268 ms and <code>ao_search</code> 14–53 ms (26–67 ms with <code>ompa[semantic]</code>). 1.1.0 removed the per-call model reload
+  (the model is cached per process) and made the index a resident float16 matrix.</li>
 <li><strong>Security.</strong> The MCP server rejects <code>vault_path</code> values containing <code>..</code> or a filesystem root (existing behaviour,
   now also applied to <code>OMPA_VAULT_PATH</code>). Bandit runs in CI.</li>
 </ul>

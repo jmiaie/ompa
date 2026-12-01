@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -1777,8 +1777,13 @@ that entry's body.</p>
 all=True)</code>, then <code>apply_retention(dry_run=False)</code> (CLI: <code>ao retention apply</code>).
 Run it from cron or CI; nothing expires automatically in the background.</p>
 <ul>
-<li>Notes are aged by frontmatter <code>date</code>, else file mtime. Facts (<code>predicate=</code>)
-  are aged by recorded time.</li>
+<li>Notes are aged by when they were last written: the file's mtime, or the last
+  write recorded in the audit log when that is earlier. The frontmatter <code>date</code>
+  is <strong>not</strong> used, because it is part of the note: a future date would keep a
+  note for ever, and a back-dated note (<code>write(date=...)</code>) would expire at
+  once. Facts (<code>predicate=</code>) are aged by recorded time.</li>
+<li>Copying notes into a vault keeps their age only if the copy preserves mtime
+  (<code>cp -p</code>, <code>rsync -a</code>); a <code>git clone</code> does not.</li>
 <li>Expired notes are deleted together with the facts derived from them and
   their index entries.</li>
 <li>The matching audit entry bodies are redacted, the <code>retention.apply</code>

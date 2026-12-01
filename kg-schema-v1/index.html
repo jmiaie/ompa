@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -1507,6 +1507,10 @@ absence):</p>
   re-asserting a still-true fact is idempotent. Re-asserting a fact after it was invalidated opens a new interval and
   keeps the old one, so point-in-time answers for the earlier period stay correct.</li>
 <li><code>invalidate()</code> closes a fact by setting <code>valid_to</code> on its open intervals (<code>valid_to IS NULL</code>).</li>
+<li>Facts derived from a note (<code>links_to</code>, <code>has_tag</code>, <code>in_folder</code>, <code>in_subfolder</code>, <code>created_on</code>) are closed the same
+  way when the note is re-read and no longer states them: <code>valid_to</code> becomes the day before the note last changed.
+  A fact that was added and withdrawn within one day therefore has <code>valid_to</code> earlier than <code>valid_from</code> and is
+  valid on no date. Readers must apply the validity rule below rather than assume <code>valid_from &lt;= valid_to</code>.</li>
 <li>OMPA deletes rows only for retention expiry, right-to-erasure (<code>forget</code>) and note deletion. Those deletions are
   recorded in the audit log when auditing is enabled.</li>
 <li>A fact is valid on date <code>D</code> when <code>(valid_from IS NULL OR valid_from &lt;= D) AND (valid_to IS NULL OR valid_to &gt;= D)</code>.
