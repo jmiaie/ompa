@@ -97,7 +97,7 @@ Add OMPA as an MCP server so Claude can access your vault directly:
 claude mcp add ompa -- python -m ompa.mcp_server
 ```
 
-Then restart Claude Desktop. You'll see 15 new tools: `ao_session_start`, `ao_search`, `ao_classify`, etc.
+Then restart Claude Desktop. The server exposes 24 tools, including `ao_session_start`, `ao_search`, and `ao_classify`.
 
 See the [MCP Server guide](guides/mcp.md) for full setup instructions.
 
