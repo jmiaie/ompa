@@ -282,6 +282,25 @@
   
   
   
+  
+    <li class="md-tabs__item">
+      <a href="../../ompa-vs-locus/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  OMPA vs Locus
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
     
   
   
@@ -489,6 +508,33 @@
       
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ompa-vs-locus/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OMPA vs Locus
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
     
   
   
@@ -510,10 +556,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
         
           
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
             
   
   
@@ -531,8 +577,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_4">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -872,10 +918,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
         
           
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
             
   
   
@@ -893,8 +939,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1071,10 +1117,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -1092,8 +1138,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1482,76 +1528,7 @@ and in <code>brain/</code> when the classifier cannot place it. <code>thinking/<
 space that search leaves out, so <code>ao_write</code> never chooses it; before 1.2.1 it
 did, for most plain statements, and those notes could not be found again.</p>
 <h2 id="available-tools">Available tools<a class="headerlink" href="#available-tools" title="Permanent link">&para;</a></h2>
-<table>
-<thead>
-<tr>
-<th>Tool</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>ao_session_start</code></td>
-<td>Inject full memory context (~2K tokens)</td>
-</tr>
-<tr>
-<td><code>ao_classify</code></td>
-<td>Classify and route a message to the right vault folder</td>
-</tr>
-<tr>
-<td><code>ao_search</code></td>
-<td>Semantic search across the vault</td>
-</tr>
-<tr>
-<td><code>ao_kg_query</code></td>
-<td>Query knowledge graph for an entity</td>
-</tr>
-<tr>
-<td><code>ao_kg_add</code></td>
-<td>Add a triple (subject, predicate, object) to the KG</td>
-</tr>
-<tr>
-<td><code>ao_kg_stats</code></td>
-<td>Knowledge graph statistics</td>
-</tr>
-<tr>
-<td><code>ao_palace_wings</code></td>
-<td>List all palace wings</td>
-</tr>
-<tr>
-<td><code>ao_palace_rooms</code></td>
-<td>List rooms in a wing</td>
-</tr>
-<tr>
-<td><code>ao_palace_tunnel</code></td>
-<td>Create or traverse a cross-wing tunnel</td>
-</tr>
-<tr>
-<td><code>ao_validate</code></td>
-<td>Validate vault structure and note frontmatter</td>
-</tr>
-<tr>
-<td><code>ao_wrap_up</code></td>
-<td>Session summary and persist to vault</td>
-</tr>
-<tr>
-<td><code>ao_status</code></td>
-<td>Vault health status</td>
-</tr>
-<tr>
-<td><code>ao_orphans</code></td>
-<td>Detect orphaned notes (no wikilinks)</td>
-</tr>
-<tr>
-<td><code>ao_init</code></td>
-<td>Initialize a new vault</td>
-</tr>
-<tr>
-<td><code>ao_stop</code></td>
-<td>Clean session shutdown</td>
-</tr>
-</tbody>
-</table>
+<p>The server registers 24 tools. Names and descriptions are in the <a href="https://github.com/jmiaie/ompa/blob/main/README.md#mcp-server-24-tools">README</a>. Session end is <code>ao_wrap_up</code>.</p>
 <h2 id="usage-in-claude-desktop">Usage in Claude Desktop<a class="headerlink" href="#usage-in-claude-desktop" title="Permanent link">&para;</a></h2>
 <p>Once connected, Claude can use OMPA tools naturally in conversation:</p>
 <blockquote>
