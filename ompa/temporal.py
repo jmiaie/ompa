@@ -26,9 +26,11 @@ general recency prior (measured as strongly harmful).
 
 from __future__ import annotations
 
+import calendar
 import contextlib
 import re
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -37,9 +39,12 @@ __all__ = [
     "MAX_WINDOW_DAYS",
     "RRF_K",
     "NoteDateCache",
+    "TimeQuery",
+    "anchor_window",
     "parse_date_prefix",
     "parse_reference_date",
     "parse_relative_windows",
+    "parse_time_query",
     "read_frontmatter_date",
     "rerank_by_time",
 ]
@@ -317,3 +322,340 @@ def rerank_by_time(
             r.score = fused[p]
             out.append(r)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Time-aware query expansion (opt-in; search(..., time_expand=True))
+# ---------------------------------------------------------------------------
+
+_MONTHS = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
+_MONTH_NUM = {name.lower(): i for i, name in enumerate(_MONTHS, start=1)}
+_MONTH_ALT = "|".join(_MONTHS)
+_IN_MONTH_RE = re.compile(
+    rf"\b(?:in|during|for)\s+(?:the\s+month\s+of\s+)?({_MONTH_ALT})(?:\s+(\d{{4}}))?\b",
+    re.IGNORECASE,
+)
+_MONTH_OF_RE = re.compile(
+    rf"\bthe\s+month\s+of\s+({_MONTH_ALT})(?:\s+(\d{{4}}))?\b",
+    re.IGNORECASE,
+)
+_MDY_RE = re.compile(
+    rf"\b({_MONTH_ALT})\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})\b",
+    re.IGNORECASE,
+)
+_MY_RE = re.compile(rf"\b({_MONTH_ALT})\s+(\d{{4}})\b", re.IGNORECASE)
+_ISO_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+_BARE_MONTH_RE = re.compile(rf"({_MONTH_ALT})\b", re.IGNORECASE)
+_MODIFIER_RE = re.compile(r"\b(before|after|until|since)\b", re.IGNORECASE)
+_EVENT_WORD = re.compile(r"[A-Za-z][\w']*")
+_EVENT_LEADING = {"the", "a", "an", "my", "our"}
+_EVENT_REJECT = {"i", "we", "it", "that", "this", "today", "now", "then", "ago"}
+
+
+@dataclass(frozen=True)
+class TimeQuery:
+    """What :func:`parse_time_query` found in one question.
+
+    ``windows`` are inclusive date ranges to boost (already capped at
+    ``MAX_WINDOW_DAYS``). ``expansions`` are month names to append to the
+    keyword query. ``anchors`` are unresolved ``(kind, phrase)`` pairs such
+    as ``("before", "the doctor's appointment")``; the caller resolves the
+    phrase against dated notes.
+    """
+
+    windows: tuple[tuple[date, date], ...] = ()
+    expansions: tuple[str, ...] = ()
+    anchors: tuple[tuple[str, str], ...] = ()
+
+
+def _month_span(month: int, year: int, day: int | None = None) -> tuple[date, date] | None:
+    try:
+        if day is not None:
+            d = date(year, month, day)
+            return d, d
+        last = calendar.monthrange(year, month)[1]
+        return date(year, month, 1), date(year, month, last)
+    except (OverflowError, ValueError):
+        return None
+
+
+def _year_for_month(month: int, ref: date, explicit: int | None) -> int:
+    """A month named without a year is the latest one that is not after ``ref``."""
+    if explicit is not None:
+        return explicit
+    if month > ref.month:
+        return ref.year - 1
+    return ref.year
+
+
+def _cap(windows: list[tuple[date, date]]) -> list[tuple[date, date]]:
+    return [(a, b) for a, b in windows if a <= b and (b - a).days <= MAX_WINDOW_DAYS]
+
+
+def anchor_window(kind: str, anchor: date) -> tuple[date, date] | None:
+    """Bounded window on one side of an anchor date.
+
+    ``before`` / ``until`` cover the ``MAX_WINDOW_DAYS`` ending the day before
+    the anchor (``until`` includes the anchor day). ``after`` / ``since`` cover
+    the ``MAX_WINDOW_DAYS`` starting the day after (``since`` includes it).
+    Open-ended ranges stay capped: boosting every older note was measured as
+    harmful on LongMemEval-S.
+    """
+    try:
+        kind = kind.lower()
+        if kind == "before":
+            end = anchor - _days(1)
+            start = end - _days(MAX_WINDOW_DAYS)
+        elif kind == "until":
+            end = anchor
+            start = end - _days(MAX_WINDOW_DAYS)
+        elif kind == "after":
+            start = anchor + _days(1)
+            end = start + _days(MAX_WINDOW_DAYS)
+        elif kind == "since":
+            start = anchor
+            end = start + _days(MAX_WINDOW_DAYS)
+        else:
+            return None
+        if end < start or (end - start).days > MAX_WINDOW_DAYS:
+            return None
+        return start, end
+    except (OverflowError, ValueError):
+        return None
+
+
+def _windows_from_match(kind: str, windows: list[tuple[date, date]]) -> list[tuple[date, date]]:
+    """Turn the period a modifier points at into one capped side-window."""
+    if not windows:
+        return []
+    start, end = windows[0][0], windows[-1][1]
+    if kind == "before":
+        found = anchor_window("before", start)
+    elif kind == "until":
+        found = anchor_window("until", end)
+    elif kind == "after":
+        found = anchor_window("after", end)
+    else:
+        found = anchor_window("since", start)
+    return [found] if found else []
+
+
+def _leading_calendar(text: str, ref: date) -> tuple[int, list[tuple[date, date]]] | None:
+    """A time expression at the start of ``text`` -> (chars consumed, windows)."""
+    stripped = text.lstrip()
+    pad = len(text) - len(stripped)
+    if not stripped:
+        return None
+
+    def hit(consumed: int, found: list[tuple[date, date]]) -> tuple[int, list] | None:
+        kept = _cap(found)
+        if not kept:
+            return None
+        return pad + consumed, kept
+
+    relative = (
+        _AGO_RE,
+        _LAST_WEEKEND_RE,
+        _LAST_WEEK_RE,
+        _LAST_MONTH_RE,
+        _LAST_WEEKDAY_RE,
+        _YESTERDAY_RE,
+    )
+    for rx in relative:
+        m = rx.match(stripped)
+        if not m:
+            continue
+        parsed = hit(m.end(), parse_relative_windows(m.group(0), ref))
+        if parsed:
+            return parsed
+
+    m = _ISO_RE.match(stripped)
+    if m:
+        try:
+            d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            d = None
+        if d is not None:
+            parsed = hit(m.end(), [(d, d)])
+            if parsed:
+                return parsed
+
+    m = _MDY_RE.match(stripped)
+    if m:
+        span = _month_span(_MONTH_NUM[m.group(1).lower()], int(m.group(3)), int(m.group(2)))
+        parsed = hit(m.end(), [span] if span else [])
+        if parsed:
+            return parsed
+
+    m = _MY_RE.match(stripped)
+    if m:
+        span = _month_span(_MONTH_NUM[m.group(1).lower()], int(m.group(2)))
+        parsed = hit(m.end(), [span] if span else [])
+        if parsed:
+            return parsed
+
+    m = _IN_MONTH_RE.match(stripped) or _MONTH_OF_RE.match(stripped)
+    if m:
+        month = _MONTH_NUM[m.group(1).lower()]
+        year = _year_for_month(month, ref, int(m.group(2)) if m.group(2) else None)
+        span = _month_span(month, year)
+        parsed = hit(m.end(), [span] if span else [])
+        if parsed:
+            return parsed
+
+    m = _BARE_MONTH_RE.match(stripped)
+    if m:
+        month = _MONTH_NUM[m.group(1).lower()]
+        span = _month_span(month, _year_for_month(month, ref, None))
+        parsed = hit(m.end(), [span] if span else [])
+        if parsed:
+            return parsed
+    return None
+
+
+def _event_phrase(rest: str) -> tuple[str, int] | None:
+    """A short event phrase after ``before``/``after``, and how much of ``rest`` it used."""
+    m = re.match(r"\s*((?:[\w']+\s+){0,7}[\w']+)", rest)
+    if not m:
+        return None
+    words = m.group(1).split()
+    while words and words[0].lower() in _EVENT_LEADING:
+        words.pop(0)
+    if not words:
+        return None
+    if words[0].lower() in _EVENT_REJECT and len(words) < 3:
+        return None
+    if words[0].lower() in _MONTH_NUM:
+        return None
+    phrase = " ".join(words[:6])
+    if len(phrase) < 4 or not _EVENT_WORD.search(phrase):
+        return None
+    return phrase, m.end()
+
+
+def _explicit_windows(text: str, ref: date) -> list[tuple[date, date]]:
+    """Month and calendar-date ranges anywhere in ``text`` (modifiers already removed)."""
+    taken: list[tuple[int, int]] = []
+    found: list[tuple[date, date]] = []
+
+    def free(span: tuple[int, int]) -> bool:
+        return all(span[1] <= a or span[0] >= b for a, b in taken)
+
+    def add(match: re.Match[str], window: tuple[date, date] | None) -> None:
+        if window is None or not free(match.span()):
+            return
+        taken.append(match.span())
+        found.append(window)
+
+    for rx in (_IN_MONTH_RE, _MONTH_OF_RE):
+        for m in rx.finditer(text):
+            month = _MONTH_NUM[m.group(1).lower()]
+            year = _year_for_month(month, ref, int(m.group(2)) if m.group(2) else None)
+            add(m, _month_span(month, year))
+    for m in _MDY_RE.finditer(text):
+        add(m, _month_span(_MONTH_NUM[m.group(1).lower()], int(m.group(3)), int(m.group(2))))
+    for m in _ISO_RE.finditer(text):
+        try:
+            d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            continue
+        add(m, (d, d))
+    for m in _MY_RE.finditer(text):
+        add(m, _month_span(_MONTH_NUM[m.group(1).lower()], int(m.group(2))))
+    return _cap(found)
+
+
+def _expansion_tokens(windows: Sequence[tuple[date, date]], query: str) -> tuple[str, ...]:
+    """Month names the windows name and the query does not already contain."""
+    have = {w.lower() for w in re.findall(r"\w+", query)}
+    out: list[str] = []
+    for start, end in windows:
+        months = [start.month]
+        if end.month != start.month or end.year != start.year:
+            months.append(end.month)
+        for month in months[:2]:
+            name = _MONTHS[month - 1]
+            if name.lower() in have or name in out:
+                continue
+            out.append(name)
+            if len(out) >= 2:
+                return tuple(out)
+    return tuple(out)
+
+
+def parse_time_query(
+    query: str,
+    reference: date | datetime | str | None,
+    *,
+    event_anchors: bool = False,
+) -> TimeQuery:
+    """Parse relative and explicit time references, plus ``before``/``after``.
+
+    Recognises everything :func:`parse_relative_windows` does, and also
+    ``in March``, ``in March 2023``, ``March 15, 2023``, ``2023-03-15``,
+    ``the month of February``, and ``before``/``after``/``until``/``since``
+    applied to one of those. ``before <event>`` is returned in
+    ``TimeQuery.anchors`` only when ``event_anchors`` is true; it is not
+    guessed into a window here. ``how many weeks ago`` (no number) is left
+    alone. Never raises.
+    """
+    try:
+        if not isinstance(query, str) or not query:
+            return TimeQuery()
+        ref: date | datetime | str | None = reference
+        if not isinstance(ref, date):
+            ref = parse_reference_date(reference)
+        if isinstance(ref, datetime):
+            ref = ref.date()
+
+        windows: list[tuple[date, date]] = []
+        anchors: list[tuple[str, str]] = []
+        consumed: list[tuple[int, int]] = []
+        cursor = 0
+        for m in _MODIFIER_RE.finditer(query):
+            if m.start() < cursor:
+                continue
+            kind = m.group(1).lower()
+            rest = query[m.end() :]
+            lead = _leading_calendar(rest, ref)
+            if lead is not None:
+                used, period = lead
+                windows.extend(_windows_from_match(kind, period))
+                consumed.append((m.start(), m.end() + used))
+                cursor = m.end() + used
+                continue
+            if event_anchors:
+                phrase = _event_phrase(rest)
+                if phrase is not None:
+                    text, used = phrase
+                    anchors.append((kind, text))
+                    consumed.append((m.start(), m.end() + used))
+                    cursor = m.end() + used
+
+        masked = list(query)
+        for start, end in consumed:
+            for i in range(start, min(end, len(masked))):
+                masked[i] = " "
+        residual = "".join(masked)
+        windows.extend(parse_relative_windows(residual, ref))
+        windows.extend(_explicit_windows(residual, ref))
+        uniq: list[tuple[date, date]] = []
+        for w in windows:
+            if w not in uniq:
+                uniq.append(w)
+        return TimeQuery(tuple(uniq), _expansion_tokens(uniq, query), tuple(anchors))
+    except Exception:
+        return TimeQuery()

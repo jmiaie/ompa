@@ -231,6 +231,33 @@ pip install numpy
 python benchmarks/mcp_latency.py            # 1k and 10k notes, then the 50-session vault
 ```
 
+## 6. Time-aware expansion and contextual indexing (opt-in, 2026-12-01)
+
+`benchmarks/longmemeval_s.py --modes keyword --variants` on the full non-abstention set
+(n=470). Keyword only. With the new flags off, top-10 lists match a pre-change run on every
+question, so the published hybrid figure (R@5 0.979) was not re-measured and is unchanged.
+Session dates are written into frontmatter for the feature rows. Detail and per-type numbers:
+[`published/2026-12-01-retrieval/`](published/2026-12-01-retrieval/README.md).
+
+| | R@5 | MRR@10 | temporal-reasoning R@5 (n=127) |
+|---|---|---|---|
+| keyword, flags off | 0.9702 | 0.9191 | 0.9449 |
+| `time_expand=True` | 0.9745 | 0.9192 | 0.9764 |
+| contextual index only | 0.9702 | 0.9191 | 0.9449 |
+| both | 0.9766 | 0.9205 | 0.9843 |
+| both + `event_anchors=True` | 0.9638 | 0.9064 | 0.9764 |
+
+Paired vs dated notes with ranking off: both is +0.0064 R@5 [−0.0043, +0.0170] (not significant)
+and **+0.0394 temporal-reasoning R@5 [+0.0079, +0.0709]** (significant; 5 questions gained, 0 lost).
+Event anchors significantly hurt MRR (−0.0127) and R_all@5 (−0.0255), so that switch stays off.
+Contextual indexing alone does not change R@5 or MRR.
+
+```bash
+python benchmarks/longmemeval_s.py run --data longmemeval_s_cleaned.json \
+    --out lme_variants.jsonl --modes keyword --variants
+python benchmarks/longmemeval_s.py analyze lme_variants.jsonl
+```
+
 ## Notes and limits
 
 - LongMemEval-S tests haystacks of about 50 sessions per question. That is retrieval over small

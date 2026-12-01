@@ -147,6 +147,9 @@ class AsyncOmpa:
         wing: str = None,
         room: str = None,
         vaults: list[str] = None,
+        time_expand: bool | None = None,
+        reference_date=None,
+        event_anchors: bool = False,
     ) -> list:
         """Async semantic search across vault(s)."""
         return await self._run(
@@ -157,6 +160,9 @@ class AsyncOmpa:
             wing=wing,
             room=room,
             vaults=vaults,
+            time_expand=time_expand,
+            reference_date=reference_date,
+            event_anchors=event_anchors,
         )
 
     # ------------------------------------------------------------------

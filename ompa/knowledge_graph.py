@@ -54,6 +54,11 @@ class Triple:
     source_sha256: str | None = None
 
     @property
+    def superseded(self) -> bool:
+        """True when this interval has been closed (a later value replaced it, or it ended)."""
+        return self.valid_to is not None
+
+    @property
     def citation(self) -> dict:
         """Where this fact came from: note path, line, content hash, author, times."""
         return {
@@ -271,6 +276,29 @@ class KnowledgeGraph:
             ).fetchall()
         return [_row_to_triple(r) for r in rows]
 
+    def history(self, subject: str, predicate: str | None = None) -> list[Triple]:
+        """Every interval for ``subject`` (and ``predicate``, when given), newest first.
+
+        Closed intervals have ``superseded`` set. ``query_entity`` keeps returning
+        only the intervals valid on the requested day.
+        """
+        self._check("read")
+        if predicate is None:
+            sql = (
+                f"SELECT {_TRIPLE_COLS} FROM triples "  # nosec B608
+                "WHERE subject = ? OR object = ? ORDER BY valid_from DESC"
+            )
+            args: tuple = (subject, subject)
+        else:
+            sql = (
+                f"SELECT {_TRIPLE_COLS} FROM triples "  # nosec B608
+                "WHERE subject = ? AND predicate = ? ORDER BY valid_from DESC"
+            )
+            args = (subject, predicate)
+        with self._conn() as conn:
+            rows = conn.execute(sql, args).fetchall()
+        return [_row_to_triple(r) for r in rows]
+
     # -------------------------------------------------------------------------
     # Triple operations
     # -------------------------------------------------------------------------
@@ -288,6 +316,7 @@ class KnowledgeGraph:
         source_sha256: str | None = None,
         agent: str | None = None,
         recorded_at: str | None = None,
+        supersede: bool | str = False,
     ) -> str:
         """
         Add a fact triple to the knowledge graph.
@@ -305,14 +334,24 @@ class KnowledgeGraph:
             agent: Author/agent id (defaults to ``self.agent``).
             recorded_at: Override the recorded (transaction) time; used by
                 point-in-time replay.  Defaults to now.
+            supersede: when true, and this fact is still open, close every other
+                open fact with the same subject and predicate and a different
+                object (``valid_to`` = the day before ``valid_from``). Off by
+                default, so two current values of one predicate still coexist.
 
         Returns ``"add"`` (new interval) or ``"merge"`` (merged into an
         overlapping interval).  With auditing enabled the mutation is appended
-        to the audit chain as ``fact.add`` / ``fact.merge``.
+        to the audit chain as ``fact.add`` / ``fact.merge``.  Closed competitors
+        are logged as ``fact.invalidate``.
         """
         self._check("write")
         valid_from = valid_from or self._now()
         agent = agent or self.agent
+        if isinstance(supersede, str):
+            do_supersede = supersede.strip().lower() in {"1", "true", "yes", "on"}
+        else:
+            do_supersede = bool(supersede)
+        closed: list[tuple[str, str]] = []
         subject_id = self._entity_id(subject)
         object_id = self._entity_id(object)
         interval_id = self._interval_id(subject, predicate, object, valid_from)
@@ -383,6 +422,8 @@ class KnowledgeGraph:
                         ),
                     )
                 outcome = "merge"
+            if do_supersede and valid_to is None:
+                closed = self._close_competing(conn, subject, predicate, object, valid_from)
         if self.audit is not None:
             self._log(
                 "fact." + outcome,
@@ -398,7 +439,48 @@ class KnowledgeGraph:
                     "source_sha256": source_sha256,
                 },
             )
+            for old_object, ended in closed:
+                self._log(
+                    "fact.invalidate",
+                    {
+                        "s": subject,
+                        "p": predicate,
+                        "o": old_object,
+                        "ended": ended,
+                        "rows": 1,
+                        "reason": "superseded",
+                        "by": object,
+                    },
+                )
         return outcome
+
+    def _close_competing(
+        self,
+        conn: sqlite3.Connection,
+        subject: str,
+        predicate: str,
+        obj: str,
+        valid_from: str,
+    ) -> list[tuple[str, str]]:
+        """Close open facts with the same subject and predicate but another object.
+
+        Only facts that started on or before ``valid_from`` are closed, so a
+        back-dated assertion does not erase a later one. Returns ``(object, ended)``.
+        """
+        try:
+            ended = (date.fromisoformat(valid_from[:10]) - timedelta(days=1)).isoformat()
+        except ValueError:
+            return []
+        rows = conn.execute(
+            """SELECT id, object FROM triples
+               WHERE subject = ? AND predicate = ? AND object != ?
+                 AND valid_to IS NULL
+                 AND (valid_from IS NULL OR valid_from <= ?)""",
+            (subject, predicate, obj, valid_from),
+        ).fetchall()
+        for row in rows:
+            conn.execute("UPDATE triples SET valid_to = ? WHERE id = ?", (ended, row["id"]))
+        return [(row["object"], ended) for row in rows]
 
     def _upsert_interval(
         self,

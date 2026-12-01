@@ -380,7 +380,7 @@ def architecture(theme):
         p.append(f'<text x="940" y="300" font-size="13" fill="{t["muted"]}">Dashed = off by default.</text>')
     else:
         p += box(20, 30, 250, 150, "Your agent", ["Claude Code, Codex, Gemini CLI,", "OpenClaw, LangChain, custom"], t)
-        p += box(20, 220, 250, 150, "Interfaces", ["MCP server: 24 tools (ao-mcp)", "CLI: ao ...", "Python: Ompa(...)",
+        p += box(20, 220, 250, 150, "Interfaces", ["MCP server: 25 tools (ao-mcp)", "CLI: ao ...", "Python: Ompa(...)",
                                                    "5 lifecycle hooks"], t)
         p += arrow(145, 180, 145, 218, t)
         p += box(330, 30, 260, 110, "Layer 1: Vault", ["verbatim markdown notes", "Obsidian-compatible folders"], t, acc)

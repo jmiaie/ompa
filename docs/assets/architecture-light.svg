@@ -6,7 +6,7 @@
 <text x="34" y="95" font-size="13" fill="#59636e">OpenClaw, LangChain, custom</text>
 <rect x="20" y="220" width="250" height="150" rx="10" fill="none" stroke="#d1d9e0" stroke-width="1.2"/>
 <text x="34" y="244" font-size="15" font-weight="700" fill="#1f2328">Interfaces</text>
-<text x="34" y="266" font-size="13" fill="#59636e">MCP server: 24 tools (ao-mcp)</text>
+<text x="34" y="266" font-size="13" fill="#59636e">MCP server: 25 tools (ao-mcp)</text>
 <text x="34" y="285" font-size="13" fill="#59636e">CLI: ao ...</text>
 <text x="34" y="304" font-size="13" fill="#59636e">Python: Ompa(...)</text>
 <text x="34" y="323" font-size="13" fill="#59636e">5 lifecycle hooks</text>

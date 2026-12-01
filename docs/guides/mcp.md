@@ -1,6 +1,6 @@
 # MCP Server
 
-OMPA exposes all of its capabilities as an MCP (Model Context Protocol) server with 24 tools. This lets Claude Desktop, Cursor, Windsurf, and any MCP-compatible client access your vault directly — no code changes needed.
+OMPA exposes all of its capabilities as an MCP (Model Context Protocol) server with 25 tools. This lets Claude Desktop, Cursor, Windsurf, and any MCP-compatible client access your vault directly — no code changes needed.
 
 ## Setup
 
@@ -92,7 +92,7 @@ did, for most plain statements, and those notes could not be found again.
 
 ## Available tools
 
-The server registers 24 tools. Names and descriptions are in the [README](https://github.com/jmiaie/ompa/blob/main/README.md#mcp-server-24-tools). Session end is `ao_wrap_up`.
+The server registers 25 tools. Names and descriptions are in the [README](https://github.com/jmiaie/ompa/blob/main/README.md#mcp-server-25-tools). Session end is `ao_wrap_up`. `ao_retrieve` searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). `ao_search` and `ao_retrieve` take `time_expand` (default false). Set `OMPA_TIME_EXPAND=1` or `OMPA_CONTEXTUAL_INDEX=1` on the server to opt in for every call.
 
 ## Usage in Claude Desktop
 

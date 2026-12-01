@@ -30,8 +30,10 @@ from .provenance import cite
 from .semantic import LEGACY_FILE, META_FILE, SearchResult, SemanticIndex, scan_vault
 from .temporal import (
     NoteDateCache,
+    anchor_window,
     parse_reference_date,
     parse_relative_windows,
+    parse_time_query,
     rerank_by_time,
 )
 from .vault import Note, Vault, _safe_resolve, is_excluded
@@ -110,6 +112,9 @@ class Ompa:
         # Date-aware ranking (opt-in; see ompa/temporal.py)
         temporal_ranking: bool = False,
         temporal_depth: int = 100,
+        # Time-aware query expansion and contextual keyword indexing (opt-in).
+        time_expand: bool = False,
+        contextual_index: bool = False,
         refresh_clock: dict | None = None,
         semantic_cache: dict | None = None,
     ):
@@ -144,10 +149,17 @@ class Ompa:
             temporal_ranking: default for ``search(..., temporal=)``.
             temporal_depth: candidate results examined when a query refers to
                 a point in time ("two weeks ago", "last Friday"); max 100.
+            time_expand: default for ``search(..., time_expand=)``. Parses
+                "in March", "before March", "last week" and similar into
+                date windows and extra month-name query terms.
+            contextual_index: prepend source, title and date to each note
+                before keyword indexing. The note file is not modified.
         """
         self.agent_name = agent_name
         self.temporal_ranking = bool(temporal_ranking)
         self.temporal_depth = max(1, min(int(temporal_depth), 100))
+        self.time_expand = bool(time_expand)
+        self.contextual_index = bool(contextual_index)
         self._note_dates: NoteDateCache | None = None
         self._enable_semantic = enable_semantic
         # Seconds between automatic staleness checks of the semantic index on
@@ -276,7 +288,10 @@ class Ompa:
     def keyword(self) -> KeywordIndex:
         """Lazy-open the BM25 keyword index (kept fresh by search/write)."""
         if self._keyword is None:
-            self._keyword = KeywordIndex(self.vault_path / ".palace" / "keyword_index.sqlite3")
+            self._keyword = KeywordIndex(
+                self.vault_path / ".palace" / "keyword_index.sqlite3",
+                contextual=self.contextual_index,
+            )
         return self._keyword
 
     @property
@@ -284,7 +299,8 @@ class Ompa:
         """Lazy-open the personal vault's keyword index (dual-vault mode only)."""
         if self._personal_keyword is None and self.dual_config.personal_path:
             self._personal_keyword = KeywordIndex(
-                self.dual_config.personal_path / ".palace" / "keyword_index.sqlite3"
+                self.dual_config.personal_path / ".palace" / "keyword_index.sqlite3",
+                contextual=self.contextual_index,
             )
         return self._personal_keyword
 
@@ -591,6 +607,8 @@ class Ompa:
         citations: bool = True,
         temporal: bool | None = None,
         reference_date=None,
+        time_expand: bool | None = None,
+        event_anchors: bool = False,
     ) -> list[SearchResult]:
         """
         Search the vault(s) semantically.
@@ -616,6 +634,18 @@ class Ompa:
                 Duration ranges ("past few months") are ignored; queries
                 without a reference return exactly the normal ranking.
             reference_date: "YYYY-MM-DD", "YYYY/MM/DD" or a date (default today).
+            time_expand: also parse explicit dates ("in March", "March 2023",
+                "2023-03-15") and before/after/until/since applied to them.
+                Matching notes are boosted the same way as ``temporal``.
+                Month names the query does not already contain are appended
+                for keyword matching (so "last week" can match a note indexed
+                with its month). A query with no time reference returns the
+                normal ranking. When this is on it replaces ``temporal`` for
+                that query, because "before last week" must not also boost
+                last week itself.
+            event_anchors: with ``time_expand``, resolve "before the trip"
+                style phrases by searching the phrase and boosting notes dated
+                in the 45 days before the earliest dated hit. Off by default.
 
         Raises AccessDeniedError (logged to the audit chain) if the principal
         may not read a requested vault.
@@ -633,13 +663,26 @@ class Ompa:
 
         if temporal is None:
             temporal = self.temporal_ranking
+        if time_expand is None:
+            time_expand = self.time_expand
         windows = []
-        if temporal:
+        query_used = query
+        if time_expand:
+            ref = parse_reference_date(reference_date)
+            parsed = parse_time_query(query, ref, event_anchors=event_anchors)
+            windows = list(parsed.windows)
+            if parsed.expansions:
+                query_used = query + " " + " ".join(parsed.expansions)
+            if event_anchors and parsed.anchors:
+                windows.extend(self._anchor_windows(parsed.anchors, hybrid, wing, room, vaults))
+        elif temporal:
             windows = parse_relative_windows(query, parse_reference_date(reference_date))
 
-        results = self._gather(query, limit, hybrid, wing, room, vaults)
+        results = self._gather(query_used, limit, hybrid, wing, room, vaults)
         if windows:
-            pool = self._gather(query, max(limit, self.temporal_depth), hybrid, wing, room, vaults)
+            pool = self._gather(
+                query_used, max(limit, self.temporal_depth), hybrid, wing, room, vaults
+            )
             results = rerank_by_time(results, pool, windows, self._note_date, limit)
         if citations:
             for r in results:
@@ -686,6 +729,113 @@ class Ompa:
         # Sort by score and limit
         all_results.sort(key=lambda r: r.score, reverse=True)
         return all_results[:limit]
+
+    def _anchor_windows(
+        self,
+        anchors: tuple[tuple[str, str], ...] | list[tuple[str, str]],
+        hybrid: bool,
+        wing: str | None,
+        room: str | None,
+        vaults: list[str],
+    ) -> list[tuple]:
+        """Date windows for ``before <event>`` phrases, from the earliest dated hit."""
+        found = []
+        for kind, phrase in anchors:
+            hits = self.search(
+                phrase,
+                limit=5,
+                hybrid=hybrid,
+                wing=wing,  # type: ignore[arg-type]
+                room=room,  # type: ignore[arg-type]
+                vaults=vaults,
+                citations=False,
+                temporal=False,
+                time_expand=False,
+            )
+            dates = [d for d in (self._note_date(h.path) for h in hits) if d is not None]
+            if not dates:
+                continue
+            window = anchor_window(kind, min(dates))
+            if window is not None:
+                found.append(window)
+        return found
+
+    def retrieve(
+        self,
+        query: str,
+        limit: int = 3,
+        max_chars: int = 1500,
+        budget_chars: int = 4000,
+        **search_kwargs,
+    ) -> dict:
+        """Search, then read a bounded slice of each hit.
+
+        ``limit`` is at most 5, ``max_chars`` at most 4000 per hit, and
+        ``budget_chars`` at most 12000 across the call. The slice is the note
+        body with YAML frontmatter removed. Paths outside this instance's
+        vaults are skipped.
+        """
+        limit = max(1, min(int(limit), 5))
+        max_chars = max(1, min(int(max_chars), 4000))
+        budget_chars = max(1, min(int(budget_chars), 12000))
+        hits = self.search(query, limit=limit, **search_kwargs)
+        remaining = budget_chars
+        out = []
+        for hit in hits:
+            if remaining <= 0:
+                break
+            text, truncated, note_date = self._bounded_note(hit.path, min(max_chars, remaining))
+            if text is None:
+                continue
+            remaining -= len(text)
+            out.append(
+                {
+                    "path": hit.path,
+                    "score": hit.score,
+                    "type": hit.match_type,
+                    "date": note_date,
+                    "text": text,
+                    "truncated": truncated,
+                    "citation": hit.citation,
+                }
+            )
+        return {
+            "query": query,
+            "hits": out,
+            "budget_chars": budget_chars,
+            "read_chars": budget_chars - remaining,
+        }
+
+    def _bounded_note(self, path: str, n: int) -> tuple[str | None, bool, str | None]:
+        """``(body slice, truncated, frontmatter date)`` or ``(None, ...)`` if unreadable."""
+        try:
+            resolved = Path(path).resolve()
+        except (OSError, RuntimeError):
+            return None, False, None
+        roots = [self.vault.vault_path.resolve()]
+        if self.personal_vault is not None:
+            roots.append(self.personal_vault.vault_path.resolve())
+        if not any(resolved == root or root in resolved.parents for root in roots):
+            return None, False, None
+        if not resolved.is_file():
+            return None, False, None
+        try:
+            raw = resolved.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None, False, None
+        note_date = None
+        body = raw
+        if raw.lstrip("\ufeff").startswith("---"):
+            stripped = raw.lstrip("\ufeff")
+            end = stripped.find("\n---", 3)
+            if end != -1:
+                header = stripped[:end]
+                body = stripped[end + 4 :].lstrip("\n")
+                m = re.search(r"^date\s*:\s*['\"]?(\d{4}-\d{2}-\d{2})", header, re.MULTILINE)
+                if m:
+                    note_date = m.group(1)
+        text = body[:n]
+        return text, len(body) > n, note_date
 
     def _note_date(self, path: str):
         """Frontmatter ``date`` of a note inside one of this instance's vaults (cached)."""
@@ -930,9 +1080,21 @@ class Ompa:
         object: str,
         valid_from: str = None,
         source: str = None,
+        supersede: bool = False,
     ) -> None:
-        """Add a fact to the knowledge graph."""
-        self.kg.add_triple(subject, predicate, object, valid_from=valid_from, source=source)
+        """Add a fact to the knowledge graph.
+
+        ``supersede=True`` closes other open values of the same subject and
+        predicate. The default leaves them current.
+        """
+        self.kg.add_triple(
+            subject,
+            predicate,
+            object,
+            valid_from=valid_from,
+            source=source,
+            supersede=supersede,
+        )
 
     def kg_query(self, entity: str, as_of: str = None) -> list:
         """Query the knowledge graph."""
