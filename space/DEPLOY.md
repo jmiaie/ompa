@@ -49,6 +49,10 @@ Keep a note here of where the Space lives and what it runs:
 - Published at: not published yet
 - Last deployed from commit: not deployed yet
 
+## If the page comes up blank
+
+A Space sets `GRADIO_SSR_MODE=true`, which makes Gradio render the page on the server. With Gradio 6.33.0 the Space then showed "Running" with an empty page (only an unstyled footer). `app.py` therefore calls `app.launch(ssr_mode=False)`. Keep that argument unless you have seen the page work on a Space with server-side rendering on.
+
 ## Raising the Gradio version
 
 Change `sdk_version` in `README.md` and the version in the `space` job of `.github/workflows/ci.yml`, install that version locally, run `pytest tests/test_space.py`, click through the page in two browsers, then upload. The page relies on Gradio keeping `gr.State` on the server per session; check that first when a major version changes.
