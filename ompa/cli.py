@@ -152,18 +152,49 @@ def search(
     )
 
     table = Table(title=f"Search: {query}")
-    table.add_column("Score")
+    table.add_column("Rel. score")
     table.add_column("Type")
     table.add_column("Path")
     table.add_column("Excerpt")
 
+    top = max((r.score for r in results), default=0.0)
     for r in results:
         excerpt = (
             r.content_excerpt[:80] + "..." if len(r.content_excerpt) > 80 else r.content_excerpt
         )
-        table.add_row(f"{r.score:.4g}", r.match_type, r.path, excerpt)
+        table.add_row(_relative_score(r.score, top), r.match_type, r.path, excerpt)
 
     console.print(table)
+    if not results:
+        if ao.has_notes(vaults):
+            console.print(NO_MATCH_HINT, markup=False)
+        else:
+            target = (
+                "" if shared_vault or vault_path == Path(".") else f" --vault-path {vault_path}"
+            )
+            console.print(_empty_vault_hint(target), markup=False)
+
+
+NO_MATCH_HINT = "No matches. Try fewer or different words."
+
+
+def _empty_vault_hint(vault_arg: str = "") -> str:
+    return (
+        f'No notes in this vault yet. Add one with: ao write-note "..."{vault_arg}  '
+        "(or save a .md file under work/, brain/, org/ or perf/; the next search picks it up)"
+    )
+
+
+def _relative_score(score: float, top: float) -> str:
+    """Score as a fraction of the best hit in this result set (top hit = 1.00).
+
+    Display only: ranking and the underlying scores are unchanged.  Raw BM25
+    scores on a small vault can be as low as 1e-06 (FTS5 gives terms found in
+    half the notes a tiny IDF), which reads as "no match" in a table.
+    """
+    if top <= 0:
+        return f"{score:.4g}"
+    return f"{score / top:.2f}"
 
 
 @app.command()

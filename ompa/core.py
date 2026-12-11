@@ -36,7 +36,7 @@ from .temporal import (
     parse_time_query,
     rerank_by_time,
 )
-from .vault import Note, Vault, _safe_resolve, is_excluded
+from .vault import Note, Vault, _safe_resolve, is_excluded, walk_notes
 
 logger = logging.getLogger(__name__)
 
@@ -1033,6 +1033,21 @@ class Ompa:
     def get_stats(self) -> dict:
         """Get vault statistics."""
         return self.vault.get_stats()
+
+    def has_notes(self, vaults: list[str] | None = None) -> bool:
+        """True if any vault :meth:`search` would read holds at least one note.
+
+        Stops at the first note found, so it is cheap even on a large vault.
+        Used to tell an empty vault apart from a query that matched nothing.
+        """
+        if not self.is_dual_vault or vaults is None:
+            vaults = ["shared"]
+        targets = []
+        if "shared" in vaults:
+            targets.append(self.vault)
+        if "personal" in vaults and self.personal_vault:
+            targets.append(self.personal_vault)
+        return any(next(walk_notes(v.vault_path, None), None) is not None for v in targets)
 
     def find_orphans(self) -> list:
         """Find notes with no wikilinks."""
