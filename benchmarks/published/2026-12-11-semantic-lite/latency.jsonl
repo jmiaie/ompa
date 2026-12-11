@@ -1,0 +1,4 @@
+{"backend": "keyword", "notes": 53, "rebuild_index_s": 0.03, "first_search_s": 0.005, "cold_start_to_first_result_s": 0.28, "torch_imported": false, "n_queries": 50, "hybrid_ms_p50_p95": [4.56, 6.32]}
+{"backend": "lite", "notes": 53, "rebuild_index_s": 7.52, "first_search_s": 0.009, "cold_start_to_first_result_s": 8.04, "torch_imported": false, "n_queries": 50, "hybrid_ms_p50_p95": [5.95, 7.79], "semantic_ms_p50_p95": [5.21, 6.34]}
+{"backend": "auto", "notes": 53, "rebuild_index_s": 12.38, "first_search_s": 0.027, "cold_start_to_first_result_s": 12.71, "torch_imported": true, "n_queries": 50, "hybrid_ms_p50_p95": [14.43, 17.73], "semantic_ms_p50_p95": [13.61, 18.8]}
+{"backend": "model2vec:minishlab/potion-base-8M", "notes": 53, "rebuild_index_s": 0.18, "first_search_s": 0.005, "cold_start_to_first_result_s": 1.18, "torch_imported": false, "n_queries": 50, "hybrid_ms_p50_p95": [2.95, 3.54], "semantic_ms_p50_p95": [2.42, 2.98]}

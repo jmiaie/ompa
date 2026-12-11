@@ -286,7 +286,9 @@ class SemanticIndex:
     ):
         self.index_path = Path(index_path)
         self.index_path.mkdir(parents=True, exist_ok=True)
-        self.model_name = model_name
+        # A backend that names its model (``index_model``) tags the index with
+        # it, so vectors from different models are never mixed on load.
+        self.model_name = getattr(embedding_backend, "index_model", None) or model_name
         self.embedding_dim = embedding_dim
         self.keyword_index = keyword_index
         self._store = _VectorStore()
@@ -577,6 +579,19 @@ class SemanticIndex:
                 # in_step_with_disk() says so.
                 state = self._files_on_disk()
                 meta = json.loads(meta_file.read_text(encoding="utf-8"))
+                built_by = meta.get("model")
+                if built_by and built_by != self.model_name:
+                    logger.warning(
+                        "Semantic index in %s was built with %r, not %r; it will be rebuilt.",
+                        self.index_path,
+                        built_by,
+                        self.model_name,
+                    )
+                    with self._lock:
+                        self._store.clear()
+                        self.file_mtimes = {}
+                        self._disk_state = None
+                    return False
                 raw = (self.index_path / VECTORS_FILE).read_bytes()
                 with self._lock:
                     self._store.load(meta["chunks"], raw, int(meta.get("dim") or 0))
