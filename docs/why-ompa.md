@@ -29,14 +29,14 @@ Vault (human markdown)  →  Palace (agent metadata)  →  Temporal KG (SQLite f
 - **Vault** — brain / work / org / perf layout; every significant event as markdown humans can audit
 - **Palace** — wings → rooms → drawers, halls, tunnels — agent-navigable structure over the vault
 - **Knowledge graph** — subject → predicate → object with validity windows; query “what was true when?”
-- **15 MCP tools + CLI (`ao`)** — drop into Claude Desktop, Cursor, Windsurf, or any MCP host
+- **25 MCP tools (8 listed by default) + CLI (`ompa`)** — drop into Claude Desktop, Cursor, Windsurf, or any MCP host
 - **Dual-vault isolation** — shared team vault vs personal notes without leaking identifiers
 
 Benchmark signal: on the full LongMemEval-S (n=470), OMPA's own measured R@5 is **0.979** with hybrid search and **0.970** with keyword-only search. Storage is verbatim, and local search has no per-query API cost. See [benchmarks/README.md](https://github.com/jmiaie/ompa/blob/main/benchmarks/README.md).
 
 ```bash
 pip install ompa
-ao init && ao session-start
+ompa init && ompa session-start
 ```
 
 ---
@@ -83,7 +83,7 @@ Agents / MCP hosts
 
 | Stage | Deliverable |
 |---|---|
-| Day 0 | `pip install ompa` on the client vault; `ao init`; MCP into their agent host |
+| Day 0 | `pip install ompa` on the client vault; `ompa init`; MCP into their agent host |
 | Week 1 | Lifecycle hooks in their agent; dual-vault if personal notes must stay private |
 | Scale | Locus for vectorless RAG over the same vault; CognitionOS when audit/RBAC is required |
 

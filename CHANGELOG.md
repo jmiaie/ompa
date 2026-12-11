@@ -9,6 +9,9 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Docs only. The README credits now link MemPalace (github.com/MemPalace/mempalace, Milla Jovovich and Ben Sigman) and obsidian-mind (github.com/breferrari/obsidian-mind, Brenno Ferrari); the earlier links and the MemPalace author were wrong. The "Better ranking" bullet now says that Letta's archival-search API is level with OMPA and that the 30-question comparison has low power. `CLAUDE.md`, `docs/why-ompa.md` and `docs/ompa-vs-locus.md` use the current tool count (25, with 8 listed by default) and the `ompa` / `ompa-mcp` command names from 1.3.0, and the Locus example there uses three notes.
+
 ---
 
 ## [1.3.0] - 2026-12-11
