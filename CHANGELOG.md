@@ -12,6 +12,9 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Added
 - **`ompa demo`: a one-command walkthrough on a throwaway vault.** It creates `./ompa-demo`, writes five sample memories about a made-up team (text written for the demo, MIT licensed) and runs four worked examples through the public API: finding a decision in a later session with a line citation, a fact that changes over time (`kg_add(..., supersede=True)` and `kg_query(..., as_of=...)`), a note edited on disk that `audit_verify` reports as drift and whose search citation says `matches_audit: False`, and `forget` on a person with the tombstone that remains. Each example prints the command behind it, and the output ends with what the demo does not show. `--dir PATH` picks the folder. The demo writes only inside that folder and refuses one it did not create; a second run needs `--reset`, which rebuilds the folder and refuses if it holds anything besides the vault. The demo prints a shorter view of each command's result. Search in the demo is keyword-only whatever extras are installed. Guide: `docs/guides/demo.md`. The examples are functions in `ompa/demo.py`, checked by `tests/test_demo.py`.
 
+### Changed
+- Docs only. The README credits now link MemPalace (github.com/MemPalace/mempalace, Milla Jovovich and Ben Sigman) and obsidian-mind (github.com/breferrari/obsidian-mind, Brenno Ferrari); the earlier links and the MemPalace author were wrong. The "Better ranking" bullet now says that Letta's archival-search API is level with OMPA and that the 30-question comparison has low power. `CLAUDE.md`, `docs/why-ompa.md` and `docs/ompa-vs-locus.md` use the current tool count (25, with 8 listed by default) and the `ompa` / `ompa-mcp` command names from 1.3.0, and the Locus example there uses three notes.
+
 ---
 
 ## [1.3.0] - 2026-12-11

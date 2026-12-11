@@ -197,7 +197,8 @@ LLM-memory libraries such as mem0, LangMem and Graphiti call an LLM to extract f
 OMPA stores what was said, verbatim, and searches it locally. On the same 30 LongMemEval-S questions, run in one harness (OMPA with hybrid search):
 
 - **Better ranking.** MRR@10 0.967 vs mem0 0.722, LangMem 0.606 and Graphiti 0.428 (0.547 with its cosine floor
-  removed). Every one of these gaps is significant (paired bootstrap).
+  removed). Every one of these gaps is significant (paired bootstrap). Letta's archival-search API is level with
+  OMPA (0.957, difference not significant). With 30 questions this comparison has low power.
 - **No LLM bill.** 0 LLM calls and $0 per question. In our runs mem0 made 49 calls per question, LangMem 53 and
   Graphiti 218 (gpt-4o-mini, upper bounds from gateway logs).
 - **Faster to ingest.** A ~48-session history takes 9.6 s to store and index, against 228 s for mem0, 238 s for
@@ -325,8 +326,8 @@ From [`docs/ROADMAP.md`](https://github.com/jmiaie/ompa/blob/main/docs/ROADMAP.m
 
 OMPA is a synthesis of ideas from the AI agent memory community:
 
-- **[MemPalace](https://github.com/corbt/mem_palace)** by Kyle Corbitt: palace metaphor (wings/rooms/drawers), temporal KG design, and verbatim storage approach
-- **[obsidian-mind](https://github.com/obsidian-ai/obsidian-mind)**: vault structure (brain/work/org/perf), wikilink conventions, frontmatter validation, session lifecycle patterns
+- **[MemPalace](https://github.com/MemPalace/mempalace)** by Milla Jovovich and Ben Sigman: palace metaphor (wings/rooms/drawers), temporal KG design, and verbatim storage approach
+- **[obsidian-mind](https://github.com/breferrari/obsidian-mind)** by Brenno Ferrari: vault structure (brain/work/org/perf), wikilink conventions, frontmatter validation, session lifecycle patterns
 - **Claude Code / Anthropic**: hook patterns and agent-tool interaction models
 - **OpenClaw**: framework-agnostic agent runtime that inspired the "universal" design goal
 
