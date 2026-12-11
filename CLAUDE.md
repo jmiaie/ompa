@@ -11,7 +11,7 @@ Gives any AI agent persistent memory with:
 - **5 Lifecycle hooks**: session_start, user_message, post_tool, pre_compact, stop
 - **15 Message types**: with routing hints (DECISION, INCIDENT, WIN, etc.)
 - **Semantic search**: local sentence-transformers (zero API cost)
-- **MCP server**: 14 tools via Model Context Protocol
+- **MCP server**: 25 tools via Model Context Protocol; 8 are listed by default (the `core` profile), `--profile full` lists all
 
 ## Package Structure
 
@@ -26,7 +26,7 @@ ompa/
 ├── hooks.py             # 5 lifecycle hooks + HookManager
 ├── classifier.py        # 15 message types + multilingual
 ├── semantic.py          # Local semantic search
-├── mcp_server.py        # MCP protocol server (14 tools)
+├── mcp_server.py        # MCP protocol server (25 tools, core/full profiles)
 └── cli.py               # typer CLI
 ```
 
@@ -58,13 +58,14 @@ ao.search("authentication", wing="Orion", room="auth-migration")
 ## MCP Server
 
 ```bash
-# Claude Desktop
-claude mcp add ompa -- python -m ompa.mcp_server
+# Claude Code (uvx needs --from: the package is ompa, the command is ompa-mcp)
+claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ompa-mcp
 
-# Tools available:
-# ao_session_start, ao_classify, ao_search, ao_kg_query,
-# ao_kg_add, ao_kg_stats, ao_palace_wings, ao_palace_rooms,
-# ao_palace_tunnel, ao_validate, ao_wrap_up, ao_status, ao_orphans, ao_init
+# Listed by default (core profile):
+# ao_session_start, ao_search, ao_retrieve, ao_write,
+# ao_kg_query, ao_kg_add, ao_status, ao_forget
+# All 25 tools: add --profile full or set OMPA_MCP_PROFILE=full.
+# Full table: docs/features.md
 ```
 
 ## Architecture Decisions
@@ -86,12 +87,12 @@ pip install -e ".[dev]"   # Dev deps
 # Run tests
 pytest tests/ -v
 
-# CLI
-ao init
-ao status
-ao classify "message"
-ao wings
-ao kg-query "Entity"
+# CLI (`ompa` since 1.3.0; `ao` is the same CLI under its older name)
+ompa init
+ompa status
+ompa classify "message"
+ompa wings
+ompa kg-query "Entity"
 ```
 
 ## Adding Message Types
