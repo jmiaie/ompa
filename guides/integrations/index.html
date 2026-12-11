@@ -1794,7 +1794,7 @@
 <p>Each document's id and <code>metadata["source"]</code> are the note's path inside the vault; <code>metadata</code> also has <code>title</code>, <code>date</code>, <code>tags</code> and <code>vault_path</code>. Options:</p>
 <ul>
 <li><code>include_brain</code>, <code>include_work</code>, <code>include_org</code>, <code>include_perf</code> (default <code>True</code>): load those top-level folders.</li>
-<li><code>include_other</code> (default <code>True</code>): load notes anywhere else in the vault, such as <code>reference/</code> and <code>thinking/</code>. <code>templates/</code> is never loaded.</li>
+<li><code>include_other</code> (default <code>True</code>): load notes anywhere else in the vault, such as <code>reference/</code> or the top level. <code>thinking/</code> and <code>templates/</code> are never loaded.</li>
 <li><code>tags_filter=["decision"]</code>: only notes with at least one of these tags.</li>
 </ul>
 <h3 id="ompavaultretriever">OmpaVaultRetriever<a class="headerlink" href="#ompavaultretriever" title="Permanent link">&para;</a></h3>
