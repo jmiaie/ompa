@@ -235,7 +235,7 @@ def _serve(monkeypatch, requests):
     monkeypatch.setattr("sys.stdin", io.StringIO("".join(json.dumps(r) + "\n" for r in requests)))
     out = io.StringIO()
     monkeypatch.setattr("sys.stdout", out)
-    mcp_server.main()
+    mcp_server.main(["--profile", "full"])  # these tests use tools outside core
     return {r.get("id"): r for r in map(json.loads, out.getvalue().splitlines())}
 
 

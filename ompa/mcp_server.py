@@ -16,10 +16,12 @@ Usage:
     # - etc.
 """
 
+import argparse
 import contextvars
 import json
 import os
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 from ompa import Ompa as _Ompa
@@ -905,10 +907,145 @@ TOOLS = {
 }
 
 
-def handle_list_tools():
-    """Handle tool list request."""
+# ---------------------------------------------------------------------------
+# Tool profiles
+# ---------------------------------------------------------------------------
+
+# "Memory your agent writes and cites": start a session, find and read notes,
+# write a note, record and look up facts, check the vault, and erase on request.
+# A profile only hides tools from tools/list.  It is not a permission check:
+# acl.json and the audit chain decide what a principal may do, as before.
+CORE_TOOLS = (
+    "ao_session_start",
+    "ao_search",
+    "ao_retrieve",
+    "ao_write",
+    "ao_kg_query",
+    "ao_kg_add",
+    "ao_status",
+    "ao_forget",
+)
+
+PROFILES = {
+    "core": CORE_TOOLS,
+    "full": tuple(TOOLS),
+}
+
+# The server starts with this profile unless --profile or $OMPA_MCP_PROFILE
+# names another.  Use --profile full (or OMPA_MCP_PROFILE=full) for every tool.
+DEFAULT_PROFILE = "core"
+PROFILE_ENV = "OMPA_MCP_PROFILE"
+
+# Write tools that can replace or remove what is already there: ao_write
+# rewrites a note when file_path names an existing one, ao_export and
+# ao_import replace a note of the same name in the other vault, ao_kg_add
+# with supersede=true closes the subject's other current values, ao_sync
+# rebuilds the palace (which resets the rooms of each wing it finds), and
+# ao_forget erases.  The other write tools add facts, tunnels or folders, or
+# run the wrap-up hook, and leave existing data as it is.
+DESTRUCTIVE_TOOLS = frozenset(
+    {"ao_write", "ao_export", "ao_import", "ao_kg_add", "ao_sync", "ao_forget"}
+)
+
+# Tools that need only read permission but can still change stored data, so
+# they are not marked read-only: ao_session_start fills an empty knowledge
+# graph from the vault's notes, and those facts are then returned by
+# ao_kg_query and ao_as_of.
+NOT_READ_ONLY = frozenset({"ao_session_start"})
+
+# Tools that reach beyond the local vault.  None do: ao_sync rebuilds local
+# indexes and does not push anywhere.
+OPEN_WORLD_TOOLS: frozenset = frozenset()
+
+_TITLES = {
+    "ao_session_start": "Start session",
+    "ao_classify": "Classify message",
+    "ao_search": "Search vault",
+    "ao_retrieve": "Search and read notes",
+    "ao_kg_query": "Query knowledge graph",
+    "ao_kg_add": "Add fact",
+    "ao_kg_stats": "Knowledge graph stats",
+    "ao_kg_populate": "Populate knowledge graph",
+    "ao_palace_wings": "List palace wings",
+    "ao_palace_rooms": "List palace rooms",
+    "ao_palace_tunnel": "Create palace tunnel",
+    "ao_validate": "Validate note",
+    "ao_wrap_up": "Wrap up session",
+    "ao_status": "Vault status",
+    "ao_orphans": "Find orphan notes",
+    "ao_sync": "Rebuild indexes",
+    "ao_write": "Write note",
+    "ao_export": "Export note to shared vault",
+    "ao_import": "Import note to personal vault",
+    "ao_init": "Initialize vault",
+    "ao_audit_verify": "Verify audit chain",
+    "ao_audit_head": "Audit chain head",
+    "ao_audit_export": "Export audit evidence",
+    "ao_forget": "Forget subject",
+    "ao_as_of": "Facts as of a time",
+}
+
+
+def tool_annotations(name: str) -> dict:
+    """MCP tool annotations for ``name``, derived from :data:`TOOL_PERMS`.
+
+    ``read`` tools are read-only, except those in :data:`NOT_READ_ONLY`.  A
+    read-only tool may build or refresh the search index, and ao_audit_export
+    records the export in the audit chain, but none changes a note or a fact.
+    """
+    read_only = TOOL_PERMS[name] == "read" and name not in NOT_READ_ONLY
+    return {
+        "title": _TITLES[name],
+        "readOnlyHint": read_only,
+        "destructiveHint": (not read_only) and name in DESTRUCTIVE_TOOLS,
+        "openWorldHint": name in OPEN_WORLD_TOOLS,
+    }
+
+
+class ProfileError(ValueError):
+    """A profile name that is not ``core`` or ``full``."""
+
+
+def resolve_profile(
+    flag: str | None = None, env: Mapping[str, str] | None = None
+) -> tuple[str, bool]:
+    """``(profile, chosen)``: the ``--profile`` flag, else $OMPA_MCP_PROFILE, else core.
+
+    ``chosen`` is False when neither named a profile.  Raises
+    :class:`ProfileError` for a name that is not a profile.
+    """
+    environ: Mapping[str, str] = os.environ if env is None else env
+    if flag is not None:
+        source, raw = "--profile", flag
+    elif (environ.get(PROFILE_ENV) or "").strip():
+        source, raw = PROFILE_ENV, environ[PROFILE_ENV]
+    else:
+        return DEFAULT_PROFILE, False
+    name = raw.strip().lower()
+    if name not in PROFILES:
+        choices = ", ".join(PROFILES)
+        raise ProfileError(f"{source}: unknown profile {raw!r}. Choose one of: {choices}.")
+    return name, True
+
+
+def _check_profile(profile: str | None) -> None:
+    if profile is not None and profile not in PROFILES:
+        choices = ", ".join(PROFILES)
+        raise ProfileError(f"unknown profile {profile!r}. Choose one of: {choices}.")
+
+
+def handle_list_tools(profile: str | None = None):
+    """Handle tool list request.
+
+    ``profile`` limits the list to that profile's tools.  ``None`` lists every
+    tool (what the Python API has always returned); the server passes the
+    profile it was started with.
+    """
+    _check_profile(profile)
+    names = PROFILES[profile] if profile is not None else tuple(TOOLS)
     tools = []
-    for name, spec in TOOLS.items():
+    for name in names:
+        spec = TOOLS[name]
         schema = json.loads(json.dumps(spec["input_schema"]))
         schema.setdefault("properties", {})["principal"] = {
             "type": "string",
@@ -920,9 +1057,18 @@ def handle_list_tools():
                 "name": name,
                 "description": spec["description"],
                 "inputSchema": schema,
+                "annotations": tool_annotations(name),
             }
         )
     return {"tools": tools}
+
+
+def _hidden_tool_error(name: str, profile: str) -> dict:
+    return {
+        "error": "Tool not in this profile",
+        "detail": f"{name} is not in the {profile} profile this server was started with. "
+        f"Restart the server with --profile full (or set {PROFILE_ENV}=full) to use it.",
+    }
 
 
 def default_vault_path() -> str:
@@ -980,10 +1126,17 @@ def _vault_path_error(raw: str, expand_user: bool = False) -> dict | None:
     }
 
 
-def handle_call_tool(name: str, arguments: dict) -> dict:
-    """Handle tool call request."""
+def handle_call_tool(name: str, arguments: dict, profile: str | None = None) -> dict:
+    """Handle tool call request.
+
+    With ``profile`` set, a tool outside that profile is refused before it
+    runs.  ``None`` allows every tool, as the Python API always has.
+    """
+    _check_profile(profile)
     if name not in TOOLS:
         return {"error": f"Unknown tool: {name}"}
+    if profile is not None and name not in PROFILES[profile]:
+        return _hidden_tool_error(name, profile)
 
     try:
         # Extract and validate vault_path ($OMPA_VAULT_PATH when omitted)
@@ -1129,16 +1282,57 @@ def handle_call_tool(name: str, arguments: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def main():
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="ompa-mcp",
+        description="OMPA MCP server (JSON-RPC over stdin/stdout).",
+        allow_abbrev=False,
+        # No -h/--help: stdout carries JSON-RPC, and a client's stray -h was
+        # always ignored.  The flags are documented in docs/guides/mcp.md.
+        add_help=False,
+    )
+    parser.add_argument("--version", action="store_true", help="print the version and exit")
+    parser.add_argument(
+        "--profile",
+        metavar="{" + ",".join(PROFILES) + "}",
+        help=f"tools to serve: core (the default, {len(CORE_TOOLS)} memory tools) or full "
+        f"(all {len(TOOLS)}). Overrides ${PROFILE_ENV}.",
+    )
+    # A client may launch the server with arguments of its own.  Those are
+    # ignored, as they always were, rather than stopping the server.
+    args, unknown = parser.parse_known_args(argv)
+    if unknown:
+        sys.stderr.write(f"ompa-mcp: ignoring unrecognized arguments: {' '.join(unknown)}\n")
+    return args
+
+
+def main(argv: list[str] | None = None):
     """
     MCP server main loop.
     Reads JSON-RPC requests from stdin, writes responses to stdout.
     Installed as ``ompa-mcp`` and ``ao-mcp``. ``--version`` prints the version and exits.
+    ``--profile {core,full}`` (or ``$OMPA_MCP_PROFILE``) picks the tools served;
+    the default is ``core``.
     """
-    if sys.argv[1:2] == ["--version"]:
+    args = _parse_args(sys.argv[1:] if argv is None else argv)
+    if args.version:
         sys.stdout.write(f"ompa {__version__}\n")
         sys.stdout.flush()
         return
+    try:
+        profile, chosen = resolve_profile(args.profile)
+    except ProfileError as e:
+        sys.stderr.write(f"ompa-mcp: {e}\n")
+        sys.stderr.flush()
+        sys.exit(2)
+    if not chosen and len(PROFILES[profile]) < len(TOOLS):
+        # stderr only: stdout carries the JSON-RPC stream.
+        sys.stderr.write(
+            f"ompa-mcp: serving the {profile} profile ({len(PROFILES[profile])} of "
+            f"{len(TOOLS)} tools). Start with --profile full or set {PROFILE_ENV}=full "
+            "for all of them.\n"
+        )
+        sys.stderr.flush()
     request = None  # Initialize to prevent NameError on malformed JSON
     while True:
         try:
@@ -1170,7 +1364,7 @@ def main():
                 response = {
                     "jsonrpc": "2.0",
                     "id": request_id,
-                    "result": handle_list_tools(),
+                    "result": handle_list_tools(profile),
                 }
                 sys.stdout.write(json.dumps(response) + "\n")
                 sys.stdout.flush()
@@ -1178,7 +1372,7 @@ def main():
             elif method == "tools/call":
                 name = request["params"]["name"]
                 arguments = request["params"].get("arguments", {})
-                result = handle_call_tool(name, arguments)
+                result = handle_call_tool(name, arguments, profile)
                 payload: dict = {
                     "content": [
                         {

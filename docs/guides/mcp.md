@@ -51,6 +51,7 @@ Add to `.cursor/mcp.json` in your project root:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `OMPA_VAULT_PATH` | `.` (current directory) | Path to the vault |
+| `OMPA_MCP_PROFILE` | `core` | Which tools the server lists: `core` or `full`. The `--profile` flag overrides it. See [Tool profiles](#tool-profiles) |
 | `OMPA_VAULT_ROOTS` | unset | Extra directories under which a tool call may name a vault, separated by `:` (`;` on Windows). Needed for dual-vault calls and for serving several vaults |
 | `OMPA_INDEX_REFRESH_SECONDS` | `1` | How often, at most, a search checks the vault for notes edited outside OMPA. `0` checks on every search |
 | `OMPA_ENABLE_SEMANTIC` | `false` | Enable semantic search |
@@ -92,11 +93,56 @@ did, for most plain statements, and those notes could not be found again.
 
 ## Available tools
 
-The server registers 25 tools. Names and descriptions are in the [README](https://github.com/jmiaie/ompa/blob/main/README.md#mcp-server-25-tools). Session end is `ao_wrap_up`. `ao_retrieve` searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). `ao_search` and `ao_retrieve` take `time_expand` (default false). Set `OMPA_TIME_EXPAND=1` or `OMPA_CONTEXTUAL_INDEX=1` on the server to opt in for every call.
+The server registers 25 tools; the default `core` profile lists 8 of them (see [Tool profiles](#tool-profiles)). Names and descriptions are in the [README](https://github.com/jmiaie/ompa/blob/main/README.md#mcp-server-25-tools). Session end is `ao_wrap_up` (in the `full` profile). `ao_retrieve` searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). `ao_search` and `ao_retrieve` take `time_expand` (default false). Set `OMPA_TIME_EXPAND=1` or `OMPA_CONTEXTUAL_INDEX=1` on the server to opt in for every call.
+
+## Tool profiles
+
+The server lists one of two tool sets:
+
+| Profile | Tools | What it is for |
+|---------|-------|----------------|
+| `core` (default) | `ao_session_start`, `ao_search`, `ao_retrieve`, `ao_write`, `ao_kg_query`, `ao_kg_add`, `ao_status`, `ao_forget` | Memory your agent writes and cites: start a session, find and read notes, write a note, record and look up facts, check the vault, and erase on request |
+| `full` | All tools | Everything in `core`, plus the palace, audit, dual-vault, sync and maintenance tools |
+
+A smaller list means fewer tool descriptions in the model's context on every turn. Measured on 2026-12-11, the `tools/list` result as the server sends it was 6,723 bytes for `core` and 16,188 bytes for `full`.
+
+Pick the profile with a flag or an environment variable. The flag wins:
+
+```bash
+ompa-mcp                       # core
+ompa-mcp --profile full        # every tool
+OMPA_MCP_PROFILE=full ompa-mcp # every tool
+```
+
+In a client config, add the flag to `args`:
+
+```json
+{
+  "mcpServers": {
+    "ompa": {
+      "command": "python",
+      "args": ["-m", "ompa.mcp_server", "--profile", "full"]
+    }
+  }
+}
+```
+
+When no profile is chosen, the server writes one line to stderr at startup saying it is serving `core` and how to get the rest. Calling a tool that is not in the active profile returns a tool error that names the tool and `--profile full`. An unknown profile name stops the server with an error on stderr. Arguments the server does not recognize are ignored, as before.
+
+A profile only changes which tools are listed and callable. It is not a permission check: `acl.json` and the audit chain apply to every tool that runs, exactly as they do without a profile. A call to a tool outside the profile is refused before it runs, so it is not checked against `acl.json` and leaves no `access.denied` entry in the audit chain.
+
+### Tool annotations
+
+Every tool in `tools/list` carries MCP `annotations`. Annotations were added to MCP in protocol version 2025-03-26, and this server still reports 2024-11-05, so some clients may ignore them. Clients that read them can, for example, auto-approve read-only tools:
+
+- `readOnlyHint: true` for every tool that needs `read` permission (`TOOL_PERMS` in `ompa/mcp_server.py`) except `ao_session_start`, which fills an empty knowledge graph from the vault's notes. The read-only tools never change a note or a fact. They may build or refresh the search index, and `ao_audit_export` records the export in the audit chain.
+- `destructiveHint: true` for the write tools that can replace or remove existing data: `ao_write` (it rewrites a note when `file_path` names an existing one), `ao_export` and `ao_import` (they replace a note of the same name in the other vault), `ao_kg_add` (with `supersede: true` it closes the subject's other current values; `ao_kg_query` with `include_superseded` still shows them), `ao_sync` (rebuilding the palace resets the rooms of each wing it finds), and `ao_forget`. `ao_session_start`, `ao_kg_populate`, `ao_palace_tunnel`, `ao_wrap_up` and `ao_init` carry `destructiveHint: false`.
+- `openWorldHint: false` for every tool. The MCP tools work on the local vault only; `ao_sync` over MCP rebuilds local indexes and does not push to a remote.
+- `title`: a short display name.
 
 ## Usage in Claude Desktop
 
-Once connected, Claude can use OMPA tools naturally in conversation:
+Once connected, Claude can use OMPA tools naturally in conversation. `ao_classify` is in the `full` profile; under `core`, `ao_write` classifies the note itself when it picks the folder:
 
 > "Start a memory session for this project"
 > → Claude calls `ao_session_start`, injects your vault context
@@ -110,8 +156,10 @@ Once connected, Claude can use OMPA tools naturally in conversation:
 ## Running the server manually
 
 ```bash
-# Start MCP server directly (for testing)
+# Start MCP server directly (for testing); serves the core profile
 python -m ompa.mcp_server
+# Every tool
+python -m ompa.mcp_server --profile full
 # Same server via its console script: ao-mcp (also ompa-mcp in releases after 1.2.1)
 ao-mcp
 
