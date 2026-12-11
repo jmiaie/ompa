@@ -16,3 +16,15 @@ python docs/assets/make_assets.py
 | `headtohead-*.svg` | MRR@10 with 95% CIs, same 30 questions | `2026-10-24-headtohead/` (CIs recomputed from per-question rows; point estimates asserted equal to `summary.json`) |
 | `efficiency-*.svg` | LLM calls, LLM cost, ingest time, query latency (log scales) | `2026-10-24-headtohead/summary.json` |
 | `by-type-*.svg` | MRR@10 by question type, 470 questions | `2026-11-12-lme500/summary500__locus_ompa.json` (Locus also `2026-11-12-ranking/summary__locus.json`) |
+
+## Demo recording
+
+`demo.gif` (embedded at the top of the README) and `demo.cast` in the repo root (asciicast v2) are produced by
+`make_demo.py`. It runs the README quick start in a temporary directory with the installed `ompa` CLI and Python
+package, so every output line is what the commands printed; only the typing is simulated. No recording service is
+involved.
+
+```bash
+pip install -e . pillow
+python docs/assets/make_demo.py
+```

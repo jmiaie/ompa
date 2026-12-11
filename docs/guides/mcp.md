@@ -93,7 +93,7 @@ did, for most plain statements, and those notes could not be found again.
 
 ## Available tools
 
-The server registers 25 tools; the default `core` profile lists 8 of them (see [Tool profiles](#tool-profiles)). Names and descriptions are in the [README](https://github.com/jmiaie/ompa/blob/main/README.md#mcp-server-25-tools). Session end is `ao_wrap_up` (in the `full` profile). `ao_retrieve` searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). `ao_search` and `ao_retrieve` take `time_expand` (default false). Set `OMPA_TIME_EXPAND=1` or `OMPA_CONTEXTUAL_INDEX=1` on the server to opt in for every call.
+The server registers 25 tools; the default `core` profile lists 8 of them (see [Tool profiles](#tool-profiles)). Names and descriptions are in the [feature reference](../features.md#mcp-server-25-tools). Session end is `ao_wrap_up` (in the `full` profile). `ao_retrieve` searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). `ao_search` and `ao_retrieve` take `time_expand` (default false). Set `OMPA_TIME_EXPAND=1` or `OMPA_CONTEXTUAL_INDEX=1` on the server to opt in for every call.
 
 ## Tool profiles
 
