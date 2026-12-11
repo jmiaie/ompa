@@ -1614,12 +1614,12 @@
 <li><strong>Vault</strong> — brain / work / org / perf layout; every significant event as markdown humans can audit</li>
 <li><strong>Palace</strong> — wings → rooms → drawers, halls, tunnels — agent-navigable structure over the vault</li>
 <li><strong>Knowledge graph</strong> — subject → predicate → object with validity windows; query “what was true when?”</li>
-<li><strong>15 MCP tools + CLI (<code>ao</code>)</strong> — drop into Claude Desktop, Cursor, Windsurf, or any MCP host</li>
+<li><strong>25 MCP tools (8 listed by default) + CLI (<code>ompa</code>)</strong> — drop into Claude Desktop, Cursor, Windsurf, or any MCP host</li>
 <li><strong>Dual-vault isolation</strong> — shared team vault vs personal notes without leaking identifiers</li>
 </ul>
 <p>Benchmark signal: on the full LongMemEval-S (n=470), OMPA's own measured R@5 is <strong>0.979</strong> with hybrid search and <strong>0.970</strong> with keyword-only search. Storage is verbatim, and local search has no per-query API cost. See <a href="https://github.com/jmiaie/ompa/blob/main/benchmarks/README.md">benchmarks/README.md</a>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip<span class="w"> </span>install<span class="w"> </span>ompa
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>ao<span class="w"> </span>init<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>ao<span class="w"> </span>session-start
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>ompa<span class="w"> </span>init<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>ompa<span class="w"> </span>session-start
 </code></pre></div>
 <hr />
 <h2 id="why-not-just-obsidian">Why not “just Obsidian”?<a class="headerlink" href="#why-not-just-obsidian" title="Permanent link">&para;</a></h2>
@@ -1682,7 +1682,7 @@
 <tbody>
 <tr>
 <td>Day 0</td>
-<td><code>pip install ompa</code> on the client vault; <code>ao init</code>; MCP into their agent host</td>
+<td><code>pip install ompa</code> on the client vault; <code>ompa init</code>; MCP into their agent host</td>
 </tr>
 <tr>
 <td>Week 1</td>

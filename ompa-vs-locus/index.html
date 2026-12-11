@@ -1622,12 +1622,12 @@
 <tr>
 <td>You point it at</td>
 <td>A folder of files</td>
-<td>A vault (<code>ao init</code>)</td>
+<td>A vault (<code>ompa init</code>)</td>
 </tr>
 <tr>
 <td>Typical commands</td>
 <td><code>locus index ./docs</code> then <code>locus retrieve "…"</code></td>
-<td><code>ao init</code>, <code>ao write-note</code>, <code>ao search</code>, <code>ao session-start</code></td>
+<td><code>ompa init</code>, <code>ompa write-note</code>, <code>ompa search</code>, <code>ompa session-start</code></td>
 </tr>
 <tr>
 <td>What you get back</td>
@@ -1642,7 +1642,7 @@
 <tr>
 <td>MCP</td>
 <td><code>locus mcp --store /path/to/.locus</code></td>
-<td><code>ao-mcp</code> or <code>python -m ompa.mcp_server</code></td>
+<td><code>uvx --from ompa ompa-mcp</code>, or <code>ompa-mcp</code> after <code>pip install ompa</code></td>
 </tr>
 <tr>
 <td>Docs</td>
@@ -1686,17 +1686,21 @@
 <h2 id="install-either-in-thirty-seconds">Install either in thirty seconds<a class="headerlink" href="#install-either-in-thirty-seconds" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Retrieval over files (Python 3.11+)</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>pip<span class="w"> </span>install<span class="w"> </span>locus-rag
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>notes<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">printf</span><span class="w"> </span><span class="s1">'# Auth\n\nJWT tokens are validated on every request by the gateway.\n'</span><span class="w"> </span>&gt;<span class="w"> </span>notes/auth.md
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>locus<span class="w"> </span>index<span class="w"> </span>./notes
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>locus<span class="w"> </span>retrieve<span class="w"> </span><span class="s2">"how are JWT tokens validated?"</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="c1"># Memory for an agent (Python 3.10+)</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>pip<span class="w"> </span>install<span class="w"> </span>ompa
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>mkdir<span class="w"> </span>my-vault<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>my-vault<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>ao<span class="w"> </span>init
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>ao<span class="w"> </span>write-note<span class="w"> </span><span class="s2">"We decided to use Postgres for sessions."</span><span class="w"> </span>--file-path<span class="w"> </span>work/decisions/postgres.md
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>ao<span class="w"> </span>search<span class="w"> </span><span class="s2">"Postgres sessions"</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="c1"># Three notes: with a single note BM25 IDF collapses and the score is close to zero</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>notes
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nb">printf</span><span class="w"> </span><span class="s1">'# Auth\n\nJWT tokens are validated on every request by the gateway.\n'</span><span class="w"> </span>&gt;<span class="w"> </span>notes/auth.md
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="nb">printf</span><span class="w"> </span><span class="s1">'# Billing\n\nInvoices are sent on the first of the month.\n'</span><span class="w"> </span>&gt;<span class="w"> </span>notes/billing.md
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="nb">printf</span><span class="w"> </span><span class="s1">'# Deploy\n\nProduction deploys require a green CI run.\n'</span><span class="w"> </span>&gt;<span class="w"> </span>notes/deploy.md
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>locus<span class="w"> </span>index<span class="w"> </span>./notes
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>locus<span class="w"> </span>retrieve<span class="w"> </span><span class="s2">"how are JWT tokens validated?"</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="c1"># Memory for an agent (Python 3.10+)</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>pip<span class="w"> </span>install<span class="w"> </span>ompa
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>mkdir<span class="w"> </span>my-vault<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>my-vault<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>ompa<span class="w"> </span>init
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>ompa<span class="w"> </span>write-note<span class="w"> </span><span class="s2">"We decided to use Postgres for sessions."</span><span class="w"> </span>--file-path<span class="w"> </span>work/decisions/postgres.md
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>ompa<span class="w"> </span>search<span class="w"> </span><span class="s2">"Postgres sessions"</span>
 </code></pre></div>
-<p>The OMPA block prints a score, <code>keyword</code>, the note path, and an excerpt. For the path, line number, and content hash, use the Python <code>Ompa.write</code> / <code>Ompa.search</code> example in the <a href="https://github.com/jmiaie/ompa/blob/main/README.md#quick-start">README quick start</a>. The CLI command is <code>ao write-note</code>.</p>
+<p>The OMPA block prints a score, <code>keyword</code>, the note path, and an excerpt. For the path, line number, and content hash, use the Python <code>Ompa.write</code> / <code>Ompa.search</code> example in the <a href="https://github.com/jmiaie/ompa/blob/main/README.md#quick-start">README quick start</a>. The CLI command is <code>ompa write-note</code>. On 1.2.1 and earlier the same CLI is <code>ao</code>, which keeps working.</p>
 
 
 
