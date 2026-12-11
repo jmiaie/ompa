@@ -1,6 +1,7 @@
 """The package installs `ompa` / `ompa-mcp` next to `ao` / `ao-mcp`, and every CLI has --version."""
 
 import json
+import os
 import subprocess
 import sys
 from importlib.metadata import entry_points
@@ -101,9 +102,11 @@ def test_mcp_server_still_serves_without_flags(tmp_path):
         text=True,
         timeout=60,
         cwd=tmp_path,
+        env={k: v for k, v in os.environ.items() if k != "OMPA_MCP_PROFILE"},
     )
     lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
     assert lines[0]["result"]["protocolVersion"] == "2024-11-05"
-    from ompa.mcp_server import TOOLS
+    from ompa.mcp_server import CORE_TOOLS
 
-    assert len(lines[1]["result"]["tools"]) == len(TOOLS)
+    # With no flag the server serves the core profile (see test_mcp_profiles.py).
+    assert len(lines[1]["result"]["tools"]) == len(CORE_TOOLS)
