@@ -6,7 +6,7 @@ Measured 2026-12-11 with `ompa` 1.3.0 from PyPI. The test script, every transcri
 
 ## Short version
 
-- **Start the server from inside the vault folder.** On 1.3.0 the tool list advertises `"."` as the `vault_path` default. Every model tested here, including the 7B one, sent that path back on many calls, and the `mcpo` bridge always does. With the README's command the server refuses those calls with `Invalid vault_path`. Details in [Known issue](#known-issue-in-130-the-vault_path-default).
+- **Start the server from inside the vault folder.** On 1.3.0 the tool list advertises `"."` as the `vault_path` default. Every model tested here, including the 7B one, sent that path back on many calls, and the `mcpo` bridge always does. With the README's command the server refuses those calls with `Invalid vault_path`. A fix is on `main` for the next release. Details in [Known issue](#known-issue-in-130-the-vault_path-default).
 - **Model size.** With that setup, Qwen2.5 3B passed 21 of 24 tasks, Llama 3.2 3B 18 of 24 and Qwen2.5 1.5B 17 of 24. The one 7B model tried (Qwen2.5 7B) passed 7 of 8; that is 8 runs with one seed, so it does not show that 7B is better than 3B here.
 - **Context.** A first request with the 8 core tools is about 1,750 prompt tokens with Qwen2.5 and about 2,140 with Llama 3.2. Use a context length of 8,192 or more.
 - **How you ask matters with small models.** "Remember this" rarely wrote a note; say "write a note: ...". If Locus is loaded too, name OMPA in the request.
@@ -29,7 +29,7 @@ To check a setup, ask for the vault status. An `Invalid vault_path` reply means 
 
 The workaround does not help when a model invents some other path. `"shared"`, `"vault"` and `"/path/to/vault"` were each seen; the server refuses them.
 
-This page describes 1.3.0 as released. The benchmark folder also holds a run against an unreleased patch that leaves `vault_path` out of the core tool list: with the README's command, Qwen2.5 3B passed 18 of 24 and sent no path argument in any run, against 11 of 24 on 1.3.0.
+This page describes 1.3.0 as released. **Fixed on `main`, not yet in a release:** the core tool list no longer lists `vault_path`, and no tool advertises `"."` as its default. The argument is still accepted, and `--profile full` still lists it. With that tool list and the README's command, Qwen2.5 3B passed 18 of 24 and sent no path argument in any run, against 11 of 24 on 1.3.0, and all four calls through `mcpo` 0.0.22 started from another folder were accepted. Only that one model was run with that tool list, on an earlier build of the fix. Once a release includes it, the workaround is not needed, and it does no harm to keep.
 
 ## Setup
 

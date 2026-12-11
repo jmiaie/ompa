@@ -283,6 +283,88 @@ def test_version_still_works(tmp_path):
     assert proc.stdout.startswith("ompa ")
 
 
+# --- vault_path: the per-call vault override --------------------------------
+
+
+def test_no_tool_schema_advertises_a_vault_path_default():
+    # When vault_path is omitted the server uses $OMPA_VAULT_PATH.  A listed
+    # default of "." was sent back by schema-filling clients and copied by small
+    # models, and the server refuses "." unless it was started inside the vault.
+    for name, spec in TOOLS.items():
+        vault_path = spec["input_schema"].get("properties", {}).get("vault_path")
+        if vault_path is not None:
+            assert "default" not in vault_path, name
+
+
+def test_core_profile_does_not_list_vault_path():
+    for tool in handle_list_tools("core")["tools"]:
+        assert "vault_path" not in tool["inputSchema"].get("properties", {}), tool["name"]
+    # The other schema fields are untouched, and TOOLS itself is not mutated.
+    search = next(t for t in handle_list_tools("core")["tools"] if t["name"] == "ao_search")
+    assert "query" in search["inputSchema"]["properties"]
+    assert "vault_path" in TOOLS["ao_search"]["input_schema"]["properties"]
+
+
+@pytest.mark.parametrize("profile", ["full", None])
+def test_full_profile_and_python_api_still_list_vault_path(profile):
+    listed = {t["name"]: t for t in handle_list_tools(profile)["tools"]}
+    vault_path = listed["ao_search"]["inputSchema"]["properties"]["vault_path"]
+    assert vault_path["type"] == "string"
+    assert "default" not in vault_path
+
+
+def test_core_call_uses_the_configured_vault_from_another_folder(tmp_path, monkeypatch):
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.setenv("OMPA_VAULT_PATH", str(vault))
+    # As a user runs it: one configured vault and no extra allowed folders.
+    monkeypatch.delenv("OMPA_VAULT_ROOTS", raising=False)
+    monkeypatch.chdir(elsewhere)
+    # What a core-profile client sends: no vault_path at all.
+    assert "error" not in handle_call_tool("ao_session_start", {}, profile="core")
+    # The old advertised default is still refused from here, which is why it is no longer listed.
+    refused = handle_call_tool("ao_session_start", {"vault_path": "."}, profile="core")
+    assert refused["error"] == "Invalid vault_path"
+    # An explicit path to the configured vault is still accepted in core.
+    assert "error" not in handle_call_tool(
+        "ao_session_start", {"vault_path": str(vault)}, profile="core"
+    )
+    # null and an empty string are still refused, as before.
+    for value in (None, ""):
+        assert (
+            handle_call_tool("ao_session_start", {"vault_path": value}, profile="core")["error"]
+            == "Invalid vault_path"
+        )
+
+
+@pytest.mark.parametrize("profile", ["core", "full"])
+def test_client_that_fills_schema_defaults_reaches_the_configured_vault(
+    tmp_path, monkeypatch, profile
+):
+    # What a bridge such as mcpo does: every listed default is sent with the call.
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.setenv("OMPA_VAULT_PATH", str(vault))
+    monkeypatch.delenv("OMPA_VAULT_ROOTS", raising=False)
+    monkeypatch.chdir(elsewhere)
+    listed = {t["name"]: t["inputSchema"] for t in handle_list_tools(profile)["tools"]}
+    required = {"ao_session_start": {}, "ao_search": {"query": "roadmap"}}
+    for name, args in required.items():
+        filled = {
+            key: prop["default"]
+            for key, prop in listed[name].get("properties", {}).items()
+            if "default" in prop
+        }
+        assert "vault_path" not in filled
+        result = handle_call_tool(name, {**filled, **args}, profile=profile)
+        assert "error" not in result, (name, result)
+    assert list(elsewhere.iterdir()) == []
+
+
 # --- governance is unchanged for visible tools -----------------------------
 
 

@@ -535,13 +535,22 @@ def ao_init(vault_path: str = ".") -> dict:
 # Tool Definitions
 # ---------------------------------------------------------------------------
 
+# Shared schema for the optional per-call vault override.  It carries no
+# ``default``: when the argument is omitted the server uses $OMPA_VAULT_PATH,
+# so advertising "." made schema-filling clients and models send the working
+# directory, which the server then refuses.
+_VAULT_PATH = {
+    "type": "string",
+    "description": "Another vault to use for this call. Omit to use the server's vault.",
+}
+
 TOOLS = {
     "ao_session_start": {
         "description": "Start a session. Loads vault context (~2K tokens): file listing, North Star goals, active work, palace wings, KG stats.",
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
         },
     },
@@ -554,7 +563,7 @@ TOOLS = {
                     "type": "string",
                     "description": "The message to classify.",
                 },
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
             "required": ["message"],
         },
@@ -565,7 +574,7 @@ TOOLS = {
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "Search query."},
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
                 "limit": {"type": "integer", "default": 5},
                 "time_expand": {
                     "type": "boolean",
@@ -594,7 +603,7 @@ TOOLS = {
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "Search query."},
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
                 "limit": {
                     "type": "integer",
                     "default": 3,
@@ -632,7 +641,7 @@ TOOLS = {
                     "default": False,
                     "description": "Also return closed intervals, each flagged superseded.",
                 },
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
             "required": ["entity"],
         },
@@ -658,7 +667,7 @@ TOOLS = {
                     "default": False,
                     "description": "Close other open values of this subject and predicate.",
                 },
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
             "required": ["subject", "predicate", "object"],
         },
@@ -668,7 +677,7 @@ TOOLS = {
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
         },
     },
@@ -677,7 +686,7 @@ TOOLS = {
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
         },
     },
@@ -687,7 +696,7 @@ TOOLS = {
             "type": "object",
             "properties": {
                 "wing": {"type": "string", "description": "Wing name."},
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
             "required": ["wing"],
         },
@@ -700,7 +709,7 @@ TOOLS = {
                 "wing_a": {"type": "string"},
                 "wing_b": {"type": "string"},
                 "room": {"type": "string"},
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
             "required": ["wing_a", "wing_b"],
         },
@@ -714,7 +723,7 @@ TOOLS = {
                     "type": "string",
                     "description": "Path to the file to validate.",
                 },
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
             "required": ["file_path"],
         },
@@ -724,7 +733,7 @@ TOOLS = {
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
         },
     },
@@ -733,7 +742,7 @@ TOOLS = {
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
         },
     },
@@ -742,7 +751,7 @@ TOOLS = {
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
         },
     },
@@ -751,7 +760,7 @@ TOOLS = {
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
         },
     },
@@ -760,7 +769,7 @@ TOOLS = {
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
         },
     },
@@ -782,7 +791,7 @@ TOOLS = {
                     "type": "string",
                     "description": "Target file path.",
                 },
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
                 "shared_vault_path": {
                     "type": "string",
                     "description": "Shared vault path (for dual mode).",
@@ -843,7 +852,7 @@ TOOLS = {
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
                 "key_path": {"type": "string", "description": "Public/HMAC key file"},
             },
         },
@@ -853,7 +862,7 @@ TOOLS = {
         "as an anchor.",
         "input_schema": {
             "type": "object",
-            "properties": {"vault_path": {"type": "string", "default": "."}},
+            "properties": {"vault_path": _VAULT_PATH},
         },
     },
     "ao_audit_export": {
@@ -861,7 +870,7 @@ TOOLS = {
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
                 "start": {"type": "integer", "default": 1},
                 "end": {"type": "integer"},
             },
@@ -876,7 +885,7 @@ TOOLS = {
                 "subject": {"type": "string"},
                 "aliases": {"type": "array", "items": {"type": "string"}},
                 "dry_run": {"type": "boolean", "default": True},
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
             "required": ["subject"],
         },
@@ -890,7 +899,7 @@ TOOLS = {
                 "when": {"type": "string"},
                 "entity": {"type": "string"},
                 "valid_at": {"type": "string", "description": "Valid-time date"},
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": _VAULT_PATH,
             },
             "required": ["when", "entity"],
         },
@@ -900,7 +909,10 @@ TOOLS = {
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": {"type": "string", "default": "."},
+                "vault_path": {
+                    "type": "string",
+                    "description": "Folder to initialize as a vault. Omit to use the server's vault.",
+                },
             },
         },
     },
@@ -1047,6 +1059,11 @@ def handle_list_tools(profile: str | None = None):
     for name in names:
         spec = TOOLS[name]
         schema = json.loads(json.dumps(spec["input_schema"]))
+        if profile == "core":
+            # The core profile serves the configured vault.  Listing the
+            # per-call override invited small models to fill it in (usually
+            # with "."), which the server then refuses.  Still accepted.
+            schema.get("properties", {}).pop("vault_path", None)
         schema.setdefault("properties", {})["principal"] = {
             "type": "string",
             "description": "User/agent id to act as (ACL + audit actor); ignored "
