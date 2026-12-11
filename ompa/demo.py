@@ -44,6 +44,9 @@ __all__ = [
     "seed",
     "recall",
     "facts_over_time",
+    "tamper",
+    "restore",
+    "audit_state",
     "tamper_check",
     "forget_person",
     "run_cli",
@@ -293,32 +296,65 @@ def facts_over_time(
     }
 
 
+def tamper(ao, note: str = TAMPERED_NOTE) -> bool:
+    """Reverse the decision in *note* by editing the file directly, outside OMPA.
+
+    Returns False (and changes nothing) when the note no longer holds the
+    sentence this example edits, for instance because it was already edited.
+    """
+    path = Path(ao.vault.vault_path) / note
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    if _ORIGINAL not in text:
+        return False
+    path.write_text(text.replace(_ORIGINAL, _TAMPERED), encoding="utf-8")
+    return True
+
+
+def restore(ao, note: str = TAMPERED_NOTE) -> bool:
+    """Undo :func:`tamper` and rebuild the search index, so search shows the stored text again."""
+    path = Path(ao.vault.vault_path) / note
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    if _TAMPERED not in text:
+        return False
+    path.write_text(text.replace(_TAMPERED, _ORIGINAL), encoding="utf-8")
+    ao.rebuild_index()
+    return True
+
+
+def audit_state(ao, note: str = TAMPERED_NOTE, question: str = QUESTION) -> dict[str, Any]:
+    """What the audit log and a search say about *note* right now."""
+    report = ao.audit_verify()["shared"]
+    hit = next((h for h in recall(ao, question) if h["path"] == note), None)
+    return {
+        "chain_ok": bool(report["ok"]),
+        "entries": report["entries"],
+        "drift": report["drift"]["changed_outside_audit"],
+        "search_text": hit["text"] if hit else "",
+        "search_matches_audit": hit["matches_audit"] if hit else None,
+    }
+
+
 def tamper_check(ao, note: str = TAMPERED_NOTE, question: str = QUESTION) -> dict[str, Any]:
     """Edit a note on disk behind OMPA's back, show what the audit log reports, then undo it."""
-    path = Path(ao.vault.vault_path) / note
-    original = path.read_text(encoding="utf-8")
-    if _ORIGINAL not in original:
+    before = audit_state(ao, note, question)
+    if not tamper(ao, note):
         raise ValueError(f"{note} does not hold the sentence this example edits")
-    before = ao.audit_verify()["shared"]
-    path.write_text(original.replace(_ORIGINAL, _TAMPERED), encoding="utf-8")
     try:
-        during = ao.audit_verify()["shared"]
-        hit = next((h for h in recall(ao, question) if h["path"] == note), None)
+        during = audit_state(ao, note, question)
     finally:
-        path.write_text(original, encoding="utf-8")
-        ao.rebuild_index()
-    after = ao.audit_verify()["shared"]
+        restore(ao, note)
+    after = audit_state(ao, note, question)
     return {
         "note": note,
         "original": _ORIGINAL,
         "tampered": _TAMPERED,
-        "chain_ok": bool(during["ok"]),
+        "chain_ok": during["chain_ok"],
         "entries": during["entries"],
-        "drift_before": before["drift"]["changed_outside_audit"],
-        "drift_during": during["drift"]["changed_outside_audit"],
-        "drift_after": after["drift"]["changed_outside_audit"],
-        "search_text": hit["text"] if hit else "",
-        "search_matches_audit": hit["matches_audit"] if hit else None,
+        "drift_before": before["drift"],
+        "drift_during": during["drift"],
+        "drift_after": after["drift"],
+        "search_text": during["search_text"],
+        "search_matches_audit": during["search_matches_audit"],
     }
 
 
