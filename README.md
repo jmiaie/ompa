@@ -11,6 +11,7 @@ Give any AI agent a memory it can cite: a verbatim markdown vault, a temporal kn
 [![Python](https://img.shields.io/pypi/pyversions/ompa)](https://pypi.org/project/ompa/)
 [![License: MIT](https://img.shields.io/pypi/l/ompa)](https://github.com/jmiaie/ompa/blob/main/LICENSE)
 [![Docs](https://img.shields.io/badge/docs-jmiaie.github.io%2Fompa-blue)](https://jmiaie.github.io/ompa/)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-listed-blueviolet?logo=modelcontextprotocol&logoColor=white)](https://registry.modelcontextprotocol.io/?q=io.github.jmiaie/ompa)
 
 </div>
 
@@ -471,6 +472,34 @@ pip install -e ".[all]"
 
 Requires Python 3.10+.
 
+### Install via MCP Registry
+
+OMPA is listed on the official [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.jmiaie/ompa) as
+`io.github.jmiaie/ompa`, described by [`server.json`](server.json). Clients that install from the registry run
+`uvx --from ompa==1.2.1 ao-mcp`, because the MCP server's console script is `ao-mcp`, not `ompa`. To add it yourself with `uvx`:
+
+```bash
+claude mcp add ompa -e OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ao-mcp
+```
+
+Or in a client's `mcpServers` config:
+
+```json
+{
+  "mcpServers": {
+    "ompa": {
+      "command": "uvx",
+      "args": ["--from", "ompa", "ao-mcp"],
+      "env": {
+        "OMPA_VAULT_PATH": "/path/to/vault"
+      }
+    }
+  }
+}
+```
+
+`OMPA_VAULT_PATH` is optional; without it the server uses its working directory.
+
 ---
 
 ## Package Structure
@@ -513,7 +542,8 @@ ompa/
 
 From [`docs/ROADMAP.md`](https://github.com/jmiaie/ompa/blob/main/docs/ROADMAP.md); dates are not commitments.
 
-- **Now:** MCP Registry listing; documenting or implementing `OMPA_ENABLE_SEMANTIC` / `OMPA_AGENT_NAME`.
+- **Done:** MCP Registry listing (listed as `io.github.jmiaie/ompa`).
+- **Now:** documenting or implementing `OMPA_ENABLE_SEMANTIC` / `OMPA_AGENT_NAME`.
 - **Next:** Locus reads OMPA's KG through the v1 schema contract; a one-page bundle install guide; Smithery and
   PulseMCP listings; a LongMemEval-S re-run with every release.
 - **Later:** kg-schema v2 with vault-relative paths and a migration; latency targets for MCP calls.

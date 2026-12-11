@@ -14,7 +14,7 @@ Each item lists deliverables, an exit criterion and dependencies. "This PR" mean
 | N3 | `OMPA_VAULT_PATH` support in the MCP server | `tests/test_distribution.py` green. *This PR.* (The per-vault instance cache was dropped: 1.1.0 already caches the model per process.) | — |
 | N4 | `server.json` for the MCP Registry, plus README `mcp-name` marker | Manifest consistent with pyproject (`tests/test_distribution.py`). *This PR.* | — |
 | N5 | Release 1.1.1 (or 1.2.0) with N1–N4 | Tag pushed, PyPI page shows the `mcp-name` marker | Owner release |
-| N6 | Publish to the MCP Registry | `mcp-publisher publish` succeeds, listing visible | N5, owner GitHub login |
+| N6 | Publish to the MCP Registry | Done: listed as `io.github.jmiaie/ompa` (1.2.1) since 2026-12-01; `mcp-publisher publish` succeeds, listing visible | N5, owner GitHub login |
 | N7 | Docs drift: `OMPA_ENABLE_SEMANTIC` / `OMPA_AGENT_NAME` documented but unread | Docs match code, or the variables are implemented with tests | Owner decision (PRD Q4) |
 
 ## Next (30–60 days)
