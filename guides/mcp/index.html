@@ -777,6 +777,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#tool-profiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tool profiles
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Tool profiles">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tool-annotations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tool annotations
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#usage-in-claude-desktop" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1388,6 +1416,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#tool-profiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tool profiles
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Tool profiles">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tool-annotations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tool annotations
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#usage-in-claude-desktop" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1479,6 +1535,11 @@
 <td>Path to the vault</td>
 </tr>
 <tr>
+<td><code>OMPA_MCP_PROFILE</code></td>
+<td><code>core</code></td>
+<td>Which tools the server lists: <code>core</code> or <code>full</code>. The <code>--profile</code> flag overrides it. See <a href="#tool-profiles">Tool profiles</a></td>
+</tr>
+<tr>
 <td><code>OMPA_VAULT_ROOTS</code></td>
 <td>unset</td>
 <td>Extra directories under which a tool call may name a vault, separated by <code>:</code> (<code>;</code> on Windows). Needed for dual-vault calls and for serving several vaults</td>
@@ -1528,9 +1589,58 @@ and in <code>brain/</code> when the classifier cannot place it. <code>thinking/<
 space that search leaves out, so <code>ao_write</code> never chooses it; before 1.2.1 it
 did, for most plain statements, and those notes could not be found again.</p>
 <h2 id="available-tools">Available tools<a class="headerlink" href="#available-tools" title="Permanent link">&para;</a></h2>
-<p>The server registers 25 tools. Names and descriptions are in the <a href="https://github.com/jmiaie/ompa/blob/main/README.md#mcp-server-25-tools">README</a>. Session end is <code>ao_wrap_up</code>. <code>ao_retrieve</code> searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). <code>ao_search</code> and <code>ao_retrieve</code> take <code>time_expand</code> (default false). Set <code>OMPA_TIME_EXPAND=1</code> or <code>OMPA_CONTEXTUAL_INDEX=1</code> on the server to opt in for every call.</p>
+<p>The server registers 25 tools; the default <code>core</code> profile lists 8 of them (see <a href="#tool-profiles">Tool profiles</a>). Names and descriptions are in the <a href="https://github.com/jmiaie/ompa/blob/main/README.md#mcp-server-25-tools">README</a>. Session end is <code>ao_wrap_up</code> (in the <code>full</code> profile). <code>ao_retrieve</code> searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). <code>ao_search</code> and <code>ao_retrieve</code> take <code>time_expand</code> (default false). Set <code>OMPA_TIME_EXPAND=1</code> or <code>OMPA_CONTEXTUAL_INDEX=1</code> on the server to opt in for every call.</p>
+<h2 id="tool-profiles">Tool profiles<a class="headerlink" href="#tool-profiles" title="Permanent link">&para;</a></h2>
+<p>The server lists one of two tool sets:</p>
+<table>
+<thead>
+<tr>
+<th>Profile</th>
+<th>Tools</th>
+<th>What it is for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>core</code> (default)</td>
+<td><code>ao_session_start</code>, <code>ao_search</code>, <code>ao_retrieve</code>, <code>ao_write</code>, <code>ao_kg_query</code>, <code>ao_kg_add</code>, <code>ao_status</code>, <code>ao_forget</code></td>
+<td>Memory your agent writes and cites: start a session, find and read notes, write a note, record and look up facts, check the vault, and erase on request</td>
+</tr>
+<tr>
+<td><code>full</code></td>
+<td>All tools</td>
+<td>Everything in <code>core</code>, plus the palace, audit, dual-vault, sync and maintenance tools</td>
+</tr>
+</tbody>
+</table>
+<p>A smaller list means fewer tool descriptions in the model's context on every turn. Measured on 2026-12-11, the <code>tools/list</code> result as the server sends it was 6,723 bytes for <code>core</code> and 16,188 bytes for <code>full</code>.</p>
+<p>Pick the profile with a flag or an environment variable. The flag wins:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>ompa-mcp<span class="w">                       </span><span class="c1"># core</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>ompa-mcp<span class="w"> </span>--profile<span class="w"> </span>full<span class="w">        </span><span class="c1"># every tool</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="nv">OMPA_MCP_PROFILE</span><span class="o">=</span>full<span class="w"> </span>ompa-mcp<span class="w"> </span><span class="c1"># every tool</span>
+</code></pre></div>
+<p>In a client config, add the flag to <code>args</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">"mcpServers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">"ompa"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">      </span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"python"</span><span class="p">,</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">      </span><span class="nt">"args"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"-m"</span><span class="p">,</span><span class="w"> </span><span class="s2">"ompa.mcp_server"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--profile"</span><span class="p">,</span><span class="w"> </span><span class="s2">"full"</span><span class="p">]</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="p">}</span>
+</code></pre></div>
+<p>When no profile is chosen, the server writes one line to stderr at startup saying it is serving <code>core</code> and how to get the rest. Calling a tool that is not in the active profile returns a tool error that names the tool and <code>--profile full</code>. An unknown profile name stops the server with an error on stderr. Arguments the server does not recognize are ignored, as before.</p>
+<p>A profile only changes which tools are listed and callable. It is not a permission check: <code>acl.json</code> and the audit chain apply to every tool that runs, exactly as they do without a profile. A call to a tool outside the profile is refused before it runs, so it is not checked against <code>acl.json</code> and leaves no <code>access.denied</code> entry in the audit chain.</p>
+<h3 id="tool-annotations">Tool annotations<a class="headerlink" href="#tool-annotations" title="Permanent link">&para;</a></h3>
+<p>Every tool in <code>tools/list</code> carries MCP <code>annotations</code>. Annotations were added to MCP in protocol version 2025-03-26, and this server still reports 2024-11-05, so some clients may ignore them. Clients that read them can, for example, auto-approve read-only tools:</p>
+<ul>
+<li><code>readOnlyHint: true</code> for every tool that needs <code>read</code> permission (<code>TOOL_PERMS</code> in <code>ompa/mcp_server.py</code>) except <code>ao_session_start</code>, which fills an empty knowledge graph from the vault's notes. The read-only tools never change a note or a fact. They may build or refresh the search index, and <code>ao_audit_export</code> records the export in the audit chain.</li>
+<li><code>destructiveHint: true</code> for the write tools that can replace or remove existing data: <code>ao_write</code> (it rewrites a note when <code>file_path</code> names an existing one), <code>ao_export</code> and <code>ao_import</code> (they replace a note of the same name in the other vault), <code>ao_kg_add</code> (with <code>supersede: true</code> it closes the subject's other current values; <code>ao_kg_query</code> with <code>include_superseded</code> still shows them), <code>ao_sync</code> (rebuilding the palace resets the rooms of each wing it finds), and <code>ao_forget</code>. <code>ao_session_start</code>, <code>ao_kg_populate</code>, <code>ao_palace_tunnel</code>, <code>ao_wrap_up</code> and <code>ao_init</code> carry <code>destructiveHint: false</code>.</li>
+<li><code>openWorldHint: false</code> for every tool. The MCP tools work on the local vault only; <code>ao_sync</code> over MCP rebuilds local indexes and does not push to a remote.</li>
+<li><code>title</code>: a short display name.</li>
+</ul>
 <h2 id="usage-in-claude-desktop">Usage in Claude Desktop<a class="headerlink" href="#usage-in-claude-desktop" title="Permanent link">&para;</a></h2>
-<p>Once connected, Claude can use OMPA tools naturally in conversation:</p>
+<p>Once connected, Claude can use OMPA tools naturally in conversation. <code>ao_classify</code> is in the <code>full</code> profile; under <code>core</code>, <code>ao_write</code> classifies the note itself when it picks the folder:</p>
 <blockquote>
 <p>"Start a memory session for this project"
 → Claude calls <code>ao_session_start</code>, injects your vault context</p>
@@ -1540,16 +1650,18 @@ did, for most plain statements, and those notes could not be found again.</p>
 → Claude calls <code>ao_search</code> with query "database decisions"</p>
 </blockquote>
 <h2 id="running-the-server-manually">Running the server manually<a class="headerlink" href="#running-the-server-manually" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Start MCP server directly (for testing)</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>python<span class="w"> </span>-m<span class="w"> </span>ompa.mcp_server
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="c1"># Same server via its console script: ao-mcp (also ompa-mcp in releases after 1.2.1)</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>ao-mcp
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="c1"># With a specific vault</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="nv">OMPA_VAULT_PATH</span><span class="o">=</span>/path/to/vault<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>ompa.mcp_server
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="c1"># With semantic search enabled</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="nv">OMPA_ENABLE_SEMANTIC</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>ompa.mcp_server
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># Start MCP server directly (for testing); serves the core profile</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>python<span class="w"> </span>-m<span class="w"> </span>ompa.mcp_server
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="c1"># Every tool</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>python<span class="w"> </span>-m<span class="w"> </span>ompa.mcp_server<span class="w"> </span>--profile<span class="w"> </span>full
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="c1"># Same server via its console script: ao-mcp (also ompa-mcp in releases after 1.2.1)</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>ao-mcp
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="c1"># With a specific vault</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="nv">OMPA_VAULT_PATH</span><span class="o">=</span>/path/to/vault<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>ompa.mcp_server
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="c1"># With semantic search enabled</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="nv">OMPA_ENABLE_SEMANTIC</span><span class="o">=</span><span class="nb">true</span><span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>ompa.mcp_server
 </code></pre></div>
 <p>The server communicates over stdio (standard MCP transport).</p>
 
