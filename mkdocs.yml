@@ -51,7 +51,7 @@ nav:
   - Features: features.md
   - Architecture: architecture.md
   - Benchmarks: benchmarks.md
-  - Why OMPA: why-ompa.md
+  - OMPA vs Obsidian: why-ompa.md
   - OMPA vs Locus: ompa-vs-locus.md
   - Guides:
     - Lifecycle Hooks: guides/hooks.md

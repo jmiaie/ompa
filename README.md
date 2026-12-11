@@ -293,7 +293,7 @@ OMPA is the **memory + temporal KG** layer. Pair it with Locus when the agent al
 | Memory schema | **OMPA** ([PyPI](https://pypi.org/project/ompa/)) | Vault · palace · temporal KG · MCP · lifecycle hooks |
 | Explainable retrieval | **[Locus](https://github.com/jmiaie/locus)** ([`locus-rag`](https://pypi.org/project/locus-rag/)) | Vectorless RAG: BM25 + KG + link walking, zero GPU |
 
-**When to use Locus or OMPA:** [docs/ompa-vs-locus.md](https://github.com/jmiaie/ompa/blob/main/docs/ompa-vs-locus.md). **Consulting one-pager:** [Why OMPA vs raw Obsidian?](https://github.com/jmiaie/ompa/blob/main/docs/why-ompa.md)
+**When to use Locus or OMPA:** [docs/ompa-vs-locus.md](https://github.com/jmiaie/ompa/blob/main/docs/ompa-vs-locus.md). **OMPA or a plain Obsidian vault:** [OMPA vs raw Obsidian](https://github.com/jmiaie/ompa/blob/main/docs/why-ompa.md)
 
 ## Use cases
 
