@@ -160,7 +160,7 @@ Once connected, Claude can use OMPA tools naturally in conversation. `ao_classif
 python -m ompa.mcp_server
 # Every tool
 python -m ompa.mcp_server --profile full
-# Same server via its console script: ao-mcp (also ompa-mcp in releases after 1.2.1)
+# Same server via its console script: ao-mcp (also ompa-mcp from 1.3.0)
 ao-mcp
 
 # With a specific vault

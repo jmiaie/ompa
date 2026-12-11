@@ -100,7 +100,6 @@ class Ompa:
         agent_name: str = "agent",
         enable_semantic: bool = True,
         embedding_backend=None,  # EmbeddingBackend protocol — e.g. NIMEmbeddingBackend
-        semantic_backend: str | None = None,  # "auto" | "lite"; None reads $OMPA_SEMANTIC_BACKEND
         # Dual-vault parameters
         shared_vault_path: str | Path = None,
         personal_vault_path: str | Path = None,
@@ -113,11 +112,13 @@ class Ompa:
         # Date-aware ranking (opt-in; see ompa/temporal.py)
         temporal_ranking: bool = False,
         temporal_depth: int = 100,
+        refresh_clock: dict | None = None,
+        semantic_cache: dict | None = None,
+        # Arguments added in 1.3.0 go after the 1.2.1 ones, so positional calls keep their meaning.
         # Time-aware query expansion and contextual keyword indexing (opt-in).
         time_expand: bool = False,
         contextual_index: bool = False,
-        refresh_clock: dict | None = None,
-        semantic_cache: dict | None = None,
+        semantic_backend: str | None = None,  # "auto" | "lite"; None reads $OMPA_SEMANTIC_BACKEND
     ):
         """
         Embedding args:

@@ -261,3 +261,30 @@ def test_an_edit_without_the_model_makes_the_next_search_check_the_vault(tmp_pat
     ao._auto_update_index(path)
 
     assert clock == {}
+
+
+def test_ompa_constructor_keeps_the_1_2_1_positional_order():
+    """Arguments added after 1.2.1 go at the end, so positional calls keep their meaning."""
+    import inspect
+
+    from ompa import Ompa
+
+    released = [
+        "vault_path",
+        "agent_name",
+        "enable_semantic",
+        "embedding_backend",
+        "shared_vault_path",
+        "personal_vault_path",
+        "isolation_mode",
+        "index_refresh_interval",
+        "principal",
+        "audit",
+        "audit_key",
+        "temporal_ranking",
+        "temporal_depth",
+        "refresh_clock",
+        "semantic_cache",
+    ]
+    names = list(inspect.signature(Ompa.__init__).parameters)[1:]
+    assert names[: len(released)] == released

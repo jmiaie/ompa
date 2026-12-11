@@ -1,14 +1,14 @@
 # CLI Reference
 
-All CLI commands are available via `ao <command>`. Releases after 1.2.1 also install `ompa`, the same CLI under the package name (`ompa <command>`).
+All CLI commands are available via `ao <command>`. Releases from 1.3.0 also install `ompa`, the same CLI under the package name (`ompa <command>`).
 
 ```bash
 ao --help       # List all commands
 ao <cmd> --help # Help for a specific command
-ao --version    # Print the installed version (releases after 1.2.1)
+ao --version    # Print the installed version (1.3.0 and later)
 ```
 
-The MCP server is a separate command, `ao-mcp`, also installed as `ompa-mcp` in releases after 1.2.1. See the [MCP guide](../guides/mcp.md).
+The MCP server is a separate command, `ao-mcp`, also installed as `ompa-mcp` from 1.3.0. See the [MCP guide](../guides/mcp.md).
 
 ## Vault management
 

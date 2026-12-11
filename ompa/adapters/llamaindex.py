@@ -51,8 +51,8 @@ class OmpaReader:
     Folders: ``include_brain`` / ``include_work`` / ``include_org`` /
     ``include_perf`` select those top-level folders, and ``include_other``
     (default True) selects notes elsewhere in the vault, such as
-    ``reference/`` and ``thinking/``, where OMPA also files notes.
-    ``templates/`` is never loaded. ``metadata["source"]`` is the path inside
+    ``reference/`` or the top level. ``thinking/`` and ``templates/`` are
+    never loaded. ``metadata["source"]`` is the path inside
     the vault and is also the document id.
 
     Example:
