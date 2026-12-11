@@ -1,0 +1,25 @@
+mcpo 0.0.22 in front of both servers built from the path-default fix (not a release), no model involved.
+Run 2026-12-11. Same calls as section A of mcpo-check.txt: mcpo started from another folder,
+Locus with --store /abs/project/.locus, OMPA with OMPA_VAULT_PATH=/abs/vault (an empty vault).
+Paths under the temporary work folder are shown as W.
+
+POST 8000/locus_status {}
+{"version":"1.4.0","retrieval_mode":"bm25","corpus":{"doc_count":8,"chunk_count":16,"avg_doc_length":33.2,"index_backend":"fts5","analyzer":"porter+english"},"kg":{"triple_count":7,"entity_count":4,"source_count":6},"bulletin":{"tier0_pinned":0,"tier1_hot":0,"
+
+POST 8000/locus_retrieve {"query":"how often are API keys rotated","limit":1}
+{"intent":"auto","results":[{"chunk_id":"cbc409c36ef2e397","doc_path":"api-keys.md","score":5.9808,"provenance":"bm25","content":"API key rotation\n\nAPI keys are rotated every 45 days. The platform team runs the rotation with the script `rotate_keys.sh`.","en
+
+folders now in the mcpo working directory: []
+
+POST 8001/ao_status {}
+{"vault":{"total_notes":0,"orphans":0,"folder_counts":{},"brain_notes":0},"palace":{"wing_count":0,"room_count":0,"drawer_count":0,"tunnel_count":0},"kg":{"entity_count":0,"triple_count":0,"current_facts":0,"expired_facts":0,"oldest_fact":null,"newest_fact":nu
+
+POST 8001/ao_write {"content":"mcpo write test"}
+{"vault":"shared","path":"W/vault/brain/mcpo-write-test.md","classified_as":"shared"}
+
+POST 8001/ao_search {"query":"mcpo"}
+{"results":[{"path":"W/vault/brain/mcpo-write-test.md","excerpt":"---\ndate: '2026-12-11'\ntags: []\nvault: shared\n---\n\nmcpo write test","score":1e-6,"rank":1,"type":"keyword","citation":{"path":"W/vault/brain/mcpo-write-test.md","
+
+POST 8001/ao_kg_query {"entity":"Kenji"}
+{"entity":"Kenji","facts":[]}
+

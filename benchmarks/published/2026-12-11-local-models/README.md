@@ -68,6 +68,7 @@ the MCP `isError` flag (Locus 1.4.0 does not set the flag for tool-level errors 
 | `results/E-ctx4096-both-pinned.jsonl` | As C, with `-c 4096`, four tasks |
 | `results/langchain-check.txt` | Output of `langchain_check.py` |
 | `results/mcpo-check.txt` | Output of `mcpo_check.sh`: both servers behind `mcpo`, no model |
+| `results/mcpo-check-fixed.txt` | The calls of section A of `mcpo-check.txt` again, with both servers built from the fix that followed this test (not a release at the time): `mcpo` started from another folder reaches the real store and the configured vault. Run by hand, since `mcpo_check.sh` installs the released packages: the same `curl` calls, with `locus mcp` and `ompa-mcp` started from local checkouts of the fix |
 
 Each line is one run: the calls with their arguments and full results, the final reply, token
 counts, timing, and the scoring fields. `analyze.py` prints the tables below.
@@ -134,6 +135,8 @@ had one, and two of those runs still passed).
 
 `mcpo` adds the default from the tool schema to every call, which is the same path problem without
 a model in the loop. Requests and replies: `results/mcpo-check.txt`, made by `mcpo_check.sh`.
+With both servers built from the fix that followed this test, the same calls from another folder
+read the real store and the configured vault: `results/mcpo-check-fixed.txt`.
 
 **LangChain adapters with the local model** (`langchain_check.py`, Qwen2.5 3B, one question
 each): `LocusRetriever` in an LCEL chain answered "API keys are rotated every 45 days.", and
