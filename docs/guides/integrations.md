@@ -80,7 +80,7 @@ index = VectorStoreIndex.from_documents(documents)  # needs an embedding model
 Each document's id and `metadata["source"]` are the note's path inside the vault; `metadata` also has `title`, `date`, `tags` and `vault_path`. Options:
 
 - `include_brain`, `include_work`, `include_org`, `include_perf` (default `True`): load those top-level folders.
-- `include_other` (default `True`): load notes anywhere else in the vault, such as `reference/` and `thinking/`. `templates/` is never loaded.
+- `include_other` (default `True`): load notes anywhere else in the vault, such as `reference/` or the top level. `thinking/` and `templates/` are never loaded.
 - `tags_filter=["decision"]`: only notes with at least one of these tags.
 
 ### OmpaVaultRetriever

@@ -99,7 +99,9 @@ All `ao <command>` invocations are stable. New commands may be added; existing c
 
 ### MCP tools
 
-The 15 MCP tools (`ao_session_start`, `ao_classify`, etc.) are stable. New tools may be added.
+The MCP tools (`ao_session_start`, `ao_classify`, etc.; 25 as of 1.3.0) are stable. New tools may be added.
+
+From 1.3.0 the server lists the 8 tools of the `core` profile by default. Every tool is still served with `--profile full` or `OMPA_MCP_PROFILE=full`, with the same name, arguments and results.
 
 ### Sync backends
 
