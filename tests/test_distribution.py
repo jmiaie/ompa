@@ -31,9 +31,11 @@ def test_server_json_versions_match_package():
 
 def test_server_json_points_at_real_entry_point():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    # ompa-mcp is the registry launch name; ao-mcp stays as a backwards-compatible alias.
+    assert 'ompa-mcp = "ompa.mcp_server:main"' in pyproject
     assert 'ao-mcp = "ompa.mcp_server:main"' in pyproject
     (pkg,) = _server_json()["packages"]
-    assert {"type": "positional", "value": "ao-mcp"} in pkg["runtimeArguments"]
+    assert {"type": "positional", "value": "ompa-mcp"} in pkg["runtimeArguments"]
     assert pkg["transport"] == {"type": "stdio"}
 
 

@@ -112,6 +112,8 @@ Once connected, Claude can use OMPA tools naturally in conversation:
 ```bash
 # Start MCP server directly (for testing)
 python -m ompa.mcp_server
+# Same server via its console script: ao-mcp (also ompa-mcp in releases after 1.2.1)
+ao-mcp
 
 # With a specific vault
 OMPA_VAULT_PATH=/path/to/vault python -m ompa.mcp_server

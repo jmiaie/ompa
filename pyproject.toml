@@ -81,6 +81,8 @@ Benchmarks = "https://github.com/jmiaie/ompa/blob/main/benchmarks/README.md"
 [project.scripts]
 ao = "ompa.cli:main"
 ao-mcp = "ompa.mcp_server:main"
+ompa = "ompa.cli:main"
+ompa-mcp = "ompa.mcp_server:main"
 
 [build-system]
 requires = ["setuptools>=61.0"]
