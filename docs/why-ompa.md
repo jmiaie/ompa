@@ -67,9 +67,8 @@ OMPA is the memory layer. It can be used alone.
 |---|---|---|
 | **OMPA** | [jmiaie/ompa](https://github.com/jmiaie/ompa) · [PyPI](https://pypi.org/project/ompa/) | Vault, palace and temporal knowledge graph; agent lifecycle hooks and MCP server |
 | **Locus** | [jmiaie/locus](https://github.com/jmiaie/locus) · [PyPI `locus-rag`](https://pypi.org/project/locus-rag/) | Search over documents you already have (BM25, knowledge graph and link walking), with a reason for each result |
-| **CognitionOS** | Private; not a public install | A separate commercial product for compliance needs (audit, access control, retention), built on Locus and OMPA |
 
-OMPA and Locus are MIT licensed and free to use. CognitionOS is a separate commercial product, and nothing in OMPA or Locus requires it.
+OMPA and Locus are MIT licensed and free to use.
 
 ---
 

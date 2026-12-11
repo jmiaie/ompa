@@ -53,7 +53,6 @@ ao wrap-up
 |---|---|---|
 | Memory | **OMPA** | Vault + palace + temporal KG |
 | Retrieval | **[Locus](https://github.com/jmiaie/locus)** | Vectorless, explainable RAG |
-| Compliance | **CognitionOS** (a separate commercial product; private, not a public install) | Audit, access control and retention |
 
 ## What's next
 
