@@ -1920,10 +1920,12 @@
 
 
 <h1 id="cli-reference">CLI Reference<a class="headerlink" href="#cli-reference" title="Permanent link">&para;</a></h1>
-<p>All CLI commands are available via <code>ao &lt;command&gt;</code>.</p>
+<p>All CLI commands are available via <code>ao &lt;command&gt;</code>. Releases after 1.2.1 also install <code>ompa</code>, the same CLI under the package name (<code>ompa &lt;command&gt;</code>).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>ao<span class="w"> </span>--help<span class="w">       </span><span class="c1"># List all commands</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>ao<span class="w"> </span>&lt;cmd&gt;<span class="w"> </span>--help<span class="w"> </span><span class="c1"># Help for a specific command</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>ao<span class="w"> </span>--version<span class="w">    </span><span class="c1"># Print the installed version (releases after 1.2.1)</span>
 </code></pre></div>
+<p>The MCP server is a separate command, <code>ao-mcp</code>, also installed as <code>ompa-mcp</code> in releases after 1.2.1. See the <a href="../../guides/mcp/">MCP guide</a>.</p>
 <h2 id="vault-management">Vault management<a class="headerlink" href="#vault-management" title="Permanent link">&para;</a></h2>
 <h3 id="ao-init"><code>ao init</code><a class="headerlink" href="#ao-init" title="Permanent link">&para;</a></h3>
 <p>Initialize a new vault at the current directory (or a specified path).</p>
