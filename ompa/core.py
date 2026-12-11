@@ -100,6 +100,7 @@ class Ompa:
         agent_name: str = "agent",
         enable_semantic: bool = True,
         embedding_backend=None,  # EmbeddingBackend protocol — e.g. NIMEmbeddingBackend
+        semantic_backend: str | None = None,  # "auto" | "lite"; None reads $OMPA_SEMANTIC_BACKEND
         # Dual-vault parameters
         shared_vault_path: str | Path = None,
         personal_vault_path: str | Path = None,
@@ -119,6 +120,16 @@ class Ompa:
         semantic_cache: dict | None = None,
     ):
         """
+        Embedding args:
+            embedding_backend: any object with ``encode(text)`` (see
+                :class:`ompa.semantic.EmbeddingBackend`); overrides
+                ``semantic_backend``.
+            semantic_backend: ``"auto"`` (default: sentence-transformers if
+                installed, else keyword-only) or ``"lite"`` (fastembed on ONNX
+                Runtime, no PyTorch; needs ``pip install "ompa[semantic-lite]"``).
+                ``None`` reads ``$OMPA_SEMANTIC_BACKEND``.  Ignored when
+                ``enable_semantic`` is False.
+
         Index freshness args:
             index_refresh_interval: seconds between checks of the vault for
                 notes edited outside OMPA (0 = check on every search).
@@ -170,6 +181,12 @@ class Ompa:
             refresh_clock if refresh_clock is not None else {}
         )
         self._semantic_cache: dict[str, SemanticIndex] | None = semantic_cache
+        if embedding_backend is not None and semantic_backend not in (None, "auto"):
+            raise ValueError("pass either embedding_backend or semantic_backend, not both")
+        if embedding_backend is None and enable_semantic:
+            from .semantic_lite import resolve_backend
+
+            embedding_backend = resolve_backend(semantic_backend)
         self._embedding_backend = embedding_backend  # optional custom backend
         self._session_started = False
         self._last_classification: Classification | None = None

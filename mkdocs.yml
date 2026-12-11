@@ -59,6 +59,7 @@ nav:
     - Dual-Vault: guides/dual-vault.md
     - Message Types: guides/message-types.md
     - Framework Integrations: guides/integrations.md
+    - Semantic search without PyTorch: guides/semantic-lite.md
     - Audit Memory: AUDIT.md
   - API Reference:
     - Ompa: api/ompa.md

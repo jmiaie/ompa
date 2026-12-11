@@ -25,7 +25,7 @@ With an audit trail and right-to-erasure. No LLM calls to store or search.
 
 Not sure which? [OMPA vs Locus](https://github.com/jmiaie/ompa/blob/main/docs/ompa-vs-locus.md).
 
-**Benchmark:** LongMemEval-S R@5 **0.970** out of the box (keyword, no ML dependencies); **0.981** with `[semantic]` (hybrid BM25 + local MiniLM). 470 questions, 0 LLM calls. [Method and caveats](#benchmarks).
+**Benchmark:** LongMemEval-S R@5 **0.970** out of the box (keyword, no ML dependencies); **0.981** with `[semantic]` (hybrid BM25 + local MiniLM). 470 questions, 0 LLM calls. `[semantic-lite]` runs the same hybrid search without PyTorch. [Method and caveats](#benchmarks).
 
 **Install** (needs [uv](https://docs.astral.sh/uv/); nothing to `pip install`):
 
@@ -76,9 +76,9 @@ That prints the note path, `keyword`, and `line 7`. Without the semantic extra, 
 
 `ompa` is the CLI and `ompa-mcp` is the MCP server. Both names arrived after release 1.2.1. On 1.2.1 and earlier the same commands are `ao` and `ao-mcp`, which keep working. Every one of these commands accepts `--version`.
 
-Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`.
+Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`. For the same model without PyTorch (203 MB installed instead of 5.6 GB), install `"ompa[semantic-lite]"` and pass `semantic_backend="lite"` or set `OMPA_SEMANTIC_BACKEND=lite`; see [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
 
-On the full LongMemEval-S set (470 questions) this default install measures **R@5 0.970** out of the box (keyword, no ML dependencies), and **R@5 0.981** with `[semantic]` (hybrid BM25 + local MiniLM). Both modes make **0 LLM calls**. Method and caveats: [Benchmarks](#benchmarks).
+On the full LongMemEval-S set (470 questions) this default install measures **R@5 0.970** out of the box (keyword, no ML dependencies), and **R@5 0.981** with `[semantic]` (hybrid BM25 + local MiniLM). `[semantic-lite]`, the same model without PyTorch, measures R@5 0.9787 in OMPA's own harness. Every mode makes **0 LLM calls**. Method and caveats: [Benchmarks](#benchmarks).
 
 The longer walkthrough (CLI session, Python API, opt-in date-aware ranking): [docs/setup.md](https://github.com/jmiaie/ompa/blob/main/docs/setup.md). Docs site: https://jmiaie.github.io/ompa/.
 
@@ -158,6 +158,8 @@ These forms were checked against each vendor's documentation on 2026-12-11. If a
 
 **Which folders the server opens.** Only `OMPA_VAULT_PATH` (the working directory when that is unset) and directories listed in `OMPA_VAULT_ROOTS`. A `vault_path` outside those is refused. Upgrading from a release that accepted any client path: [changelog](https://github.com/jmiaie/ompa/blob/main/CHANGELOG.md) and [MCP guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md).
 
+**Hybrid search over MCP, without PyTorch.** Use `uvx --from "ompa[semantic-lite]" ompa-mcp` (in a config file, `"args": ["--from", "ompa[semantic-lite]", "ompa-mcp"]`) and add `OMPA_SEMANTIC_BACKEND=lite` to the environment variables. The first search downloads an 87 MB model. This extra arrived after release 1.2.1. Details: [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
+
 **Without `uvx`.** After `pip install ompa`, the same server is `ompa-mcp`, `ao-mcp` or `python -m ompa.mcp_server`.
 
 ### Python package
@@ -169,6 +171,10 @@ pip install ompa
 # With local semantic + hybrid search (adds sentence-transformers + numpy).
 # Keyword (BM25) search over note content works without it.
 pip install "ompa[all]"
+
+# The same hybrid search without PyTorch (fastembed on ONNX Runtime).
+# Select it with Ompa(semantic_backend="lite") or OMPA_SEMANTIC_BACKEND=lite.
+pip install "ompa[semantic-lite]"
 
 # Development
 pip install "ompa[dev]"
@@ -226,10 +232,13 @@ Full LongMemEval-S (470 questions), session-level retrieval, 0 LLM calls in ever
 
 | Mode | R@5 [95% CI] | MRR@10 [95% CI] | Source |
 |---|---|---|---|
-| Out of the box: keyword (BM25), no ML dependencies | **0.970** [0.955, 0.985] | 0.919 [0.898, 0.939] | OMPA's own script, 2026-12-01 run |
-| With `ompa[semantic]`: hybrid BM25 + local MiniLM | **0.981** [0.968, 0.992] | **0.933** [0.913, 0.950] | 2026-11-12 cross-system harness; 26 ms per search (p50) |
+| Out of the box: keyword (BM25), no ML dependencies | **0.9702** [0.9553, 0.9851] | 0.9191 [0.8980, 0.9389] | OMPA's own script, 2026-12-11 run (same as the 2026-12-01 run) |
+| With `ompa[semantic-lite]`: hybrid BM25 + local MiniLM on ONNX Runtime, no PyTorch | 0.9787 [0.9638, 0.9915] | 0.9305 [0.9115, 0.9481] | OMPA's own script, 2026-12-11 run |
+| With `ompa[semantic]`: hybrid BM25 + local MiniLM on PyTorch | **0.981** [0.968, 0.992] | **0.933** [0.913, 0.950] | 2026-11-12 cross-system harness; 26 ms per search (p50) |
 
-OMPA's own script, run for 1.1.0, measured hybrid R@5 0.979 [0.964, 0.991] and keyword-only 0.970 [0.953, 0.985]; the 2026-12-01 keyword run in the table measured 0.9702. The two hybrid runs agree within their confidence intervals. `ompa[semantic]` installs `sentence-transformers`, which brings PyTorch; the default install and a `uvx` run are keyword-only.
+The two hybrid rows come from different harnesses, so they are not directly comparable. In OMPA's own harness the two extras returned the same top-10 lists on all 104 questions where both were run, and the PyTorch extra measured hybrid R@5 0.979 [0.964, 0.991] for 1.1.0. Against keyword-only, hybrid search with `semantic-lite` is significantly better on nDCG@10 (+0.0175 [+0.0064, +0.0285]); its R@5 and MRR@10 gains are not significant.
+
+Install size, measured 2026-12-11 in a fresh Python 3.12 environment: the default install is 15 packages and 20 MB and is keyword-only, as is a plain `uvx` run. `ompa[semantic-lite]` is 41 packages and 203 MB. `ompa[semantic]` is 68 packages and 5,586 MB with default PyPI resolution, because `sentence-transformers` brings PyTorch. Each extra downloads the model on first use (87 MB and 88 MB). Report: [`benchmarks/published/2026-12-11-semantic-lite/`](https://github.com/jmiaie/ompa/tree/main/benchmarks/published/2026-12-11-semantic-lite/).
 
 The full tables (comparison with Locus, by question type, cost and speed against LLM-memory libraries, why vendors' published numbers are not comparable, latency, audit-log tamper detection and the head-to-head details) are in [docs/benchmarks.md](https://github.com/jmiaie/ompa/blob/main/docs/benchmarks.md). Method and caveats: [`benchmarks/README.md`](https://github.com/jmiaie/ompa/blob/main/benchmarks/README.md).
 
@@ -240,7 +249,7 @@ The full tables (comparison with Locus, by question type, cost and speed against
   <img alt="OMPA architecture: agent → interfaces (MCP, CLI, Python, hooks) → vault, palace and temporal KG → local hybrid search → cited results; opt-in audit memory." src="https://raw.githubusercontent.com/jmiaie/ompa/main/docs/assets/architecture-light.svg" width="100%">
 </picture>
 
-OMPA (Obsidian-MemPalace-Agnostic) has three layers. The **vault** is markdown a person can read and open in Obsidian (`brain/`, `work/`, `org/`, `perf/`). The **palace** is metadata for the agent: wings, rooms and drawers that point at vault files, with tunnels across wings. The **knowledge graph** is SQLite triples with validity windows, so you can ask what was true at a point in time. Search is local: SQLite FTS5 (BM25) out of the box, plus local embeddings for hybrid ranking with `ompa[semantic]`.
+OMPA (Obsidian-MemPalace-Agnostic) has three layers. The **vault** is markdown a person can read and open in Obsidian (`brain/`, `work/`, `org/`, `perf/`). The **palace** is metadata for the agent: wings, rooms and drawers that point at vault files, with tunnels across wings. The **knowledge graph** is SQLite triples with validity windows, so you can ask what was true at a point in time. Search is local: SQLite FTS5 (BM25) out of the box, plus local embeddings for hybrid ranking with `ompa[semantic]` or, without PyTorch, `ompa[semantic-lite]`.
 
 Layer diagram and package layout: [docs/architecture.md](https://github.com/jmiaie/ompa/blob/main/docs/architecture.md).
 
@@ -267,7 +276,7 @@ ompa init              Initialize a new vault
 ompa status            Health check and stats
 ompa session-start     Inject memory context (use at session start)
 ompa write-note <txt>  Write a note to the vault
-ompa search <query>    Hybrid search (keyword-only without ompa[semantic])
+ompa search <query>    Hybrid search (keyword-only without a semantic extra)
 ompa kg-query <entity> Query the knowledge graph
 ompa wrap-up           Session summary and save
 ```
