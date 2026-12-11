@@ -73,6 +73,20 @@ def init(
 
 
 @app.command()
+def demo(
+    dir: Path = typer.Option(
+        Path("ompa-demo"),
+        "--dir",
+        help="Folder to create for the demo vault. A folder from an earlier run is rebuilt.",
+    ),
+):
+    """Try OMPA on a throwaway vault: four worked examples, nothing leaves your machine."""
+    from ompa.demo import run_cli
+
+    raise typer.Exit(run_cli(dir))
+
+
+@app.command()
 def status(
     vault_path: Path = Path("."),
 ):

@@ -9,6 +9,9 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **`ompa demo`: a one-command walkthrough on a throwaway vault.** It creates `./ompa-demo`, writes five sample memories about a made-up team (text written for the demo, MIT licensed) and runs four worked examples through the public API: finding a decision in a later session with a line citation, a fact that changes over time (`kg_add(..., supersede=True)` and `kg_query(..., as_of=...)`), a note edited on disk that `audit_verify` reports as drift and whose search citation says `matches_audit: False`, and `forget` on a person with the tombstone that remains. Each example prints the command behind it, and the output ends with what the demo does not show. `--dir PATH` picks the folder. The demo writes only inside that folder, rebuilds a folder from an earlier run and refuses one it did not create. Search in the demo is keyword-only whatever extras are installed. Guide: `docs/guides/demo.md`. The examples are functions in `ompa/demo.py`, checked by `tests/test_demo.py`.
+
 ---
 
 ## [1.3.0] - 2026-12-11
