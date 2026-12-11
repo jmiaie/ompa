@@ -24,7 +24,7 @@
         },
         {
           "type": "positional",
-          "value": "ao-mcp"
+          "value": "ompa-mcp"
         }
       ],
       "transport": {

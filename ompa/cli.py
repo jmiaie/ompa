@@ -1,6 +1,7 @@
 """
 CLI for OMPA.
-Run with: ao <command> or ao-mcp <command>
+Run with: ompa <command> or ao <command> (the same CLI).
+The MCP stdio server is a separate command: ompa-mcp (alias ao-mcp).
 """
 
 from pathlib import Path
@@ -14,6 +15,27 @@ from ompa.config import make_ompa
 
 app = typer.Typer(help="OMPA — Universal AI agent memory layer")
 console = Console()
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        from ompa import __version__
+
+        typer.echo(f"ompa {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _root(
+    version: bool = typer.Option(
+        False,
+        "--version",
+        help="Show the installed OMPA version and exit.",
+        callback=_version_callback,
+        is_eager=True,
+    ),
+) -> None:
+    """OMPA — Universal AI agent memory layer."""
 
 
 @app.command()

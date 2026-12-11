@@ -1133,7 +1133,12 @@ def main():
     """
     MCP server main loop.
     Reads JSON-RPC requests from stdin, writes responses to stdout.
+    Installed as ``ompa-mcp`` and ``ao-mcp``. ``--version`` prints the version and exits.
     """
+    if sys.argv[1:2] == ["--version"]:
+        sys.stdout.write(f"ompa {__version__}\n")
+        sys.stdout.flush()
+        return
     request = None  # Initialize to prevent NameError on malformed JSON
     while True:
         try:
