@@ -17,7 +17,8 @@ Build a throwaway vault in `./ompa-demo` and run four worked examples: recall wi
 
 ```bash
 ao demo
-ao demo --dir ~/try   # another folder; a folder from an earlier run is rebuilt
+ao demo --dir ~/try   # another folder
+ao demo --reset       # rebuild the folder from an earlier run (deletes the notes in it)
 ```
 
 ## Vault management

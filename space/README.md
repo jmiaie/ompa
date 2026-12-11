@@ -24,7 +24,8 @@ A browser demo of [OMPA](https://github.com/jmiaie/ompa): a memory an AI agent c
 Four things to try: remember something and find it again with the file and line it is on, keep a fact that changes over time, see what the audit log says when a note is edited behind the agent's back, and forget a person on request.
 
 - Every visitor gets a private sandbox with five sample memories. Visitors cannot see each other's sandboxes.
-- A sandbox is deleted when the tab closes or after 30 minutes without use. Nothing is kept.
+- A sandbox is deleted about 30 minutes after you last use it, or at once when you press Reset. Closing the tab does not delete it sooner. Nothing is kept after that.
+- Each sandbox takes 20 changes (notes, facts and erasures) and 600 characters per note or question. When every sandbox is in use, the page asks new visitors to try again in a few minutes.
 - This is a public demo server. Please do not type anything private.
 - The sample memories are invented and were written for this demo (MIT license).
 

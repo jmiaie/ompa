@@ -13,8 +13,12 @@ OMPA is a memory store, so a shared vault would let one visitor read what anothe
 
 - Each browser session gets its own vault folder under the system temp directory. The folder name is a random id made on the server; no visitor input is ever used in a path.
 - The handle to that folder lives in the visitor's own session state. No handler takes a folder name from the page.
-- A sandbox is deleted when its session state expires (30 minutes after last use) or the tab closes, when the visitor presses Reset, by a sweep each time a new sandbox is made, and at startup.
-- Limits per sandbox: 20 additions (notes or facts) and 600 characters per note or query. At most 150 sandboxes exist at once; beyond that the oldest are removed, so under a flood of visitors someone's sandbox may reset early.
+- A sandbox is deleted at once when the visitor presses Reset, and otherwise about 30 minutes after its last use: a background sweep runs every 5 minutes and removes any sandbox idle for 30 minutes, so the wait can reach about 35 minutes. Closing the tab does not delete it sooner; Gradio drops a closed tab's state about an hour later, and the sweep gets there first. Every sandbox is removed when the app starts.
+- A visitor who comes back to an expired sandbox gets a fresh one and a line saying so.
+- Limits per sandbox: 20 changes (notes, facts and erasures) and 600 characters per note or query. A name to forget needs at least three letters or digits.
+- At most 150 sandboxes exist at once. When that many exist, a new visitor takes the place of one that has been idle for 5 minutes or more. If none has, the new visitor sees "The demo is full right now" and no one's sandbox is removed. So a flood of visitors can lock new visitors out for a few minutes; it cannot reset someone who is using the page.
+- Text a visitor typed is shown back with Markdown and HTML characters escaped, so it cannot add links, images or markup to the page.
+- The buttons are not offered as API endpoints (`api_visibility="private"`). At most 32 requests wait in the queue, and two run at a time per handler.
 - The page still says not to type anything private. It is a public server, and a banner is not a control.
 
 ## Steps
@@ -25,14 +29,38 @@ OMPA is a memory store, so a shared vault would let one visitor read what anothe
 4. Open the Space in two different browsers. Add a note in one and search for it in the other: the second must not find it. Then walk the four tabs and compare with `docs/guides/demo.md`.
 5. When it looks right, switch the Space to public and add its link to the README.
 
+## Run it locally
+
+```bash
+cd space
+pip install "gradio==6.33.0" -r requirements.txt   # or: pip install "gradio==6.33.0" -e ..  from a checkout
+python app.py                                      # http://127.0.0.1:7860
+pytest ../tests/test_space.py                      # the page's handlers, without a server
+```
+
+`OMPA_DEMO_DIR` moves the sandboxes to another folder. The app deletes every `sandbox-*` folder in it at startup, so point it at a folder used for nothing else.
+
+## Updating a published Space
+
+Upload the changed files to the Space again; it rebuilds by itself. To pick up new OMPA code without changing a file, use "Factory rebuild" in the Space's settings. To go back, restore the earlier files from the Space's own history (a Space is a git repository). A rebuild or restart removes every visitor's sandbox.
+
+Keep a note here of where the Space lives and what it runs:
+
+- Published at: not published yet
+- Last deployed from commit: not deployed yet
+
+## Raising the Gradio version
+
+Change `sdk_version` in `README.md` and the version in the `space` job of `.github/workflows/ci.yml`, install that version locally, run `pytest tests/test_space.py`, click through the page in two browsers, then upload. The page relies on Gradio keeping `gr.State` on the server per session; check that first when a major version changes.
+
 ## Keeping it working
 
-- `requirements.txt` installs OMPA from the `main` branch, because `ompa.demo` is newer than release 1.3.0. A rebuild therefore picks up whatever is on `main`. After the next release, pin it: `ompa==<version>`.
+- `requirements.txt` installs OMPA from the `main` branch, because `ompa.demo` is newer than release 1.3.0. A rebuild should therefore pick up whatever is on `main` at that moment (not tested), and the page cannot tell you which commit it runs. After the next release, pin it: `ompa==<version>`. `tests/test_demo.py` fails after the version changes until the pre-release wording is gone.
 - `sdk_version` in `README.md` pins Gradio (6.33.0, the version this was tested with). Raise it on purpose, not by accident.
 - `python_version` is set to 3.12; Spaces default to 3.10, which OMPA also supports.
-- The steps are the functions of `ompa.demo`, which `tests/test_demo.py` checks in CI. `tests/test_space.py` checks this page's handlers, including that two sessions get separate sandboxes, when Gradio is installed; it is skipped otherwise, so CI does not run it.
+- The steps are the functions of `ompa.demo`, which `tests/test_demo.py` checks in CI. `tests/test_space.py` checks this page's handlers, including that two sessions get separate sandboxes, that visitor text is shown inert and that the sweep never removes a sandbox in use. It needs Gradio, so the main test jobs skip it and the `space` job in CI runs it.
 - A free Space sleeps after a period without visitors and takes a short while to wake. Sandboxes do not survive that, by design.
 
 ## What was and was not tested
 
-Tested on a development machine with Gradio 6.33.0: the page starts; every handler returns the expected results; and two clients connected to the running server got separate sandboxes (a note written by one was not found by the other). Not tested: the build on Hugging Face itself, how the page looks in a browser, and behavior under many simultaneous visitors.
+Tested on a development machine on 2026-12-11 with Gradio 6.33.0: the page starts; every handler returns the expected results; and two clients connected to the running server got separate sandboxes (a note written by one was not found by the other). Not tested: the build on Hugging Face itself, how the page looks in a browser, behavior under many simultaneous visitors, and whether the free tier's memory and disk hold 150 sandboxes at once (each is a few small files and an SQLite database).

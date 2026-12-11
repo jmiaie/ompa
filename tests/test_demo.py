@@ -25,7 +25,7 @@ def vault(tmp_path):
 
 def test_demo_text_has_no_long_dashes():
     text = " ".join([m.text for m in MEMORIES] + [" ".join(e) for e in EXAMPLES] + list(LIMITS))
-    assert not re.search("[–—]", text)
+    assert not re.search("[\u2013\u2014]", text)
 
 
 def test_recall_returns_the_decision_with_a_line_citation(vault):
@@ -96,18 +96,41 @@ def test_prepare_refuses_a_folder_it_did_not_make(tmp_path):
         demo.prepare(target)
 
 
-def test_prepare_rebuilds_only_its_own_folder(tmp_path):
+def test_prepare_rebuilds_only_on_reset_and_only_its_own_files(tmp_path):
     folder, created = demo.prepare(tmp_path / "d")
-    (folder / "left-over.md").write_text("from an earlier run")
-    again, created_again = demo.prepare(folder)
+    ao = demo.open_vault(folder)
+    demo.seed(ao)
+    with pytest.raises(FileExistsError, match="--reset"):
+        demo.prepare(folder)
+    assert (folder / "work" / "decisions" / "background-jobs.md").exists()  # nothing was removed
+    again, created_again = demo.prepare(folder, reset=True)
     assert created and not created_again
     assert sorted(p.name for p in again.iterdir()) == [MARKER]
+    # A file the demo did not create stops the rebuild before anything is deleted.
+    demo.seed(demo.open_vault(folder))
+    (folder / "thesis.md").write_text("mine")
+    with pytest.raises(FileExistsError, match="did not create"):
+        demo.prepare(folder, reset=True)
+    assert (folder / "thesis.md").read_text() == "mine"
+    assert (folder / "work" / "decisions" / "background-jobs.md").exists()
 
 
-def test_run_cli_prints_every_example_and_can_run_twice(tmp_path):
-    for expected in ("Created", "Rebuilt"):
+def test_prepare_refuses_a_symlink(tmp_path):
+    real, _ = demo.prepare(tmp_path / "real")
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(real, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not available here")
+    with pytest.raises(FileExistsError, match="not a plain folder"):
+        demo.prepare(link, reset=True)
+    assert (real / MARKER).exists()
+
+
+def test_run_cli_prints_every_example_and_reruns_only_with_reset(tmp_path, capsys):
+    for reset, expected in ((False, "Created"), (True, "Rebuilt")):
         out = io.StringIO()
-        assert demo.run_cli(tmp_path / "d", out=out) == 0
+        assert demo.run_cli(tmp_path / "d", reset=reset, out=out) == 0
         text = out.getvalue()
         assert expected in text
         for number, (_, title, _, _) in enumerate(EXAMPLES, 1):
@@ -115,7 +138,73 @@ def test_run_cli_prints_every_example_and_can_run_twice(tmp_path):
         assert "What this demo does not show" in text and "Your turn" in text
         assert "matches the audit log: False" in text and "[REDACTED]" in text
         assert "chain FAILED" not in text and "chain: FAILED" not in text
-        assert not re.search("[–—]", text)
+        assert not re.search("[\u2013\u2014]", text)
+    assert demo.run_cli(tmp_path / "d", out=io.StringIO()) == 2
+    assert "--reset" in capsys.readouterr().err
+
+
+def test_forget_person_reports_no_match_without_erasing(vault):
+    g = demo.forget_person(vault, "Avery Jordan")  # the words in another order
+    assert g["matched"] is False and g["receipt"]["tombstone_seq"] is None
+    assert (
+        demo.CUSTOMER
+        in (Path(vault.vault.vault_path) / "work/support/double-charge.md").read_text()
+    )
+
+
+def test_printed_paths_and_command_name(monkeypatch):
+    from pathlib import PureWindowsPath
+
+    assert demo._q(Path("ompa-demo") / "sub") == "ompa-demo/sub"
+    assert demo._q(str(PureWindowsPath("C:/Users/me/ompa demo"))) == '"C:\\Users\\me\\ompa demo"'
+    monkeypatch.setattr(
+        demo.shutil, "which", lambda name: "/home/u/.cache/uv/archive-v0/x/bin/ompa"
+    )
+    assert demo.cli_name() == "uvx ompa"
+    monkeypatch.setattr(demo.shutil, "which", lambda name: "/usr/local/bin/ompa")
+    assert demo.cli_name() == "ompa"
+
+
+def test_every_printed_command_runs(tmp_path, monkeypatch):
+    """The `$ ...` lines are advice to the reader: each one must be a command that works."""
+    import shlex
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(demo, "cli_name", lambda: "ompa")
+    out = io.StringIO()
+    assert demo.run_cli("ompa-demo", out=out) == 0
+    lines = [ln.strip()[2:] for ln in out.getvalue().splitlines() if ln.strip().startswith("$ ")]
+    ours = [ln for ln in lines if ln.startswith("ompa ")]
+    assert len(ours) >= 9
+    runner = CliRunner()
+    for line in ours:
+        result = runner.invoke(app, shlex.split(line)[1:])
+        assert result.exit_code == 0, (line, result.output)
+
+
+def test_prerelease_wording_is_removed_at_the_next_release():
+    """Docs say the demo came after 1.3.0 and install it from git.  That must change with the version."""
+    import ompa
+
+    if ompa.__version__ == "1.3.0":
+        pytest.skip("still the release the wording refers to")
+    root = Path(__file__).resolve().parent.parent
+    stale = []
+    for rel in (
+        "README.md",
+        "docs/guides/demo.md",
+        "docs/api/cli.md",
+        "space/README.md",
+        "space/app.py",
+        "space/requirements.txt",
+    ):
+        path = root / rel
+        if path.exists() and re.search(
+            r"after (release )?1\.3\.0|git\+https://github\.com/jmiaie/ompa",
+            path.read_text(encoding="utf-8"),
+        ):
+            stale.append(rel)
+    assert not stale, f"update the demo's install lines for {ompa.__version__} in: {stale}"
 
 
 def test_cli_demo_command_writes_only_inside_its_folder(tmp_path, monkeypatch):
@@ -124,6 +213,8 @@ def test_cli_demo_command_writes_only_inside_its_folder(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert sorted(p.name for p in tmp_path.iterdir()) == ["ompa-demo"]
     assert "1. Remember a decision now" in result.output
+    assert CliRunner().invoke(app, ["demo"]).exit_code == 2  # a second run needs --reset
+    assert CliRunner().invoke(app, ["demo", "--reset"]).exit_code == 0
 
 
 def test_cli_demo_refuses_a_foreign_folder(tmp_path):

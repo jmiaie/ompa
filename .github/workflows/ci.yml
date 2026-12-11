@@ -39,6 +39,26 @@ jobs:
         with:
           fail_ci_if_error: false
 
+  space:
+    name: Browser demo handlers
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Gradio is only installed here; it is not a dependency of the package.
+      - name: Install
+        run: pip install -e ".[dev]" "gradio==6.33.0"
+
+      - name: Run the browser demo's tests
+        run: pytest tests/test_space.py tests/test_demo.py -v --tb=short
+
   lint:
     name: Lint
     runs-on: ubuntu-latest

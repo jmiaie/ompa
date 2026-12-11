@@ -1,6 +1,7 @@
 """The browser demo in space/: its handlers, run without a server.  Skipped when Gradio is not installed."""
 
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -49,20 +50,62 @@ def test_sandbox_paths_are_server_made_and_only_those_are_deleted(app, tmp_path)
 def test_the_four_steps_work_in_one_sandbox(app):
     s, answer = app.search(None, app.demo.QUESTION)
     assert "work/decisions/background-jobs.md" in answer and "matches the audit log: yes" in answer
-    s, _ = app.add_fact(s, "Checkout", "owned_by", "Sam Okafor", "2026-03-03", False)
-    s, _ = app.add_fact(s, "Checkout", "owned_by", "Leo Brandt", "2026-09-01", True)
+    s, both = app.sample_facts(s)
+    assert "Sam Okafor" in both and "Leo Brandt" in both and "As of 2026-06-01" in both
+    assert "already recorded" in app.sample_facts(s)[1]
     assert "Sam Okafor" in app.ask_fact(s, "Checkout", "2026-06-01")[1]
     assert "Leo Brandt" in app.ask_fact(s, "Checkout", "")[1]
-    assert "YYYY-MM-DD" in app.add_fact(s, "X", "y", "z", "next week", False)[1]
+    s, _ = app.add_fact(s, "Search", "owned_by", "Dana Whitfield", "2026-03-03", False)
+    assert "Dana Whitfield" in app.ask_fact(s, "Search", "")[1]
+    for bad in ("next week", "2026-13-45", "\uff12\uff10\uff12\uff16-01-01"):
+        assert "YYYY-MM-DD" in app.add_fact(s, "X", "y", "z", bad, False)[1]
+        assert "YYYY-MM-DD" in app.ask_fact(s, "X", bad)[1]
     s, tampered = app.do_tamper(s)
     assert "Matches the audit log: **no**" in tampered and "background-jobs.md" in tampered
     s, restored = app.do_restore(s)
-    assert "Changed outside OMPA: none" in restored and "Matches the audit log: yes" in restored
+    assert "changed outside OMPA: none" in restored and "Matches the audit log: yes" in restored
     s, dry = app.forget(s, app.demo.CUSTOMER, False)
     assert "would redact 1" in dry
     s, done = app.forget(s, app.demo.CUSTOMER, True)
-    assert "[REDACTED]" in done and "chain OK" in done
+    assert "REDACTED" in done and "log intact: yes" in done
     assert app.demo.CUSTOMER not in app.vault_view(s)[1]
+
+
+def test_forget_refuses_names_without_words_and_reports_no_match(app):
+    s, _ = app.search(None, "jobs")
+    size = sum(p.stat().st_size for p in Path(s["path"]).rglob("*.md"))
+    for bad in ("---", "- -", "___", "a-", ""):
+        s, out = app.forget(s, bad, True)
+        assert "at least three letters or digits" in out
+    s, out = app.forget(s, "Avery Jordan", True)
+    assert "Nothing in this vault matches" in out and "Erased" not in out
+    assert sum(p.stat().st_size for p in Path(s["path"]).rglob("*.md")) == size
+    assert s["writes"] == 0
+
+
+def test_visitor_text_is_made_inert(app):
+    s, _ = app.remember(None, "<img src=x onerror=alert(1)> [x](javascript:alert(1)) ```` # big")
+    s, found = app.search(s, "onerror alert")
+    assert "\\<img" in found and not re.search(r"(?<!\\)<img", found)
+    assert "\\](javascript" in found and not re.search(r"(?<!\\)\]\(javascript", found)
+    s, view = app.vault_view(s)
+    assert view.count("```") % 2 == 0
+    s, fact = app.add_fact(s, "a`b", "rel", "c", "", False)
+    assert "a'b" in fact
+
+
+def test_a_replaced_sandbox_is_announced_and_a_full_server_says_so(app, monkeypatch):
+    s, _ = app.search(None, "jobs")
+    app._drop(s)
+    s, out = app.search(s, "jobs")
+    assert out.startswith(app.EXPIRED)
+    s, out = app.search(s, "jobs")
+    assert not out.startswith(app.EXPIRED)
+    monkeypatch.setattr(app, "MAX_SANDBOXES", 1)
+    _, out = app.search(None, "jobs")  # the only slot was used a moment ago
+    assert out == app.BUSY
+    assert Path(s["path"]).exists()
+    assert app.reset(None)[1] == app.BUSY
 
 
 def test_limits_and_reset(app):
@@ -72,7 +115,7 @@ def test_limits_and_reset(app):
         assert "Stored" in out
     s, out = app.remember(s, "one too many")
     assert "limit" in out
-    s, out = app.remember(s, "x" * 5000)
+    assert "limit" in app.forget(s, app.demo.CUSTOMER, True)[1]  # erasures count too
     old = s["path"]
     s, message, view = app.reset(s)
     assert not Path(old).exists() and s["writes"] == 0 and "visitor-note" not in view
@@ -81,16 +124,20 @@ def test_limits_and_reset(app):
     assert stored.count("y") == app.MAX_TEXT
 
 
-def test_sweep_removes_expired_and_surplus_sandboxes(app, monkeypatch):
+def test_sweep_removes_idle_sandboxes_and_makes_room_only_from_idle_ones(app, monkeypatch):
+    import os
+    import time
+
     first, _ = app.search(None, "jobs")
-    monkeypatch.setattr(app, "MAX_SANDBOXES", 2)
-    others = [app.search(None, "jobs")[0] for _ in range(3)]
-    live = [p for p in app.BASE.iterdir()]
-    assert len(live) <= 3 and not Path(first["path"]).exists()
-    monkeypatch.setattr(app, "SESSION_TTL", -1)
+    old = time.time() - app.BUSY_GRACE - 60
+    os.utime(first["path"], (old, old))  # idle for longer than the grace period
+    monkeypatch.setattr(app, "MAX_SANDBOXES", 1)
+    second, out = app.search(None, "jobs")
+    assert out != app.BUSY and not Path(first["path"]).exists() and Path(second["path"]).exists()
+    stale = time.time() - app.SESSION_TTL - 60
+    os.utime(second["path"], (stale, stale))
     app._sweep()
-    assert list(app.BASE.iterdir()) == []
-    assert others
+    assert app._boxes() == []
 
 
 def test_page_builds_with_private_endpoints(app):

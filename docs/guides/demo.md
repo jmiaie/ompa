@@ -4,11 +4,14 @@
 
 Nothing leaves your machine and no model is called. The demo writes only inside the folder it creates (`./ompa-demo` unless you pass `--dir`). It never touches another vault.
 
+The blocks below show the demo's own output. It prints a shorter view than the commands do, and it adds details that only the Python API and the MCP tools return, such as the line a search result is on. Run a command yourself to see its full output.
+
 ## Run it
 
 ```bash
 ompa demo                  # creates ./ompa-demo and prints the walkthrough
 ompa demo --dir ~/try      # use another folder
+ompa demo --reset          # rebuild the folder from an earlier run (deletes the notes in it)
 ```
 
 The `demo` command was added after release 1.3.0. Until the next release is on PyPI, run it straight from GitHub (needs [uv](https://docs.astral.sh/uv/)):
@@ -19,7 +22,7 @@ uvx --from git+https://github.com/jmiaie/ompa ompa demo
 
 From the next release on, `uvx ompa demo` does the same with nothing installed.
 
-Running it again rebuilds the folder from scratch, because the examples change the vault. The demo refuses to write into a folder it did not create.
+The examples change the vault, so a second run needs `--reset`, which rebuilds the folder and deletes the notes in it, including any you added. The demo refuses a folder it did not create, and it refuses to rebuild a folder that holds anything besides the vault.
 
 ## The sample memories
 
@@ -44,7 +47,7 @@ ompa search "what did we decide about background jobs?" --vault-path ompa-demo
     sha256 d5d3908059ab5b9e...  matches the audit log: True
 ```
 
-What to notice: the answer is the stored text, word for word, with the file and line it is on. `recorded` and `by` come from the audit log. No model wrote or summarized anything. The recorded time and the fingerprint will differ on your run. The demo prints the citation through the Python API (`result.citation`); the `ompa search` table shows the path and an excerpt.
+What to notice: the answer is the stored text, word for word, with the file and line it is on. `recorded` and `by` come from the audit log, OMPA's record of every change to the vault. No model wrote or summarized anything. The recorded time will differ on your run. The line, the fingerprint and the audit check come from the result's citation (`result.citation` in Python, or the `ao_search` MCP tool); the `ompa search` command prints a table of paths and excerpts.
 
 ## 2. Keep facts that change over time
 
@@ -58,7 +61,7 @@ ompa kg-query Checkout --as-of 2026-06-01 --vault-path ompa-demo   # Sam Okafor
 ompa kg-query Checkout --vault-path ompa-demo                      # Leo Brandt
 ```
 
-What to notice: a new value closes the old one instead of overwriting it, so "who owned this in June?" still has an answer. `supersede=True` is what closes the old value; without it both stay current.
+What to notice: a new value closes the old one instead of overwriting it, so "who owned this in June?" still has an answer. `supersede=True` is what closes the old value; without it both stay current. `kg-query` prints the fact; `ompa kg-timeline Checkout --vault-path ompa-demo` lists both with their start dates.
 
 ## 3. Notice when a memory was changed behind the agent's back
 
@@ -75,7 +78,7 @@ drift: changed outside OMPA: work/decisions/background-jobs.md
 
 A search for the decision now returns the edited text with `matches_audit: False` in its citation, so an agent reading it can tell the note is not what was recorded. The demo then puts the note back.
 
-What to notice: the audit log holds a fingerprint of every note OMPA wrote, not its text. It can tell you that a note changed, not what it said before. The chain check stays OK because the log itself was not touched; the changed note is reported as drift.
+What to notice: the audit log holds a fingerprint of every note OMPA wrote, not its text. It can tell you that a note changed, not what it said before. "chain OK" means the log itself was not altered (each entry carries a hash of the one before it); the changed note is reported separately, as drift. The command's own first line also reads `OK` in this case, followed by a `drift` line, and it exits with status 0.
 
 ## 4. Forget a person on request
 
@@ -94,7 +97,7 @@ work/support/double-charge.md now reads:
 audit log: tombstone at entry 34, chain OK with 39 entries
 ```
 
-What to notice: mentions are replaced with `[REDACTED]`, search no longer finds the name, and the audit log keeps a tombstone that proves the erasure without holding the name. Without `--yes` the command shows the plan and asks before erasing.
+What to notice: mentions are replaced with `[REDACTED]`, search no longer finds the name, and the audit log keeps a tombstone: an entry that records that an erasure happened, without holding the name. `forget` returns a receipt with a one-time value that lets the requester later show which name a tombstone covers; the demo does not keep it. Without `--yes` the command shows the plan and asks before erasing. Matching is by whole words: "Avery Jordan" would not match.
 
 ## What this demo does not show
 
@@ -108,12 +111,14 @@ What to notice: mentions are replaced with `[REDACTED]`, search no longer finds 
 
 1. Search the demo vault: `ompa search "why was checkout down?" --vault-path ompa-demo`
 2. Write a memory of your own and search for it: `ompa write-note "We chose weekly releases on Tuesdays." --file-path work/decisions/release-day.md --vault-path ompa-demo`
-3. Look at what the audit log recorded: `ompa audit log --vault-path ompa-demo`
+3. Look at the latest entries of the audit log: `ompa audit log --last 8 --vault-path ompa-demo`. The `note.write` and `forget` rows are the ones to read.
 4. Open a note in `ompa-demo/work/` in any editor, change a word, and run `ompa audit verify --vault-path ompa-demo` to see it reported.
 5. Give the vault to your agent over MCP. Claude Code: `claude mcp add ompa-demo --env OMPA_VAULT_PATH=/absolute/path/to/ompa-demo -- uvx --from ompa ompa-mcp`. Tell it "Remember that Dana wants pricing changes in writing first." In a new session ask "What does Dana want before a pricing meeting, and where is that written?"
 
-When you are done, delete the `ompa-demo` folder.
+When you are done, delete the `ompa-demo` folder. Running `ompa demo --reset` also removes anything you added to it.
 
 ## For maintainers
 
-Each example is a function in `ompa/demo.py` (`recall`, `facts_over_time`, `tamper_check`, `forget_person`) that returns data. The terminal demo prints that data, and `tests/test_demo.py` checks it on every run, including that the erased name is in no file of the vault afterwards.
+Each example is a function in `ompa/demo.py` (`recall`, `facts_over_time`, `tamper_check`, `forget_person`) that returns data. The terminal demo prints that data, and `tests/test_demo.py` checks it on every run, including that the erased name is in no file of the vault afterwards and that every command the demo prints runs.
+
+At the next release: replace the "added after 1.3.0" wording and the `git+https` install lines in this page, the README, `docs/api/cli.md` and `space/` with `uvx ompa demo` and a version pin. `tests/test_demo.py` fails after the version changes until that is done.
