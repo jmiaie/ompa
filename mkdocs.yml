@@ -51,7 +51,7 @@ nav:
   - Features: features.md
   - Architecture: architecture.md
   - Benchmarks: benchmarks.md
-  - Why OMPA: why-ompa.md
+  - OMPA vs Obsidian: why-ompa.md
   - OMPA vs Locus: ompa-vs-locus.md
   - Guides:
     - Demo (four worked examples): guides/demo.md
@@ -61,6 +61,7 @@ nav:
     - Message Types: guides/message-types.md
     - Framework Integrations: guides/integrations.md
     - Semantic search without PyTorch: guides/semantic-lite.md
+    - Local models: guides/local-models.md
     - Audit Memory: AUDIT.md
   - API Reference:
     - Ompa: api/ompa.md

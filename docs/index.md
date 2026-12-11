@@ -43,7 +43,7 @@ ao wrap-up
 
 ## Why OMPA (vs raw Obsidian)?
 
-For consulting leads: **[Why OMPA vs raw Obsidian?](why-ompa.md)** — one page on the agent-memory wedge, dual-vault hygiene, and the Locus / CognitionOS companion stack.
+**[OMPA vs raw Obsidian](why-ompa.md)**: what OMPA adds for an agent on top of a markdown vault, and when a plain vault is enough.
 
 **[Locus vs OMPA: when to use which](ompa-vs-locus.md)** — retrieval over a folder of files, or a vault the agent writes and cites.
 
@@ -53,12 +53,12 @@ For consulting leads: **[Why OMPA vs raw Obsidian?](why-ompa.md)** — one page 
 |---|---|---|
 | Memory | **OMPA** | Vault + palace + temporal KG |
 | Retrieval | **[Locus](https://github.com/jmiaie/locus)** | Vectorless, explainable RAG |
-| Compliance | **CognitionOS** (private; not a public install) | Audit / RBAC / retention productization |
+| Compliance | **CognitionOS** (a separate commercial product; private, not a public install) | Audit, access control and retention |
 
 ## What's next
 
 - [Locus vs OMPA](ompa-vs-locus.md) — which library to install
-- [Why OMPA vs raw Obsidian?](why-ompa.md) — consulting one-pager
+- [OMPA vs raw Obsidian](why-ompa.md): what OMPA adds for an agent
 - [Quickstart guide](quickstart.md) — detailed walkthrough
 - [Lifecycle Hooks](guides/hooks.md) — wire OMPA into any agent
 - [MCP Server](guides/mcp.md) — Claude Desktop / Cursor setup

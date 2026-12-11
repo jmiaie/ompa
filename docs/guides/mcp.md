@@ -46,6 +46,10 @@ Add to `.cursor/mcp.json` in your project root:
 }
 ```
 
+### Local models
+
+llama.cpp, LM Studio, Jan, Open WebUI and Ollama are covered in [Local models](local-models.md), with what was run and how small models did.
+
 ### Environment variables
 
 | Variable | Default | Description |
