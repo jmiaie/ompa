@@ -47,6 +47,10 @@ plugins:
 nav:
   - Home: index.md
   - Quickstart: quickstart.md
+  - Setup in detail: setup.md
+  - Features: features.md
+  - Architecture: architecture.md
+  - Benchmarks: benchmarks.md
   - Why OMPA: why-ompa.md
   - OMPA vs Locus: ompa-vs-locus.md
   - Guides:

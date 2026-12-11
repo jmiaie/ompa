@@ -79,3 +79,116 @@ def test_handle_call_tool_uses_ompa_vault_path_when_omitted(monkeypatch, tmp_pat
 def test_ompa_vault_path_traversal_rejected(monkeypatch):
     monkeypatch.setenv("OMPA_VAULT_PATH", "../outside")
     assert mcp_server.handle_call_tool("ao_kg_stats", {}) == {"error": "Invalid vault_path"}
+
+
+# The README and the docs pages it hands its long sections to.
+README_PAGES = (
+    "README.md",
+    "docs/setup.md",
+    "docs/architecture.md",
+    "docs/features.md",
+    "docs/benchmarks.md",
+    "docs/guides/mcp.md",
+)
+
+
+def _md_without_fences(path: Path) -> str:
+    lines, fenced = [], False
+    for line in path.read_text(encoding="utf-8").split("\n"):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif not fenced:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def _md_anchors(path: Path) -> set:
+    """GitHub-style heading anchors of a Markdown file."""
+    seen, anchors = {}, set()
+    for line in _md_without_fences(path).split("\n"):
+        m = re.match(r"#{1,6}\s+(.*)", line)
+        if not m:
+            continue
+        text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", m.group(1).strip()).replace("`", "")
+        slug = re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
+        n = seen.get(slug, 0)
+        seen[slug] = n + 1
+        anchors.add(slug if n == 0 else f"{slug}-{n}")
+    return anchors
+
+
+def test_readme_links_into_the_repo_resolve():
+    broken = []
+    for rel in README_PAGES:
+        page = ROOT / rel
+        for target in re.findall(r"\]\(([^)\s]+)\)", _md_without_fences(page)):
+            own = re.match(r"https://github\.com/jmiaie/ompa/(?:blob|tree)/main/(.*)", target)
+            if own:  # the README links to its own repo by full URL so the links also work on PyPI
+                file_part, _, anchor = own.group(1).partition("#")
+                dest = ROOT / file_part
+            elif re.match(r"[a-z][a-z0-9+.-]*:", target):
+                continue  # other http(s) links and mailto: are not checked here
+            else:
+                file_part, _, anchor = target.partition("#")
+                dest = (page.parent / file_part).resolve() if file_part else page
+            if not dest.exists():
+                broken.append(f"{rel}: {target} (no such file)")
+            elif anchor and dest.suffix == ".md" and anchor not in _md_anchors(dest):
+                broken.append(f"{rel}: {target} (no such heading)")
+    assert broken == []
+
+
+def test_readme_mcp_server_anchor_matches_tool_count():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    count = len(mcp_server.TOOLS)
+    anchor = f"mcp-server-{count}-tools"
+    links = set(re.findall(r"\]\(#(mcp-server-[\w-]*)\)", readme))
+    assert links == {anchor}
+    assert anchor in _md_anchors(ROOT / "README.md")
+    assert anchor in _md_anchors(ROOT / "docs" / "features.md")
+    table = (ROOT / "docs" / "features.md").read_text(encoding="utf-8")
+    listed = set(re.findall(r"`(ao_\w+)`", table.split("### MCP Server", 1)[1].split("### Audit Memory", 1)[0]))
+    assert listed == set(mcp_server.TOOLS)
+
+
+def test_readme_first_screen_and_install_table():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert readme.startswith("<!-- mcp-name: io.github.jmiaie/ompa -->")
+    first_screen, rest = readme.split("## Quick start", 1)
+    quick_start = rest.split("\n## ", 1)[0]
+    lead = "**0.970** out of the box (keyword, no ML dependencies); **0.981** with `[semantic]`"
+    for needle in (
+        "Give your agent a memory it can write and cite.",
+        "docs/ompa-vs-locus.md",
+        lead,
+        "uvx --from ompa ompa-mcp",
+        "docs/assets/demo.gif",
+        "Works with",
+        "pypi.org/project/ompa",
+        "License",
+        "MCP%20Registry",
+    ):
+        assert needle in first_screen, needle
+    assert "**R@5 0.970** out of the box" in quick_start and "**R@5 0.981** with `[semantic]`" in quick_start
+    assert (ROOT / "docs" / "assets" / "demo.gif").stat().st_size < 1_500_000
+    assert "AgnosticObsidian" not in (ROOT / "demo.cast").read_text(encoding="utf-8")
+    install = readme.split("\n## Install\n", 1)[1].split("\n## ", 1)[0]
+    for client in ("Claude Desktop", "Claude Code", "Cursor", "VS Code", "Codex", "Windsurf"):
+        assert client in install, client
+    # uvx resolves a package from the command name, and there is no "ompa-mcp" package: --from is required.
+    assert "uvx ompa-mcp" not in readme
+    args = ["--from", "ompa", "ompa-mcp"]
+    server = {"command": "uvx", "args": args, "env": {"OMPA_VAULT_PATH": "/path/to/vault"}}
+    blocks = re.findall(r"```json\n(.*?)```", install, re.S)
+    assert len(blocks) == 2
+    assert json.loads(blocks[0])["mcpServers"]["ompa"] == server
+    assert json.loads(blocks[1])["servers"]["ompa"] == {"type": "stdio", **server}
+    (add_mcp,) = re.findall(r"code --add-mcp '(\{.*\})'", install)
+    assert json.loads(add_mcp) == {"name": "ompa", "type": "stdio", **server}
+    (toml_block,) = re.findall(r"```toml\n(.*?)```", install, re.S)
+    try:
+        import tomllib
+    except ImportError:  # Python 3.10
+        assert 'args = ["--from", "ompa", "ompa-mcp"]' in toml_block
+    else:
+        assert tomllib.loads(toml_block)["mcp_servers"]["ompa"] == server
