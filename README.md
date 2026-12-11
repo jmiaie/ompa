@@ -74,7 +74,7 @@ for r in ao.search('Postgres sessions'):
 
 That prints the note path, `keyword`, and `line 7`. Without the semantic extra, search is keyword-only (BM25).
 
-`ompa` is the CLI and `ompa-mcp` is the MCP server. Both names arrived after release 1.2.1. On 1.2.1 and earlier the same commands are `ao` and `ao-mcp`, which keep working. Every one of these commands accepts `--version`.
+`ompa` is the CLI and `ompa-mcp` is the MCP server. Both names arrived in release 1.3.0. On 1.2.1 and earlier the same commands are `ao` and `ao-mcp`, which keep working. From 1.3.0, every one of these commands accepts `--version`.
 
 Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`. For the same model without PyTorch (203 MB installed instead of 5.6 GB), install `"ompa[semantic-lite]"` and pass `semantic_backend="lite"` or set `OMPA_SEMANTIC_BACKEND=lite`; see [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
 
@@ -118,7 +118,7 @@ code --add-mcp '{"name":"ompa","type":"stdio","command":"uvx","args":["--from","
 ```
 
 <details>
-<summary>Config-file forms for Codex and VS Code, release 1.2.1, and client notes</summary>
+<summary>Config-file forms for Codex and VS Code, releases before 1.3.0, and client notes</summary>
 
 Codex, in `~/.codex/config.toml`:
 
@@ -148,7 +148,7 @@ VS Code, in `.vscode/mcp.json` (the top-level key is `servers`, not `mcpServers`
 }
 ```
 
-**Release 1.2.1.** The `ompa-mcp` command arrived after 1.2.1. While 1.2.1 is the newest release on PyPI, start the same server under its older name: replace `ompa-mcp` with `ao-mcp` in the commands and blocks above, for example `claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ao-mcp`. `ao-mcp` keeps working in later releases.
+**Releases before 1.3.0.** The `ompa-mcp` command arrived in 1.3.0. On 1.2.1 and earlier, start the same server under its older name: replace `ompa-mcp` with `ao-mcp` in the commands and blocks above, for example `claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ao-mcp`. `ao-mcp` keeps working in 1.3.0 and later. Those releases list every tool and have no `--profile` flag.
 
 These forms were checked against each vendor's documentation on 2026-12-11. If a client has moved its settings since, use its own "add MCP server" screen with the command `uvx`, the arguments `--from ompa ompa-mcp` and the environment variable shown.
 
@@ -158,7 +158,7 @@ These forms were checked against each vendor's documentation on 2026-12-11. If a
 
 **Which folders the server opens.** Only `OMPA_VAULT_PATH` (the working directory when that is unset) and directories listed in `OMPA_VAULT_ROOTS`. A `vault_path` outside those is refused. Upgrading from a release that accepted any client path: [changelog](https://github.com/jmiaie/ompa/blob/main/CHANGELOG.md) and [MCP guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md).
 
-**Hybrid search over MCP, without PyTorch.** Use `uvx --from "ompa[semantic-lite]" ompa-mcp` (in a config file, `"args": ["--from", "ompa[semantic-lite]", "ompa-mcp"]`) and add `OMPA_SEMANTIC_BACKEND=lite` to the environment variables. The first search downloads an 87 MB model. This extra arrived after release 1.2.1. Details: [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
+**Hybrid search over MCP, without PyTorch.** Use `uvx --from "ompa[semantic-lite]" ompa-mcp` (in a config file, `"args": ["--from", "ompa[semantic-lite]", "ompa-mcp"]`) and add `OMPA_SEMANTIC_BACKEND=lite` to the environment variables. The first search downloads an 87 MB model. This extra arrived in release 1.3.0. Details: [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
 
 **Without `uvx`.** After `pip install ompa`, the same server is `ompa-mcp`, `ao-mcp` or `python -m ompa.mcp_server`.
 
@@ -187,7 +187,7 @@ pip install -e ".[all]"
 Requires Python 3.10+.
 
 OMPA is listed on the official [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.jmiaie/ompa) as
-`io.github.jmiaie/ompa`, described by [`server.json`](https://github.com/jmiaie/ompa/blob/main/server.json). Registry clients start the server with `uvx --from ompa==<version>`: the console script is `ao-mcp` in 1.2.1 and `ompa-mcp` from the next release, where `ao-mcp` keeps working.
+`io.github.jmiaie/ompa`, described by [`server.json`](https://github.com/jmiaie/ompa/blob/main/server.json). Registry clients start the server with `uvx --from ompa==<version>`: the console script is `ompa-mcp` from 1.3.0, and `ao-mcp` in 1.2.1 and earlier. `ao-mcp` keeps working.
 
 ## Why OMPA?
 
