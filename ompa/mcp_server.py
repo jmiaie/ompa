@@ -191,18 +191,34 @@ def ao_search(
         reference_date=reference_date,
         event_anchors=event_anchors,
     )
-    return {
+    out = {
         "results": [
             {
                 "path": r.path,
                 "excerpt": r.content_excerpt,
                 "score": r.score,
+                "rank": i,
                 "type": r.match_type,
                 "citation": r.citation,
             }
-            for r in results
+            for i, r in enumerate(results, start=1)
         ]
     }
+    if not results:
+        out["hint"] = _empty_result_hint(ao)
+    return out
+
+
+EMPTY_VAULT_HINT = (
+    "No notes in this vault yet. Add one with the ao_write tool, "
+    "or save a .md file in the vault folder; the next search picks it up."
+)
+NO_MATCH_HINT = "No matches. Try fewer or different words."
+
+
+def _empty_result_hint(ao: _Ompa) -> str:
+    """Why a search came back empty: an empty vault, or nothing matched."""
+    return NO_MATCH_HINT if ao.has_notes() else EMPTY_VAULT_HINT
 
 
 def _fact_dict(t, with_flag: bool) -> dict:
@@ -331,7 +347,7 @@ def ao_retrieve(
 ) -> dict:
     """Search, then read a bounded slice of each hit. Caps are enforced in ``Ompa.retrieve``."""
     ao = Ompa(vault_path=vault_path, enable_semantic=True)
-    return ao.retrieve(
+    out = ao.retrieve(
         query,
         limit=limit,
         max_chars=max_chars,
@@ -340,6 +356,9 @@ def ao_retrieve(
         reference_date=reference_date,
         event_anchors=event_anchors,
     )
+    if not out["hits"]:
+        out["hint"] = _empty_result_hint(ao)
+    return out
 
 
 def ao_kg_stats(vault_path: str = ".") -> dict:

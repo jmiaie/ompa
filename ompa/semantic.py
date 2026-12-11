@@ -331,9 +331,11 @@ class SemanticIndex:
             self._model = _load_sentence_transformer(self.model_name)
             self._initialized = True
         except ImportError:
-            logger.warning(
-                "sentence-transformers not installed. Semantic search unavailable. "
-                "Install with: pip install ompa[semantic]"
+            # The core install is keyword-only by design, so a missing optional
+            # extra is not a warning: searches fall back to BM25 as documented.
+            logger.debug(
+                "sentence-transformers not installed; using keyword search only. "
+                "For hybrid search: pip install ompa[semantic]"
             )
             self._model = None
         except Exception as e:

@@ -35,7 +35,7 @@ for r in ao.search('Postgres sessions'):
 "
 ```
 
-That prints the note path, `keyword`, and `line 7`. Without the semantic extra, Python also logs `sentence-transformers not installed. Semantic search unavailable. Install with: pip install ompa[semantic]`. The search still returns the note.
+That prints the note path, `keyword`, and `line 7`. Without the semantic extra, search is keyword-only (BM25) and logs nothing about it.
 
 Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`.
 
