@@ -1,126 +1,42 @@
 """
-OMPA + LangChain — drop-in memory component.
+OMPA + LangChain: vault memory around a chain.  No API key needed.
 
-Wraps Ompa as a LangChain BaseMemory so any LangChain chain or agent
-gets persistent vault memory with zero changes to the rest of the chain.
+    pip install "ompa[langchain]"
+    python examples/langchain_agent/ompa_memory.py
 
-Usage:
-    pip install langchain ompa
-
-    from examples.langchain_agent.ompa_memory import OmpaMemory
-    from langchain.chains import ConversationChain
-    from langchain_anthropic import ChatAnthropic
-
-    memory = OmpaMemory(vault_path="./workspace")
-    chain = ConversationChain(llm=ChatAnthropic(model="claude-sonnet-4-6"), memory=memory)
-    chain.predict(input="We decided to use Postgres for the main database")
+Uses ``ompa.adapters.langchain.OmpaMemory``. LangChain 1.x removed the legacy
+memory classes and ``ConversationChain``, so the memory is called around the
+chain: load the vault context before the call, save the exchange after it.
+A fake chat model stands in for a real one; swap in any LangChain chat model.
 """
 
-from pathlib import Path
-from typing import Any
+import tempfile
+
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate
 
 from ompa import Ompa
+from ompa.adapters.langchain import OmpaMemory
 
-try:
-    from langchain.memory.chat_memory import BaseChatMemory
-    from langchain.schema import BaseMessage, HumanMessage, AIMessage
-    LANGCHAIN_AVAILABLE = True
-except ImportError:
-    LANGCHAIN_AVAILABLE = False
-    BaseChatMemory = object
+vault = tempfile.mkdtemp(prefix="ompa-langchain-")
+seed = Ompa(vault_path=vault, enable_semantic=False)
+seed.write(content="We decided to use Postgres over MySQL for the main database.", tags=["decision"])
 
+memory = OmpaMemory(vault_path=vault)
+prompt = ChatPromptTemplate.from_messages(
+    [("system", "Vault memory:\n{history}"), ("human", "{input}")]
+)
+llm = FakeListChatModel(responses=["We picked Postgres over MySQL."])
+chain = prompt | llm | StrOutputParser()
 
-class OmpaMemory(BaseChatMemory if LANGCHAIN_AVAILABLE else object):
-    """
-    LangChain-compatible memory backed by an OMPA vault.
+question = "Which database did we pick?"
+history = memory.load_memory_variables({"input": question})["history"]
+answer = chain.invoke({"history": history, "input": question})
+memory.save_context({"input": question}, {"output": answer})
 
-    Persists every conversation turn to the vault, classified by message type.
-    Injects relevant vault context at each session start.
-    """
-
-    vault_path: str = "./workspace"
-    memory_key: str = "history"
-    human_prefix: str = "Human"
-    ai_prefix: str = "AI"
-    return_messages: bool = False
-
-    def __init__(self, vault_path: str | Path = "./workspace", **kwargs):
-        super().__init__(**kwargs)
-        self.vault_path = str(vault_path)
-        self._ao = Ompa(vault_path=vault_path, enable_semantic=False)
-        self._session_context = self._ao.session_start().output
-
-    @property
-    def memory_variables(self) -> list[str]:
-        return [self.memory_key]
-
-    def load_memory_variables(self, inputs: dict[str, Any]) -> dict[str, Any]:
-        """Return vault context as memory variable."""
-        # Inject session context on first load, routing hints on subsequent
-        message = inputs.get("input", "")
-        if message:
-            hint = self._ao.handle_message(message)
-            context = f"{self._session_context}\n\n[Routing hint: {hint.output}]"
-        else:
-            context = self._session_context
-
-        if self.return_messages:
-            return {self.memory_key: [HumanMessage(content=context)]}
-        return {self.memory_key: context}
-
-    def save_context(self, inputs: dict[str, Any], outputs: dict[str, Any]) -> None:
-        """Classify and persist each exchange to the vault."""
-        human_input = inputs.get("input", "")
-        ai_output = outputs.get("response", outputs.get("output", ""))
-
-        # Classify and route
-        if human_input:
-            c = self._ao.classify(human_input)
-            self._ao.write(
-                content=f"Human: {human_input}\n\nAI: {ai_output}",
-                tags=[c.message_type.value.lower()],
-            )
-
-    def clear(self) -> None:
-        """Run session stop hook."""
-        self._ao.stop()
-
-
-# ---------------------------------------------------------------------------
-# Demo — run directly to see it work without LangChain
-# ---------------------------------------------------------------------------
-
-def demo_standalone():
-    """Demonstrate OMPA memory without LangChain dependency."""
-    import tempfile
-
-    with tempfile.TemporaryDirectory() as tmp:
-        ao = Ompa(vault_path=tmp, enable_semantic=False)
-
-        # Session start
-        ctx = ao.session_start()
-        print("=== Session Context (first 200 chars) ===")
-        print(ctx.output[:200])
-        print()
-
-        # Simulate conversation turns
-        messages = [
-            "We decided to use Postgres over MySQL for the main database",
-            "The auth service went down for 15 minutes — memory leak in the JWT handler",
-            "We shipped the bulk export feature ahead of schedule",
-        ]
-
-        for msg in messages:
-            hint = ao.handle_message(msg)
-            c = ao.classify(msg)
-            print(f"Message: {msg[:60]}...")
-            print(f"  → {c.message_type.value} ({c.confidence:.0%})")
-            print()
-
-        # Wrap up
-        ao.stop()
-        print("Session ended. Vault preserved at:", tmp)
-
-
-if __name__ == "__main__":
-    demo_standalone()
+print(f"vault context passed to the model: {len(history)} characters")
+print(f"answer: {answer}")
+saved = sorted(p.relative_to(vault).as_posix() for p in memory.vault_path.rglob("*.md"))
+print("notes in the vault:", saved)
+memory.clear()

@@ -429,8 +429,12 @@ ao acl …             init | show                   (vault access control)
 | OpenClaw | Python API + MCP server |
 | Codex | Python API + MCP server |
 | Gemini CLI | Python API + MCP server |
-| LangChain | Python API |
+| LangChain | Python API + `OmpaRetriever`, `OmpaMemory` |
+| LlamaIndex | Python API + `OmpaReader`, `OmpaVaultRetriever` |
+| OpenAI Agents SDK | Python API + `OmpaAgentHooks` |
 | Custom agents | Python API |
+
+Adapter install, usage and examples: [Framework integrations](docs/guides/integrations.md).
 
 ---
 

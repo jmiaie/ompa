@@ -348,8 +348,9 @@ class StopHook(Hook):
             lines.append("")
 
             # Brain notes count
+            vault_root = Path(context.vault_path).resolve()
             brain_index = [
-                path.relative_to(context.vault_path)
+                path.resolve().relative_to(vault_root)
                 for path in vault.note_paths()
                 if "brain" in str(path)
             ]
