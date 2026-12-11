@@ -47,10 +47,13 @@ docs = [
     "mkdocstrings[python]>=0.24.0",
 ]
 langchain = [
-    "langchain-core>=0.2.0",
+    "langchain-core>=0.3",
 ]
 llamaindex = [
     "llama-index-core>=0.10.0",
+]
+openai-agents = [
+    "openai-agents>=0.2",
 ]
 nim = [
     "httpx>=0.24.0",

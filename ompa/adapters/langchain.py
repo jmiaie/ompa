@@ -6,7 +6,7 @@ Provides:
     OmpaRetriever  — BaseRetriever wrapping ao.search() for use in RAG chains
 
 Usage:
-    pip install ompa langchain-core
+    pip install "ompa[langchain]"
 
     from ompa.adapters.langchain import OmpaMemory, OmpaRetriever
 
@@ -21,6 +21,16 @@ from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+try:
+    from langchain_core.callbacks import CallbackManagerForRetrieverRun
+    from langchain_core.documents import Document as _Document
+    from langchain_core.retrievers import BaseRetriever as _BaseRetriever
+    from pydantic import ConfigDict, PrivateAttr
+
+    _HAS_LANGCHAIN = True
+except ImportError:
+    _HAS_LANGCHAIN = False
 
 
 def _require_langchain():
@@ -43,20 +53,19 @@ class OmpaMemory:
         save_context(inputs, outputs) → None
         clear() → None
 
-    Compatible with LangChain 0.1+ (both old and new style chains).
-    Works standalone without LangChain installed.
+    It is a plain class (not a ``BaseMemory`` subclass) and works without
+    LangChain installed. LangChain 1.x removed the legacy memory classes and
+    ``ConversationChain`` (they moved to ``langchain-classic``), so with
+    current LangChain call it around your own chain or prompt:
 
     Example:
         from ompa.adapters.langchain import OmpaMemory
-        from langchain.chains import ConversationChain
-        from langchain_anthropic import ChatAnthropic
 
         memory = OmpaMemory(vault_path="./workspace")
-        chain = ConversationChain(
-            llm=ChatAnthropic(model="claude-sonnet-4-6"),
-            memory=memory,
-        )
-        chain.predict(input="We decided to use Postgres")
+        question = "Which database did we pick?"
+        context = memory.load_memory_variables({"input": question})["history"]
+        answer = my_chain.invoke({"history": context, "input": question})
+        memory.save_context({"input": question}, {"output": answer})
     """
 
     memory_key: str = "history"
@@ -144,61 +153,125 @@ class OmpaMemory:
         return {"memory_key": self.memory_key, "vault_path": str(self.vault_path)}
 
 
-class OmpaRetriever:
-    """
-    LangChain BaseRetriever-compatible retriever backed by OMPA's semantic search.
+def _to_documents(results: list) -> list:
+    """LangChain Documents (or dicts without LangChain) for OMPA search results."""
+    if _HAS_LANGCHAIN:
+        return [
+            _Document(
+                page_content=r.content_excerpt,
+                metadata={"source": r.path, "score": r.score, "match_type": r.match_type},
+            )
+            for r in results
+        ]
+    return [
+        {
+            "page_content": r.content_excerpt,
+            "metadata": {"source": r.path, "score": r.score, "match_type": r.match_type},
+        }
+        for r in results
+    ]
+
+
+_RETRIEVER_DOC = """
+    LangChain retriever backed by OMPA's search (keyword, plus semantic when enabled).
+
+    With ``langchain-core`` installed this is a real ``BaseRetriever`` (a
+    Runnable), so ``invoke``, ``ainvoke``, ``batch`` and LCEL pipes such as
+    ``retriever | format_docs`` work. ``get_relevant_documents`` and
+    ``aget_relevant_documents`` still work on every LangChain version.
+    Without LangChain it returns plain dicts.
+
+    Each Document's ``metadata`` has ``source`` (the note path), ``score`` and
+    ``match_type``.
 
     Example:
         from ompa.adapters.langchain import OmpaRetriever
-        from langchain.chains import RetrievalQA
-        from langchain_anthropic import ChatAnthropic
 
         retriever = OmpaRetriever(vault_path="./workspace", k=5)
-        qa = RetrievalQA.from_chain_type(
-            llm=ChatAnthropic(model="claude-sonnet-4-6"),
-            retriever=retriever,
-        )
-        qa.run("What authentication decisions have we made?")
-    """
+        docs = retriever.invoke("What authentication decisions have we made?")
+"""
 
-    def __init__(
-        self,
-        vault_path: str | Path = ".",
-        k: int = 5,
-        agent_name: str = "langchain-retriever",
-    ):
-        from ompa import Ompa
 
-        self._ao = Ompa(vault_path=vault_path, agent_name=agent_name, enable_semantic=True)
-        self.k = k
+if _HAS_LANGCHAIN:
 
-    def get_relevant_documents(self, query: str) -> list:
-        """Return LangChain Documents for the top-k results."""
-        results = self._ao.search(query, limit=self.k)
-        try:
-            from langchain_core.documents import Document
+    class OmpaRetriever(_BaseRetriever):
+        __doc__ = _RETRIEVER_DOC
 
-            return [
-                Document(
-                    page_content=r.content_excerpt,
-                    metadata={"source": r.path, "score": r.score, "match_type": r.match_type},
-                )
-                for r in results
-            ]
-        except ImportError:
-            # Return dicts if langchain_core not installed
-            return [
-                {
-                    "page_content": r.content_excerpt,
-                    "metadata": {"source": r.path, "score": r.score},
-                }
-                for r in results
-            ]
+        model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    async def aget_relevant_documents(self, query: str) -> list:
-        """Async variant — delegates to sync (OMPA search is synchronous)."""
-        return self.get_relevant_documents(query)
+        vault_path: str = "."
+        k: int = 5
+        agent_name: str = "langchain-retriever"
+        enable_semantic: bool = True
+        _ao: Any = PrivateAttr(default=None)
 
-    # BaseRetriever duck-typing
-    def invoke(self, input: str, config: Any = None, **kwargs) -> list:
-        return self.get_relevant_documents(input)
+        def __init__(
+            self,
+            vault_path: str | Path = ".",
+            k: int = 5,
+            agent_name: str = "langchain-retriever",
+            enable_semantic: bool = True,
+            **kwargs: Any,
+        ):
+            super().__init__(
+                vault_path=str(vault_path),
+                k=k,
+                agent_name=agent_name,
+                enable_semantic=enable_semantic,
+                **kwargs,
+            )
+            from ompa import Ompa
+
+            self._ao = Ompa(
+                vault_path=vault_path, agent_name=agent_name, enable_semantic=enable_semantic
+            )
+
+        def _get_relevant_documents(
+            self, query: str, *, run_manager: CallbackManagerForRetrieverRun
+        ) -> list:
+            return _to_documents(self._ao.search(query, limit=self.k))
+
+    # langchain-core 1.x removed the old entry points; keep them for existing callers.
+    # Added after the class is built so BaseRetriever.__init_subclass__ on older
+    # langchain-core never sees them as an override of _get_relevant_documents.
+    if not hasattr(_BaseRetriever, "get_relevant_documents"):
+
+        def _get_relevant_documents_compat(self, query: str, **kwargs: Any) -> list:
+            return self.invoke(query, **kwargs)
+
+        async def _aget_relevant_documents_compat(self, query: str, **kwargs: Any) -> list:
+            return await self.ainvoke(query, **kwargs)
+
+        OmpaRetriever.get_relevant_documents = _get_relevant_documents_compat  # type: ignore[attr-defined]
+        OmpaRetriever.aget_relevant_documents = _aget_relevant_documents_compat  # type: ignore[attr-defined]
+
+else:
+
+    class OmpaRetriever:  # type: ignore[no-redef]
+        __doc__ = _RETRIEVER_DOC
+
+        def __init__(
+            self,
+            vault_path: str | Path = ".",
+            k: int = 5,
+            agent_name: str = "langchain-retriever",
+            enable_semantic: bool = True,
+        ):
+            from ompa import Ompa
+
+            self.vault_path = str(vault_path)
+            self.k = k
+            self._ao = Ompa(
+                vault_path=vault_path, agent_name=agent_name, enable_semantic=enable_semantic
+            )
+
+        def get_relevant_documents(self, query: str) -> list:
+            """Return result dicts for the top-k results."""
+            return _to_documents(self._ao.search(query, limit=self.k))
+
+        async def aget_relevant_documents(self, query: str) -> list:
+            """Async variant; OMPA search is synchronous."""
+            return self.get_relevant_documents(query)
+
+        def invoke(self, input: str, config: Any = None, **kwargs: Any) -> list:
+            return self.get_relevant_documents(input)
