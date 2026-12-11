@@ -1,0 +1,2176 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Universal AI agent memory layer — vault + palace + temporal knowledge graph">
+      
+      
+        <meta name="author" content="Micap AI">
+      
+      
+      
+        <link rel="prev" href="../semantic-lite/">
+      
+      
+        <link rel="next" href="../../AUDIT/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Local models - OMPA</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#local-models" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="OMPA" class="md-header__button md-logo" aria-label="OMPA" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            OMPA
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Local models
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/jmiaie/ompa" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    jmiaie/ompa
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../quickstart/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Quickstart
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../setup/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Setup in detail
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../features/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Features
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Architecture
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../benchmarks/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Benchmarks
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../why-ompa/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  OMPA vs Obsidian
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../ompa-vs-locus/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  OMPA vs Locus
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../hooks/" class="md-tabs__link">
+          
+  
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../api/ompa/" class="md-tabs__link">
+          
+  
+  
+  API Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../PRD/" class="md-tabs__link">
+          
+  
+  
+  Bundle
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="OMPA" class="md-nav__button md-logo" aria-label="OMPA" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    OMPA
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/jmiaie/ompa" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    jmiaie/ompa
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Setup in detail
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../features/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Features
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../why-ompa/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OMPA vs Obsidian
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ompa-vs-locus/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OMPA vs Locus
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lifecycle Hooks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dual-vault/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dual-Vault
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../message-types/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Message Types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../integrations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Framework Integrations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../semantic-lite/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Semantic search without PyTorch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Local models
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Local models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#short-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Short version
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-issue-in-130-the-vault_path-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Known issue in 1.3.0: the vault_path default
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#llamacpp-llama-server-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        llama.cpp llama-server (tested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#lm-studio-from-vendor-documentation-not-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LM Studio (from vendor documentation, not tested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jan-from-vendor-documentation-not-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jan (from vendor documentation, not tested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#open-webui-through-mcpo-bridge-tested-open-webui-not-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Open WebUI through mcpo (bridge tested, Open WebUI not tested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ollama-not-tested-no-mcp-loading-found-in-its-documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ollama (not tested; no MCP loading found in its documentation)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ompa-and-locus-in-the-same-chat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OMPA and Locus in the same chat
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-small-models-struggle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where small models struggle
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Context
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#python-frameworks-instead-of-mcp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Python frameworks instead of MCP
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits-of-this-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits of this test
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../AUDIT/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audit Memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_10" id="__nav_10_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/ompa/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ompa
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/vault/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Vault
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/palace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Palace
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/kg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Knowledge Graph
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bundle
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Bundle
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../PRD/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PRD
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ROADMAP/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../kg-schema-v1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KG Schema v1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#short-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Short version
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-issue-in-130-the-vault_path-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Known issue in 1.3.0: the vault_path default
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#llamacpp-llama-server-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        llama.cpp llama-server (tested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#lm-studio-from-vendor-documentation-not-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LM Studio (from vendor documentation, not tested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jan-from-vendor-documentation-not-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Jan (from vendor documentation, not tested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#open-webui-through-mcpo-bridge-tested-open-webui-not-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Open WebUI through mcpo (bridge tested, Open WebUI not tested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ollama-not-tested-no-mcp-loading-found-in-its-documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ollama (not tested; no MCP loading found in its documentation)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Results">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ompa-and-locus-in-the-same-chat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OMPA and Locus in the same chat
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-small-models-struggle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where small models struggle
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Context
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#python-frameworks-instead-of-mcp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Python frameworks instead of MCP
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits-of-this-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits of this test
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="local-models">Local models<a class="headerlink" href="#local-models" title="Permanent link">&para;</a></h1>
+<p>OMPA's MCP server speaks stdio, so a local model can use it through a front end that starts stdio MCP servers. This page says what was tested, what was written from vendor documentation and not tested, and how small models did with the 8 core tools.</p>
+<p>Measured 2026-12-11 with <code>ompa</code> 1.3.0 from PyPI. The test script, every transcript and the full method are in <a href="https://github.com/jmiaie/ompa/blob/main/benchmarks/published/2026-12-11-local-models/README.md"><code>benchmarks/published/2026-12-11-local-models/</code></a>.</p>
+<h2 id="short-version">Short version<a class="headerlink" href="#short-version" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Start the server from inside the vault folder.</strong> On 1.3.0 the tool list advertises <code>"."</code> as the <code>vault_path</code> default. Every model tested here, including the 7B one, sent that path back on many calls, and the <code>mcpo</code> bridge always does. With the README's command the server refuses those calls with <code>Invalid vault_path</code>. Details in <a href="#known-issue-in-130-the-vault_path-default">Known issue</a>.</li>
+<li><strong>Model size.</strong> With that setup, Qwen2.5 3B passed 21 of 24 tasks, Llama 3.2 3B 18 of 24 and Qwen2.5 1.5B 17 of 24. The one 7B model tried (Qwen2.5 7B) passed 7 of 8; that is 8 runs with one seed, so it does not show that 7B is better than 3B here.</li>
+<li><strong>Context.</strong> A first request with the 8 core tools is about 1,750 prompt tokens with Qwen2.5 and about 2,140 with Llama 3.2. Use a context length of 8,192 or more.</li>
+<li><strong>How you ask matters with small models.</strong> "Remember this" rarely wrote a note; say "write a note: ...". If Locus is loaded too, name OMPA in the request.</li>
+<li><strong>What was tested.</strong> llama.cpp's <code>llama-server</code> on CPU with four models (Qwen2.5 1.5B, 3B and 7B, Llama 3.2 3B, all Q4_K_M) and a vault of 5 notes and 3 seeded facts. Most runs used a test script acting as the MCP client; the <code>mcp.json</code> setup below, where <code>llama-server</code> loads OMPA itself, was run once with Qwen2.5 3B. The <code>mcpo</code> bridge was tested without a model. LM Studio, Jan, Open WebUI and Ollama were not run, and no front end was driven by hand.</li>
+</ul>
+<h2 id="known-issue-in-130-the-vault_path-default">Known issue in 1.3.0: the <code>vault_path</code> default<a class="headerlink" href="#known-issue-in-130-the-vault_path-default" title="Permanent link">&para;</a></h2>
+<p>Every core tool accepts an optional <code>vault_path</code>, and the tool list advertises <code>"."</code> as its default. That is not what the server does: when a call leaves <code>vault_path</code> out, the server uses <code>OMPA_VAULT_PATH</code>. When a call sends <code>"."</code>, the server reads it as its working directory and refuses it with <code>Invalid vault_path</code>, unless that directory is the configured vault.</p>
+<p>Two things put that default into calls:</p>
+<ul>
+<li><strong>Models copy it.</strong> With the README's command (<code>uvx --from ompa ompa-mcp</code> with <code>OMPA_VAULT_PATH</code> set, started from some other folder), Qwen2.5 3B sent <code>vault_path</code> in 10 of 24 runs, Llama 3.2 3B in 14 of 24 and Qwen2.5 1.5B in 15 of 24. The model had picked the right tool, the server refused the call, and the model then told the user to set <code>OMPA_VAULT_PATH</code>, which was already set. Qwen2.5 7B sent it in 6 of its 8 runs.</li>
+<li><strong><code>mcpo</code> fills it in.</strong> <code>mcpo</code> 0.0.22 adds schema defaults to every call. With the README's command, all four calls tried were refused with <code>Invalid vault_path</code>.</li>
+</ul>
+<p>Nothing is written or changed by a refused call. The cost is that the model's request fails and its advice to the user is wrong.</p>
+<p><strong>Workaround, tested:</strong> start the server with the vault as its working directory. Then <code>"."</code> is the configured vault and the call goes through. The models send the path just as often; it then points at the right place.</p>
+<p>To check a setup, ask for the vault status. An <code>Invalid vault_path</code> reply means the server's working directory is not the vault.</p>
+<p>The workaround does not help when a model invents some other path. <code>"shared"</code>, <code>"vault"</code> and <code>"/path/to/vault"</code> were each seen; the server refuses them.</p>
+<p>This page describes 1.3.0 as released. The benchmark folder also holds a run against an unreleased patch that leaves <code>vault_path</code> out of the core tool list: with the README's command, Qwen2.5 3B passed 18 of 24 and sent no path argument in any run, against 11 of 24 on 1.3.0.</p>
+<h2 id="setup">Setup<a class="headerlink" href="#setup" title="Permanent link">&para;</a></h2>
+<p>You need <a href="https://docs.astral.sh/uv/">uv</a> installed, so that <code>uvx</code> is on the path. Desktop apps do not always see your shell's path; LM Studio's release notes say <code>uvx</code> has to be on the system path. If a server fails to start, try the full path that <code>which uvx</code> prints. Running <code>uvx --from ompa ompa --version</code> once in a terminal downloads OMPA ahead of time, so the first tool call does not wait on it.</p>
+<p>The vault folder has to exist before the server can start from inside it:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>/path/to/vault
+</code></pre></div>
+<p>Write full paths in config files; <code>~</code> is not expanded there. Tested on Linux x86_64 only. macOS should work the same way and was not tested. Windows has no <code>sh</code>; see the note under LM Studio.</p>
+<h3 id="llamacpp-llama-server-tested">llama.cpp <code>llama-server</code> (tested)<a class="headerlink" href="#llamacpp-llama-server-tested" title="Permanent link">&para;</a></h3>
+<p><code>llama-server</code> can load stdio MCP servers itself. Its <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">README</a> marks the option as experimental. Tested with llama.cpp commit <code>f5e6915</code>; older builds may not have <code>--mcp-servers-config</code>. Save this as <code>mcp.json</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">"mcpServers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">"ompa"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">      </span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"uvx"</span><span class="p">,</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">      </span><span class="nt">"args"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"--from"</span><span class="p">,</span><span class="w"> </span><span class="s2">"ompa"</span><span class="p">,</span><span class="w"> </span><span class="s2">"ompa-mcp"</span><span class="p">],</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">      </span><span class="nt">"env"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"OMPA_VAULT_PATH"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/path/to/vault"</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">      </span><span class="nt">"cwd"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/path/to/vault"</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>llama-server<span class="w"> </span>-m<span class="w"> </span>model.gguf<span class="w"> </span>--jinja<span class="w"> </span>-c<span class="w"> </span><span class="m">8192</span><span class="w"> </span>--mcp-servers-config<span class="w"> </span>mcp.json
+</code></pre></div>
+<p><code>llama-server</code> prefixes each tool with the server name, so the tools appear as <code>ompa_ao_search</code>, <code>ompa_ao_write</code> and so on. <code>--jinja</code> is the option for the model's own tool-call template; it is already on by default in the tested build.</p>
+<p>What was tested: with exactly this config and Qwen2.5 3B, <code>llama-server</code> listed the 8 tools and all 8 tasks passed (one seed). The test called the same <code>/tools</code> and <code>/v1/chat/completions</code> endpoints the built-in chat page uses. The chat page was not opened in a browser, so where tools are switched on in that page was not checked. <code>llama-server</code> stops the MCP server after listing its tools and starts it again on the first tool call; it then stays running.</p>
+<h3 id="lm-studio-from-vendor-documentation-not-tested">LM Studio (from vendor documentation, not tested)<a class="headerlink" href="#lm-studio-from-vendor-documentation-not-tested" title="Permanent link">&para;</a></h3>
+<p>LM Studio has been able to load MCP servers since 0.3.17, local ones included. Its <a href="https://lmstudio.ai/docs/app/mcp">documentation</a> (read 2026-12-11) says to open the <strong>Program</strong> tab in the right sidebar, choose <strong>Install &gt; Edit mcp.json</strong>, and that the file "follows Cursor's <code>mcp.json</code> notation". That page prints only a remote (URL) example, so the block below is Cursor's shape for a local command, not a copy of an LM Studio example:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">"mcpServers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">"ompa"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">      </span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sh"</span><span class="p">,</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">      </span><span class="nt">"args"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"-c"</span><span class="p">,</span><span class="w"> </span><span class="s2">"cd '/path/to/vault' &amp;&amp; exec uvx --from ompa ompa-mcp"</span><span class="p">],</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">      </span><span class="nt">"env"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"OMPA_VAULT_PATH"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/path/to/vault"</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">}</span>
+</code></pre></div>
+<p>The <code>cd</code> sets the working directory, because that documentation shows no <code>cwd</code> field. <code>exec</code> replaces the shell with the server, so the front end talks to the server directly. Keep the single quotes if the path has spaces. This command form was tested with a plain MCP client on Linux, not inside LM Studio.</p>
+<p>On Windows, which was not tested, the equivalent is <code>"command": "cmd"</code> with <code>"args": ["/c", "cd /d C:\\path\\to\\vault &amp;&amp; uvx --from ompa ompa-mcp"]</code>.</p>
+<p>LM Studio's documentation warns that MCP servers can "use excessive amounts of tokens" and "trigger frequent context overflows" with local models. See <a href="#context">Context</a>.</p>
+<h3 id="jan-from-vendor-documentation-not-tested">Jan (from vendor documentation, not tested)<a class="headerlink" href="#jan-from-vendor-documentation-not-tested" title="Permanent link">&para;</a></h3>
+<p>Jan has marked MCP support stable since v0.6.9. Its <a href="https://docs.jan.ai/desktop/integrations/mcp-servers">documentation</a> (read 2026-12-11) says to open <strong>Settings &gt; MCP Servers &gt; + Add MCP Server</strong> and enter:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Transport</td>
+<td><code>STDIO</code></td>
+</tr>
+<tr>
+<td>Command</td>
+<td><code>sh</code></td>
+</tr>
+<tr>
+<td>Args</td>
+<td>two arguments: <code>-c</code> and <code>cd '/path/to/vault' &amp;&amp; exec uvx --from ompa ompa-mcp</code></td>
+</tr>
+<tr>
+<td>Env</td>
+<td><code>OMPA_VAULT_PATH</code> = <code>/path/to/vault</code></td>
+</tr>
+</tbody>
+</table>
+<p>How Jan splits the Args field was not checked. If the server does not start, put the command in a two-line script and use the script as the command, with no arguments:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="ch">#!/bin/sh</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nb">cd</span><span class="w"> </span><span class="s1">'/path/to/vault'</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">exec</span><span class="w"> </span>uvx<span class="w"> </span>--from<span class="w"> </span>ompa<span class="w"> </span>ompa-mcp
+</code></pre></div>
+<p>Jan's documentation also says to enable tool calling in the model's parameters for local models.</p>
+<h3 id="open-webui-through-mcpo-bridge-tested-open-webui-not-tested">Open WebUI through <code>mcpo</code> (bridge tested, Open WebUI not tested)<a class="headerlink" href="#open-webui-through-mcpo-bridge-tested-open-webui-not-tested" title="Permanent link">&para;</a></h3>
+<p>Open WebUI's built-in MCP support is for Streamable HTTP servers. For stdio servers its <a href="https://docs.openwebui.com/features/tools/mcp">documentation</a> (read 2026-12-11) says to run them behind <a href="https://github.com/open-webui/mcpo"><code>mcpo</code></a> and add the <code>mcpo</code> URL as an OpenAPI connection, not an MCP one.</p>
+<ol>
+<li>Start the bridge from inside the vault:</li>
+</ol>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nb">cd</span><span class="w"> </span>/path/to/vault
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nv">OMPA_VAULT_PATH</span><span class="o">=</span>/path/to/vault<span class="w"> </span>uvx<span class="w"> </span>mcpo<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span><span class="w"> </span>--<span class="w"> </span>uvx<span class="w"> </span>--from<span class="w"> </span>ompa<span class="w"> </span>ompa-mcp
+</code></pre></div>
+<ol>
+<li>In Open WebUI, open <strong>Settings &gt; Integrations</strong>. In the <strong>Tools</strong> section, next to <strong>Connectors</strong>, click <strong>+</strong> and choose <strong>OpenAPI</strong>.</li>
+<li>Enter the URL <code>http://127.0.0.1:8000</code>.</li>
+</ol>
+<p>What was tested: <code>mcpo</code> 0.0.22 listed all 8 tools as HTTP endpoints. Started from inside the vault, <code>POST /ao_write</code>, <code>POST /ao_search</code> and <code>POST /ao_status</code> worked. Started from another folder with the README's command, the four calls tried all returned <code>Invalid vault_path</code>. The requests and replies are in the benchmark folder (<code>results/mcpo-check.txt</code>).</p>
+<p>The bridge exposes <code>ao_write</code> and <code>ao_forget</code> over HTTP with no password. <code>mcpo</code> listens on 127.0.0.1 by default; add its <code>--api-key</code> option unless only you can reach that port. If Open WebUI runs in Docker, 127.0.0.1 is the container, not your machine; that case was not tested.</p>
+<h3 id="ollama-not-tested-no-mcp-loading-found-in-its-documentation">Ollama (not tested; no MCP loading found in its documentation)<a class="headerlink" href="#ollama-not-tested-no-mcp-loading-found-in-its-documentation" title="Permanent link">&para;</a></h3>
+<p>There is no tested path for Ollama on this page. Ollama serves models and supports tool calling through its API. Its documentation pages on <a href="https://docs.ollama.com/capabilities/tool-calling">tool calling</a>, the CLI and <a href="https://docs.ollama.com/context-length">context length</a> (read 2026-12-11) do not mention loading MCP servers, so OMPA needs an MCP client in front of Ollama: Open WebUI with <code>mcpo</code> as above, or a client such as <a href="https://github.com/mark3labs/mcphost"><code>mcphost</code></a>, whose README documents Ollama models and local MCP servers. Ollama could not be installed on the test machine, so none of this was tested.</p>
+<p>Ollama's documentation gives a default context of 4,096 tokens on machines with less than 24 GiB of VRAM and recommends a much larger one for tools and agents (<code>OLLAMA_CONTEXT_LENGTH</code>). A first request with the OMPA tool list is over 40% of 4,096.</p>
+<h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
+<p>These tables come from a test script acting as the MCP client. Each cell shows passed runs out of total runs. A run is one user message with no system prompt, default <code>llama-server</code> sampling (temperature 0.8), context 8,192 and up to 6 model turns. It passes when the model called an accepted tool with arguments the server accepted and, where the task has one, the final reply contains the expected fact or the vault shows the expected change. Tasks and pass rules are in the <a href="https://github.com/jmiaie/ompa/blob/main/benchmarks/published/2026-12-11-local-models/README.md">benchmark folder</a>.</p>
+<p>"README's command" is <code>uvx --from ompa ompa-mcp</code> with <code>OMPA_VAULT_PATH</code> set, started from another folder. "Setup on this page" is the working-directory workaround; the result files call it <code>pinned</code>. The two columns use the same seeds, so they differ only in what the server did with each call.</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>README's command</th>
+<th>Setup on this page</th>
+<th>Right tool on the first call</th>
+<th>Median time per run</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen2.5 7B</td>
+<td>not run</td>
+<td>7/8 (one seed)</td>
+<td>7/8</td>
+<td>28.9 s</td>
+</tr>
+<tr>
+<td>Qwen2.5 3B</td>
+<td>11/24</td>
+<td>21/24</td>
+<td>22/24</td>
+<td>13.2 s</td>
+</tr>
+<tr>
+<td>Llama 3.2 3B</td>
+<td>11/24</td>
+<td>18/24</td>
+<td>21/24</td>
+<td>19.5 s</td>
+</tr>
+<tr>
+<td>Qwen2.5 1.5B</td>
+<td>6/24</td>
+<td>17/24</td>
+<td>19/24</td>
+<td>7.4 s</td>
+</tr>
+</tbody>
+</table>
+<p>The time is the median wall-clock time of a whole run on a 4 vCPU machine with no GPU, including starting the MCP server and seeding the test vault.</p>
+<p>Per task, with the setup on this page:</p>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Qwen2.5 7B</th>
+<th>Qwen2.5 3B</th>
+<th>Llama 3.2 3B</th>
+<th>Qwen2.5 1.5B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Start a session (<code>ao_session_start</code>)</td>
+<td>1/1</td>
+<td>3/3</td>
+<td>3/3</td>
+<td>3/3</td>
+</tr>
+<tr>
+<td>Vault status and note count (<code>ao_status</code>)</td>
+<td>1/1</td>
+<td>3/3</td>
+<td>0/3</td>
+<td>3/3</td>
+</tr>
+<tr>
+<td>"Remember this for later: ..." (<code>ao_write</code>)</td>
+<td>0/1</td>
+<td>1/3</td>
+<td>0/3</td>
+<td>0/3</td>
+</tr>
+<tr>
+<td>"Search my memory: which VPN client do we use?"</td>
+<td>1/1</td>
+<td>3/3</td>
+<td>3/3</td>
+<td>2/3</td>
+</tr>
+<tr>
+<td>"What do my notes say was the root cause of ...?"</td>
+<td>1/1</td>
+<td>3/3</td>
+<td>3/3</td>
+<td>1/3</td>
+</tr>
+<tr>
+<td>Add a fact (<code>ao_kg_add</code>)</td>
+<td>1/1</td>
+<td>2/3</td>
+<td>3/3</td>
+<td>3/3</td>
+</tr>
+<tr>
+<td>Look up facts about a person (<code>ao_kg_query</code>)</td>
+<td>1/1</td>
+<td>3/3</td>
+<td>3/3</td>
+<td>2/3</td>
+</tr>
+<tr>
+<td>Dry run of forgetting a person (<code>ao_forget</code>)</td>
+<td>1/1</td>
+<td>3/3</td>
+<td>3/3</td>
+<td>3/3</td>
+</tr>
+</tbody>
+</table>
+<h3 id="ompa-and-locus-in-the-same-chat">OMPA and Locus in the same chat<a class="headerlink" href="#ompa-and-locus-in-the-same-chat" title="Permanent link">&para;</a></h3>
+<p>With both servers loaded (16 tools, about 3,830 prompt tokens on a first request with Qwen2.5), one seed each:</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>How the servers were loaded</th>
+<th>Passed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qwen2.5 3B</td>
+<td>test script as MCP client</td>
+<td>12/16</td>
+</tr>
+<tr>
+<td>Qwen2.5 3B</td>
+<td><code>llama-server</code> loads both</td>
+<td>9/16</td>
+</tr>
+<tr>
+<td>Qwen2.5 7B</td>
+<td>test script as MCP client</td>
+<td>12/16</td>
+</tr>
+</tbody>
+</table>
+<p>Two things to expect:</p>
+<ul>
+<li><strong>"Search my notes" can go to either server.</strong> In these runs, with both models, requests written for Locus went to OMPA's search tools. Those runs are scored as failures because the task was written for Locus, but it is a fair reading of the request. Name the product: "search my OMPA memory for ...".</li>
+<li><strong>A wrong tool can be a destructive one.</strong> With Qwen2.5 3B, "Remember this for later: ..." called Locus's <code>locus_forget</code> with part of the sentence as a document name, instead of <code>ao_write</code>. Nothing matched, so nothing was removed, and the model still reported a removal.</li>
+</ul>
+<p>At a context length of 4,096 with both servers loaded, the two tool lists leave almost no room: a single search result pushed the request to 4,228 tokens and <code>llama-server</code> refused it.</p>
+<h2 id="where-small-models-struggle">Where small models struggle<a class="headerlink" href="#where-small-models-struggle" title="Permanent link">&para;</a></h2>
+<p>From the transcripts, with the setup on this page. The per-task table above shows how often; this list shows how.</p>
+<ul>
+<li><strong>"Remember this" does not reach <code>ao_write</code>.</strong> Qwen2.5 3B and 7B stored the sentence as a knowledge-graph fact with <code>ao_kg_add</code> instead of writing a note. Llama 3.2 3B and Qwen2.5 1.5B mostly called <code>ao_session_start</code> or <code>ao_status</code> and stopped. The pass rule asks for a note, so the fact-only outcome counts as a failure here; you may see it differently. Saying "write a note: ..." is the safer wording.</li>
+<li><strong>Facts with the wrong shape.</strong> Asked to add "Mira leads the Harbor project", Qwen2.5 3B in 1 of 3 runs put the whole phrase in the predicate and left the object empty. The server accepted the empty object.</li>
+<li><strong>A reply that restates the result.</strong> Llama 3.2 3B called <code>ao_status</code> correctly in all three runs and then described the JSON instead of saying how many notes there are.</li>
+<li><strong>No tool call.</strong> Qwen2.5 1.5B answered without a tool in 3 of 24 runs.</li>
+<li><strong>Invented arguments.</strong> All three smaller models filled <code>principal</code> with guesses such as <code>"admin"</code>, <code>"user"</code>, an empty string or the literal <code>"$OMPA_PRINCIPAL"</code>. The calls still went through in this test, which had no access-control file.</li>
+<li><strong>Malformed tool calls.</strong> Not seen with this setup. With the README's command, Llama 3.2 3B produced a tool call that <code>llama-server</code> rejected (HTTP 500) in 1 of 24 runs.</li>
+</ul>
+<h2 id="context">Context<a class="headerlink" href="#context" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Tool list size.</strong> A first request with the 8 core tools: 1,754 prompt tokens with Qwen2.5's template and 2,143 with Llama 3.2's, of which the one-line question is a few tokens. The <code>full</code> profile (25 tools) was not measured with a local model; expect it to need more context.</li>
+<li><strong>Results carry citations.</strong> Each <code>ao_search</code> hit includes a citation block (path, line range, hash, dates), which is useful and also costs tokens. <code>ao_retrieve</code> caps what it returns (3 hits, 4,000 characters in total by default).</li>
+</ul>
+<h2 id="python-frameworks-instead-of-mcp">Python frameworks instead of MCP<a class="headerlink" href="#python-frameworks-instead-of-mcp" title="Permanent link">&para;</a></h2>
+<p>The LangChain, LlamaIndex and OpenAI Agents SDK adapters in <a href="../integrations/">Framework Integrations</a> work with any chat model those frameworks support, including a local OpenAI-compatible server. Tested once: the LangChain <code>OmpaRetriever</code> in an LCEL chain, with <code>ChatOpenAI(base_url="http://127.0.0.1:8090/v1")</code> pointed at <code>llama-server</code> and Qwen2.5 3B, answered that the VPN client is Tailgate from two test notes. In this path your code calls the retriever, the model does not choose a tool, so the tool-calling problems above do not apply. The LlamaIndex and OpenAI Agents adapters were not tested with a local model.</p>
+<h2 id="limits-of-this-test">Limits of this test<a class="headerlink" href="#limits-of-this-test" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Small and narrow.</strong> One vault (5 notes, 3 seeded facts) and 8 tasks, one per core tool, 3 seeds each, one seed for the 7B model. A difference of two or three runs is noise. This shows whether a model can drive the tools, not memory quality. Memory quality is in <a href="../../benchmarks/">Benchmarks</a>.</li>
+<li><strong>Keyword search only.</strong> That is the default install. The <code>semantic</code> and <code>semantic-lite</code> extras were not part of this test.</li>
+<li><strong>Model choice.</strong> These are small instruct models with tool-call templates that fit a 15 GB, CPU-only machine. They are not the newest, and newer or larger models were not tested and may do better. Sampling was the <code>llama-server</code> default (temperature 0.8); a lower temperature may do better on tool calling and was not tested.</li>
+<li><strong>One runtime.</strong> llama.cpp at commit <code>f5e6915</code> on Linux x86_64, Q4_K_M files, no system prompt, English only. LM Studio, Jan, Open WebUI and Ollama were not run. Their tool-call parsing and default prompts differ, so results there can be better or worse. A GPU or Apple Silicon machine should be much faster; that was not measured.</li>
+<li><strong>Simple pass rules.</strong> They are string and call checks written before the runs. A few passes and failures are debatable, and every transcript is published so they can be re-scored.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/jmiaie/ompa" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://pypi.org/project/ompa/" target="_blank" rel="noopener" title="pypi.org" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.8 200.5c-7.7-30.9-22.3-54.2-53.4-54.2h-40.1v47.4c0 36.8-31.2 67.8-66.8 67.8H172.7c-29.2 0-53.4 25-53.4 54.3v101.8c0 29 25.2 46 53.4 54.3 33.8 9.9 66.3 11.7 106.8 0 26.9-7.8 53.4-23.5 53.4-54.3v-40.7H226.2v-13.6h160.2c31.1 0 42.6-21.7 53.4-54.2 11.2-33.5 10.7-65.7 0-108.6M286.2 444.7a20.4 20.4 0 1 1 0-40.7 20.4 20.4 0 1 1 0 40.7M167.8 248.1h106.8c29.7 0 53.4-24.5 53.4-54.3V91.9c0-29-24.4-50.7-53.4-55.6-35.8-5.9-74.7-5.6-106.8.1-45.2 8-53.4 24.7-53.4 55.6v40.7h106.9v13.6h-147c-31.1 0-58.3 18.7-66.8 54.2-9.8 40.7-10.2 66.1 0 108.6 7.6 31.6 25.7 54.2 56.8 54.2H101v-48.8c0-35.3 30.5-66.4 66.8-66.4m-6.6-183.4a20.4 20.4 0 1 1 0 40.8 20.4 20.4 0 1 1 0-40.8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.tabs.link", "content.code.annotate", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
