@@ -7,10 +7,38 @@ Used by lifecycle hooks to report accurate token budgets.
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 _TIKTOKEN_AVAILABLE: bool | None = None  # None = unchecked
+# Encodings loaded so far, and names whose load failed (for example offline:
+# tiktoken downloads each encoding file on first use).  A failed name is not
+# retried in this process, so every later count goes straight to the heuristic
+# instead of waiting on the network again.
+_ENCODINGS: dict[str, Any] = {}
+_FAILED_ENCODINGS: set[str] = set()
+
+
+def _encoding(model: str) -> Any | None:
+    """The tiktoken encoding for *model*, or None if it cannot be loaded."""
+    if model in _ENCODINGS:
+        return _ENCODINGS[model]
+    if model in _FAILED_ENCODINGS:
+        return None
+    try:
+        import tiktoken
+
+        try:
+            enc = tiktoken.encoding_for_model(model)
+        except KeyError:
+            enc = tiktoken.get_encoding(model)
+    except Exception as e:
+        _FAILED_ENCODINGS.add(model)
+        logger.debug("tiktoken encoding %r unavailable, using heuristic: %s", model, e)
+        return None
+    _ENCODINGS[model] = enc
+    return enc
 
 
 def _check_tiktoken() -> bool:
@@ -44,16 +72,12 @@ def count_tokens(text: str, model: str = "cl100k_base") -> int:
         return 0
 
     if _check_tiktoken():
-        try:
-            import tiktoken
-
+        enc = _encoding(model)
+        if enc is not None:
             try:
-                enc = tiktoken.encoding_for_model(model)
-            except KeyError:
-                enc = tiktoken.get_encoding(model)
-            return len(enc.encode(text))
-        except Exception as e:
-            logger.debug("tiktoken counting failed, using heuristic: %s", e)
+                return len(enc.encode(text))
+            except Exception as e:
+                logger.debug("tiktoken counting failed, using heuristic: %s", e)
 
     # Heuristic: ~1.3 tokens per whitespace-delimited word (conservative for code)
     return int(len(text.split()) * 1.3)
