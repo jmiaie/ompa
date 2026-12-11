@@ -1,0 +1,44 @@
+== mcpo version
+0.0.22
+
+== A. started from another folder, documented server commands
+locus endpoints:
+['/locus_explain', '/locus_forget', '/locus_index', '/locus_inspect', '/locus_related_docs', '/locus_retrieve', '/locus_retrieve_read', '/locus_status']
+ompa endpoints:
+['/ao_forget', '/ao_kg_add', '/ao_kg_query', '/ao_retrieve', '/ao_search', '/ao_session_start', '/ao_status', '/ao_write']
+POST 8000/locus_status {}
+{"version":"1.4.0","retrieval_mode":"bm25","corpus":{"doc_count":0,"chunk_count":0,"avg_doc_length":0.0,"index_backend":"fts5","analyzer":"porter+english"},"kg":{"triple_count":0,"entity_count":0,"source_count":0},"bulletin":{"tier0_pinned":0,"tier1_hot":0,"to
+
+POST 8000/locus_retrieve {"query":"how often are API keys rotated","limit":1}
+{"intent":"auto","results":[],"hint":"store is empty, call locus_index first"}
+
+folders now in the mcpo working directory: .locus
+POST 8001/ao_status {}
+{"detail":{"message":"{\n  \"error\": \"Invalid vault_path\",\n  \"detail\": \"This directory is not a vault the server was configured to use. Set OMPA_VAULT_PATH to the vault, or list allowed parent directories in OMPA_VAULT_ROOTS.\"\n}"}}
+
+POST 8001/ao_write {"content":"mcpo write test"}
+{"detail":{"message":"{\n  \"error\": \"Invalid vault_path\",\n  \"detail\": \"This directory is not a vault the server was configured to use. Set OMPA_VAULT_PATH to the vault, or list allowed parent directories in OMPA_VAULT_ROOTS.\"\n}"}}
+
+POST 8001/ao_search {"query":"mcpo"}
+{"detail":{"message":"{\n  \"error\": \"Invalid vault_path\",\n  \"detail\": \"This directory is not a vault the server was configured to use. Set OMPA_VAULT_PATH to the vault, or list allowed parent directories in OMPA_VAULT_ROOTS.\"\n}"}}
+
+POST 8001/ao_kg_query {"entity":"Kenji"}
+{"detail":{"message":"{\n  \"error\": \"Invalid vault_path\",\n  \"detail\": \"This directory is not a vault the server was configured to use. Set OMPA_VAULT_PATH to the vault, or list allowed parent directories in OMPA_VAULT_ROOTS.\"\n}"}}
+
+
+== B. started from the folder that holds .locus (Locus) and from inside the vault (OMPA)
+POST 8000/locus_status {}
+{"version":"1.4.0","retrieval_mode":"bm25","corpus":{"doc_count":8,"chunk_count":16,"avg_doc_length":33.2,"index_backend":"fts5","analyzer":"porter+english"},"kg":{"triple_count":7,"entity_count":4,"source_count":6},"bulletin":{"tier0_pinned":0,"tier1_hot":0,"
+
+POST 8000/locus_retrieve {"query":"how often are API keys rotated","limit":1}
+{"intent":"auto","results":[{"chunk_id":"cbc409c36ef2e397","doc_path":"api-keys.md","score":5.9808,"provenance":"bm25","content":"API key rotation\n\nAPI keys are rotated every 45 days. The platform team runs the rotation with the script `rotate_keys.sh`.","en
+
+POST 8001/ao_write {"content":"mcpo write test"}
+{"vault":"shared","path":"WORKDIR/vault/brain/mcpo-write-test.md","classified_as":"shared"}
+
+POST 8001/ao_search {"query":"mcpo"}
+{"results":[{"path":"WORKDIR/vault/brain/mcpo-write-test.md","excerpt":"---\ndate: '2026-12-11'\ntags: []\nvault: shared\n---\n\nmcpo write test","score":1e-6,"rank":1,"type":"keyword","citation":{"path":"WORKDIR/vau
+
+POST 8001/ao_status {}
+{"vault":{"total_notes":1,"orphans":1,"folder_counts":{"brain":1},"brain_notes":1},"palace":{"wing_count":0,"room_count":0,"drawer_count":0,"tunnel_count":0},"kg":{"entity_count":3,"triple_count":2,"current_facts":2,"expired_facts":0,"oldest_fact":"2026-12-11"
+

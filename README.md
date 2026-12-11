@@ -156,6 +156,8 @@ These forms were checked against each vendor's documentation on 2026-12-11. If a
 
 **Tool profile.** The server lists a `core` set of 8 memory tools by default (`ao_session_start`, `ao_search`, `ao_retrieve`, `ao_write`, `ao_kg_query`, `ao_kg_add`, `ao_status`, `ao_forget`). Add `--profile full`, or set `OMPA_MCP_PROFILE=full`, for every tool. See [MCP server](#mcp-server-25-tools).
 
+**Local models.** llama.cpp, LM Studio, Jan, Open WebUI and Ollama: setup, what was run and how small models did with the core tools are in the [local models guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/local-models.md). On 1.3.0, start the server from inside the vault folder; that page explains why.
+
 **Which folders the server opens.** Only `OMPA_VAULT_PATH` (the working directory when that is unset) and directories listed in `OMPA_VAULT_ROOTS`. A `vault_path` outside those is refused. Upgrading from a release that accepted any client path: [changelog](https://github.com/jmiaie/ompa/blob/main/CHANGELOG.md) and [MCP guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md).
 
 **Hybrid search over MCP, without PyTorch.** Use `uvx --from "ompa[semantic-lite]" ompa-mcp` (in a config file, `"args": ["--from", "ompa[semantic-lite]", "ompa-mcp"]`) and add `OMPA_SEMANTIC_BACKEND=lite` to the environment variables. The first search downloads an 87 MB model. This extra arrived in release 1.3.0. Details: [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
