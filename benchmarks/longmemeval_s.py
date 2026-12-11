@@ -18,7 +18,7 @@ Data: ``longmemeval_s_cleaned.json`` from
 https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned
 
 Usage:
-    pip install "ompa[semantic]"
+    pip install "ompa[semantic]"        # or "ompa[semantic-lite]" with --semantic-backend lite
     python benchmarks/longmemeval_s.py run --data longmemeval_s_cleaned.json \\
         --out lme_raw_shard0.jsonl --shard 0 --nshards 2      # and shard 1, ...
     python benchmarks/longmemeval_s.py analyze lme_raw_shard*.jsonl
@@ -198,6 +198,7 @@ def run(args) -> None:
                         vault_path=tmp,
                         enable_semantic=any(m in ("hybrid", "semantic") for m in extra),
                         contextual_index=args.contextual,
+                        semantic_backend=args.semantic_backend,
                     )
                     t0 = time.perf_counter()
                     _index(
@@ -335,6 +336,12 @@ def main() -> None:
     r.add_argument("--contextual", action="store_true", help="opt-in contextual keyword indexing")
     r.add_argument(
         "--event-anchors", action="store_true", help="resolve 'before <event>' (with --time-expand)"
+    )
+    r.add_argument(
+        "--semantic-backend",
+        default=None,
+        choices=("auto", "lite"),
+        help="embedding backend: auto (sentence-transformers) or lite (fastembed, no torch)",
     )
     r.add_argument(
         "--variants",

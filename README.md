@@ -37,7 +37,7 @@ for r in ao.search('Postgres sessions'):
 
 That prints the note path, `keyword`, and `line 7`. Without the semantic extra, search is keyword-only (BM25) and logs nothing about it.
 
-Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`.
+Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`. For the same model without PyTorch (203 MB installed instead of 5.6 GB), install `"ompa[semantic-lite]"` and pass `semantic_backend="lite"` or set `OMPA_SEMANTIC_BACKEND=lite`; see [Semantic search without PyTorch](docs/guides/semantic-lite.md).
 
 MCP:
 
