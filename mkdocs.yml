@@ -54,6 +54,7 @@ nav:
   - OMPA vs Obsidian: why-ompa.md
   - OMPA vs Locus: ompa-vs-locus.md
   - Guides:
+    - Demo (four worked examples): guides/demo.md
     - Lifecycle Hooks: guides/hooks.md
     - MCP Server: guides/mcp.md
     - Dual-Vault: guides/dual-vault.md

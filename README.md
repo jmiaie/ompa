@@ -74,6 +74,8 @@ for r in ao.search('Postgres sessions'):
 
 That prints the note path, `keyword`, and `line 7`. Without the semantic extra, search is keyword-only (BM25).
 
+**Want a guided tour first?** `ompa demo` builds a throwaway vault in `./ompa-demo` and walks through four examples: remembering a decision and finding it later with a line citation, facts that change over time, noticing a note that was edited behind the agent's back, and forgetting a person on request. The command was added after 1.3.0; until the next release is on PyPI, run it with `uvx --from git+https://github.com/jmiaie/ompa ompa demo`. Guide: [four worked examples](https://github.com/jmiaie/ompa/blob/main/docs/guides/demo.md).
+
 `ompa` is the CLI and `ompa-mcp` is the MCP server. Both names arrived in release 1.3.0. On 1.2.1 and earlier the same commands are `ao` and `ao-mcp`, which keep working. From 1.3.0, every one of these commands accepts `--version`.
 
 Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`. For the same model without PyTorch (203 MB installed instead of 5.6 GB), install `"ompa[semantic-lite]"` and pass `semantic_backend="lite"` or set `OMPA_SEMANTIC_BACKEND=lite`; see [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
