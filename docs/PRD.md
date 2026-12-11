@@ -56,7 +56,7 @@ check Locus's code. **Assumption:** Locus can read a SQLite triple table and a m
 | Segment | Why they care | Evidence level |
 |---|---|---|
 | Developers running Claude Code, Cursor, Windsurf or other MCP clients who want memory across sessions | One install, local files, no account | Assumption (MCP clients are the documented integration path in `docs/guides/mcp.md`) |
-| Teams in regulated settings who must show where an agent's answer came from | Markdown + provenance column + explainable retrieval | Assumption; CognitionOS (README "Companion stack") targets this |
+| Teams in regulated settings who must show where an agent's answer came from | Markdown + provenance column + explainable retrieval | Assumption |
 | Python agent builders (LangChain, LlamaIndex, OpenAI Agents SDK) | Library API and adapters in `ompa/adapters/` | Fact that adapters exist; demand is an assumption |
 
 Non-users: teams that need hosted multi-tenant memory with a web UI, or GPU-scale vector search over millions of
@@ -157,8 +157,7 @@ tagline everywhere.
 ## 10. Pricing and positioning
 
 * OMPA and Locus are MIT-licensed and free. This PRD proposes no pricing for them.
-* Commercial value, if any, sits in CognitionOS (audit, RBAC, retention, PHI redaction per the README), which is
-  outside this PRD. **[Owner]**
+* Any commercial offering is outside this PRD. **[Owner]**
 * Position against vector-store memory on three points we can show in code: readable markdown, provenance per fact,
   and no GPU. Recall claims must cite OMPA's own published LongMemEval-S run (`benchmarks/README.md`, G4).
 

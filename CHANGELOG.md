@@ -10,7 +10,8 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
-- Docs only. `docs/why-ompa.md` is now a plain "OMPA vs raw Obsidian" page for users: the consulting-leads framing, the engagement table and the upsell line are gone, and it states that OMPA and Locus are MIT licensed and free to use while CognitionOS is a separate commercial product. The README, the docs home page and the docs menu link it as "OMPA vs raw Obsidian".
+- Docs only. The related-projects tables on the docs home page and on the "OMPA vs raw Obsidian" page list OMPA and Locus, the two projects a reader can install. The "Locus vs OMPA" page and the PRD are worded to match.
+- Docs only. `docs/why-ompa.md` is now a plain "OMPA vs raw Obsidian" page for users: the consulting-leads framing, the engagement table and the upsell line are gone, and it states that OMPA and Locus are MIT licensed and free to use. The README, the docs home page and the docs menu link it as "OMPA vs raw Obsidian".
 - Docs only. The README credits now link MemPalace (github.com/MemPalace/mempalace, Milla Jovovich and Ben Sigman) and obsidian-mind (github.com/breferrari/obsidian-mind, Brenno Ferrari); the earlier links and the MemPalace author were wrong. The "Better ranking" bullet now says that Letta's archival-search API is level with OMPA and that the 30-question comparison has low power. `CLAUDE.md`, `docs/why-ompa.md` and `docs/ompa-vs-locus.md` use the current tool count (25, with 8 listed by default) and the `ompa` / `ompa-mcp` command names from 1.3.0, and the Locus example there uses three notes.
 
 ---
