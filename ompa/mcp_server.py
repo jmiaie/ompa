@@ -269,7 +269,7 @@ def _fact_dict(t, with_flag: bool) -> dict:
 def ao_kg_query(
     entity: str,
     vault_path: str = ".",
-    as_of: str = None,
+    as_of: str | None = None,
     include_superseded: bool = False,
 ) -> dict:
     """Query the knowledge graph for an entity.

@@ -58,8 +58,9 @@ _CONTENT_FILTER = " AND +rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts M
 
 
 def _ranking_sql(select: str, filtered: bool) -> str:
+    # Only module constants are formatted in; every value is a bound parameter.
     return (
-        f"SELECT {select} FROM notes_fts WHERE notes_fts MATCH ?"
+        f"SELECT {select} FROM notes_fts WHERE notes_fts MATCH ?"  # nosec B608
         + (_CONTENT_FILTER if filtered else "")
         + " ORDER BY s, rowid LIMIT ?"
     )

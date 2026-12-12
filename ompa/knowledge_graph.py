@@ -19,11 +19,13 @@ import logging
 import re
 import sqlite3
 import threading
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from ompa._sqlite import enable_wal
 
@@ -154,7 +156,7 @@ class KnowledgeGraph:
         # Optional: callable(subject, object) that raises when a legal hold
         # covers the fact (wired by Ompa).  Consulted before supersede removes
         # a value replaced on its first day; see _close_competing.
-        self.hold_check = None
+        self.hold_check: Callable[[str, str], None] | None = None
         # What the last add_triple(supersede=True) closed: {"closed": [(object,
         # ended)], "replaced": [object]}.  Read by the MCP tool for its reply.
         self.last_supersede: dict = {"closed": [], "replaced": []}
@@ -407,10 +409,10 @@ class KnowledgeGraph:
         subject: str,
         predicate: str,
         object: str,
-        valid_from: str = None,
-        valid_to: str = None,
+        valid_from: str | None = None,
+        valid_to: str | None = None,
         confidence: float = 1.0,
-        source: str = None,
+        source: str | None = None,
         source_line: int | None = None,
         source_sha256: str | None = None,
         agent: str | None = None,
@@ -878,7 +880,7 @@ class KnowledgeGraph:
             m = re.search(rf"^{key}\s*:", raw[:body_off], re.MULTILINE)
             return line_at(m.start()) if m else None
 
-        prov = {"source": source, "source_sha256": sha}
+        prov: dict[str, Any] = {"source": source, "source_sha256": sha}
         asserted: set[tuple[str, str]] = set()  # (predicate, object) the note states now
 
         # 1. Wikilinks → links_to triples
