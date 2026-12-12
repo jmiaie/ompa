@@ -1278,9 +1278,7 @@ class Ompa:
             root = target_vault.vault_path
             if is_excluded(root / folder / "note.md", root):
                 folder = self.UNFILED_FOLDER
-            # Sanitize content for filename
-            words = re.sub(r"[^\w\s]", "", content[:40]).split()
-            name = "-".join(words[:5]) if words else "note"
+            name = self._auto_note_name(content)
             file_path = self._unused_note_path(target_vault.vault_path, folder, name, content)
 
         # Write the note
@@ -1373,6 +1371,35 @@ class Ompa:
             "path": str(full_path),
             "classified_as": target.value,
         }
+
+    # An auto-generated note name has at most this many words and characters.
+    AUTO_NAME_WORDS = 5
+    AUTO_NAME_CHARS = 40
+
+    @classmethod
+    def _auto_note_name(cls, content: str) -> str:
+        """File name (no extension) for a note written without ``file_path``.
+
+        The note's first words, joined by hyphens, punctuation removed: at most
+        ``AUTO_NAME_WORDS`` whole words and ``AUTO_NAME_CHARS`` characters, and
+        never ending on a stopword.  1.3.0 cut the content at 40 characters
+        first, so a name could end mid-word or on "the"
+        (``Preference-smoke-test-20261211-the``, 2026-12-11 smoke test, O2).
+        A name made only of stopwords keeps them; an empty one is ``note``.
+        Uniqueness is handled by :meth:`_unused_note_path`.
+        """
+        from .keyword import STOPWORDS
+
+        words = re.sub(r"[^\w\s]", "", content[:400]).split()
+        picked: list[str] = []
+        for word in words[: cls.AUTO_NAME_WORDS]:
+            if picked and len("-".join([*picked, word])) > cls.AUTO_NAME_CHARS:
+                break
+            picked.append(word[: cls.AUTO_NAME_CHARS])
+        trimmed = list(picked)
+        while trimmed and trimmed[-1].lower() in STOPWORDS:
+            trimmed.pop()
+        return "-".join(trimmed or picked) or "note"
 
     @staticmethod
     def _unused_note_path(vault_root: Path, folder: str, name: str, content: str) -> str:

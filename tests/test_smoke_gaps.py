@@ -273,3 +273,38 @@ def test_semantic_floor_defaults(tmp_path, monkeypatch):
     monkeypatch.setenv("OMPA_SEMANTIC_MIN_SIMILARITY", "0.3")
     assert SemanticIndex(tmp_path / "d", embedding_backend=_AxisBackend()).min_similarity == 0.3
     assert SemanticIndex(tmp_path / "e", min_similarity=-1).min_similarity == -1
+
+
+# --------------------------------------------------------------------------
+# 8. Auto note names end on a whole word that is not a stopword (O2)
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "content, name",
+    [
+        (
+            "Preference (smoke test, 2026-12-11): the tester likes dark roast coffee brewed "
+            "in a French press every morning, and never drinks instant coffee.",
+            "Preference-smoke-test-20261211",
+        ),
+        ("Alice prefers morning meetings over afternoon ones", "Alice-prefers-morning-meetings"),
+        # "authentication" would pass 40 characters; "for the" are stopwords
+        ("Deployment checklist for the authentication rewrite", "Deployment-checklist"),
+        ("It is what it is", "It-is-what-it-is"),
+        ("!!!", "note"),
+    ],
+)
+def test_auto_note_name(content, name):
+    assert Ompa._auto_note_name(content) == name
+
+
+def test_auto_names_stay_whole_words_unique_and_inside_the_vault(tmp_path):
+    ao = Ompa(vault_path=str(tmp_path / "v"), enable_semantic=False)
+    first = ao.write("Preference (smoke test, 2026-12-11): the tester likes dark roast coffee.")
+    second = ao.write("Preference (smoke test, 2026-12-11): the tester hates instant coffee.")
+    assert first["path"].endswith("/Preference-smoke-test-20261211.md")
+    assert second["path"].endswith("/Preference-smoke-test-20261211-2.md")
+    long_word = "x" * 300
+    third = ao.write(long_word)
+    assert len(third["path"].rsplit("/", 1)[-1]) <= Ompa.AUTO_NAME_CHARS + len(".md")

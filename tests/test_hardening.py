@@ -762,7 +762,7 @@ def test_mcp_write_without_a_path_is_found_by_later_searches(pinned):
     mcp_server._REFRESH_CLOCK.clear()  # the vault is checked again
     assert "Alice-prefers-morning-meetings.md" in search("morning meetings")
     assert "Remember-that-the-deploy-key.md" in search("deploy key")
-    assert "The-users-favourite-colour-is.md" in search("favourite colour")
+    assert "The-users-favourite-colour.md" in search("favourite colour")  # no trailing "is"
     assert "Tangerine-is-the-fallback-codename.md" in search("fallback codename")
 
 
