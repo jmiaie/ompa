@@ -48,6 +48,16 @@ Rows with 48 runs used six seeds, rows with 24 runs three, and the 7B row one. D
 - **Qwen2.5 3B and "Remember this".** Most of its gap is the task "Remember this for later: ...": on the next release it stored a fact with `ao_kg_add` in every failed run instead of writing a note. Say "write a note: ..." instead.
 - **Test builds that list `vault_path` again** got 40 of 48 (the server's own vault as the default) and 42 of 48 (the 1.3.0 list, with the folder workaround) with Qwen2.5 3B. Neither is in a release; the details are in the benchmark folder.
 
+### Why there is no switch for the old tool list
+
+Decided 2026-12-12 by the maintainer, after the measurements above. The question was whether to keep the 1.3.0 tool list, with `vault_path` and its `"."` default, for the cases where it did better.
+
+- With the README's command (no folder setup), the fixed tool list did as well as or better than 1.3.0 for every model tried.
+- 1.3.0 did better in one case on OMPA, and only with the folder workaround: Qwen2.5 3B got 43 of 48 runs that way against 38 of 48 with the fix. (On Locus the same was true for Llama 3.2 3B, 30 against 21, and a plainer status-tool description there brought it to 26.)
+- A switch that restores the 1.3.0 list got 42 of 48 in a test build, but only with the folder workaround. Turned on without it, the server refuses calls with `Invalid vault_path` again, which is the bug the fix removed. A gain of about 4 runs in 48 is close to what changing the seed alone moves, and most of the gap is the "Remember this" task described above, so it did not justify a setting that can bring the bug back.
+
+The test builds are kept as diffs in the benchmark folder, so the decision can be checked again with other models.
+
 ## Setup
 
 You need [uv](https://docs.astral.sh/uv/) installed, so that `uvx` is on the path. Desktop apps do not always see your shell's path; LM Studio's release notes say `uvx` has to be on the system path. If a server fails to start, try the full path that `which uvx` prints. Running `uvx --from ompa ompa --version` once in a terminal downloads OMPA ahead of time, so the first tool call does not wait on it.
