@@ -49,7 +49,8 @@ Bold = the 95% CI excludes 0.
 - **Semantic-only:** results now stop at the 0.15 similarity floor, so lists average 7.9 notes
   instead of 10 (232 of 470 still return 10). On 12 questions a relevant note moved or dropped,
   mostly a second or third answer note in multi-session questions; on 1 question
-  (a96c20ee) the only answer note, at rank 3, fell under the floor. That is the price of #59
+  (a96c20ee, which has two answer notes) the only one in its semantic top 10, at rank 3, fell under
+  the floor. That is the price of #59
   returning nothing for unrelated queries instead of 10 weak matches. Of the 7 relevant notes
   that left semantic-only top-10 lists, hybrid search still ranks 3 in its top 10, 3 were not in
   its top 10 before either, and 1 (question gpt4_372c3eed, hybrid rank 7) left it.
