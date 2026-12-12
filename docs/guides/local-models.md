@@ -29,7 +29,34 @@ To check a setup, ask for the vault status. An `Invalid vault_path` reply means 
 
 The workaround does not help when a model invents some other path. `"shared"`, `"vault"` and `"/path/to/vault"` were each seen; the server refuses them.
 
-This page describes 1.3.0 as released. **Fixed in 1.3.1:** the core tool list no longer lists `vault_path`, and no tool advertises `"."` as its default. The argument is still accepted, and `--profile full` still lists it. With that tool list and the README's command, Qwen2.5 3B passed 18 of 24 and sent no path argument in any run, against 11 of 24 on 1.3.0, and all four calls through `mcpo` 0.0.22 started from another folder were accepted. Only that one model was run with that tool list, on an earlier build of the fix, and none of its failures involved a path; its 18 of 24 against 21 of 24 with the workaround is within the two or three runs the benchmark README calls noise. So with 1.3.1 and the default `core` profile the workaround should not be needed for this issue; that rests on that one model and on four `mcpo` calls. With `--profile full`, `vault_path` is still listed (without a default) and was not tested with a model, so keep the workaround there. Keeping it does no harm. If `uvx` already downloaded 1.3.0, run the server once as `uvx --from ompa@latest ompa-mcp`, or pin it with `uvx --from ompa==1.3.1 ompa-mcp`; plain `uvx --from ompa` can keep using the copy it has.
+This page describes 1.3.0 as released. **Fixed in 1.3.1:** the core tool list no longer lists `vault_path`, and no tool advertises `"."` as its default. The argument is still accepted, and `--profile full` still lists it. No folder setup is needed with the fix. How each model did with it is in [After the fix](#after-the-fix-131). If `uvx` already downloaded 1.3.0, run the server once as `uvx --from ompa@latest ompa-mcp`, or pin it with `uvx --from ompa==1.3.1 ompa-mcp`; plain `uvx --from ompa` can keep using the copy it has.
+
+## After the fix (1.3.1)
+
+The same test was run again on `main` after the fix, with the README's command and no folder setup, on 2026-12-11 and 12. The method, every transcript and the test builds are in [`benchmarks/published/2026-12-12-after-the-fix/`](https://github.com/jmiaie/ompa/blob/main/benchmarks/published/2026-12-12-after-the-fix/README.md). Passed runs:
+
+| Model | 1.3.0 with the folder workaround | 1.3.1 (fix on `main`) |
+|---|---|---|
+| Qwen2.5 7B | 7/8 | 7/8 |
+| Qwen2.5 3B | 43/48 | 38/48 |
+| Llama 3.2 3B | 18/24 | 17/24 |
+| Qwen2.5 1.5B | 17/24 | 18/24 |
+
+Rows with 48 runs used six seeds, rows with 24 runs three, and the 7B row one. Differences of 2 or 3 passes in 48 runs are about what changing the seed alone moves.
+
+- **Use the default.** Start the server with the README's command; no folder setup is needed. No model sent `vault_path` in any of the 160 runs with the fix that loaded OMPA.
+- **Qwen2.5 3B and "Remember this".** Most of its gap is the task "Remember this for later: ...": with the fix it stored a fact with `ao_kg_add` in every failed run instead of writing a note. Say "write a note: ..." instead.
+- **Test builds that list `vault_path` again** got 40 of 48 (the server's own vault as the default) and 42 of 48 (the 1.3.0 list, with the folder workaround) with Qwen2.5 3B. Neither is in a release; the details are in the benchmark folder.
+
+### Why there is no switch for the old tool list
+
+Decided 2026-12-12 by the maintainer, after the measurements above. The question was whether to keep the 1.3.0 tool list, with `vault_path` and its `"."` default, for the cases where it did better.
+
+- With the README's command (no folder setup), the fixed tool list did as well as or better than 1.3.0 for every model tried.
+- 1.3.0 did better in one case on OMPA, and only with the folder workaround: Qwen2.5 3B got 43 of 48 runs that way against 38 of 48 with the fix. (On Locus the same was true for Llama 3.2 3B, 30 against 21, and a plainer status-tool description there brought it to 26.)
+- A switch that restores the 1.3.0 list got 42 of 48 in a test build, but only with the folder workaround. Turned on without it, the server refuses calls with `Invalid vault_path` again, which is the bug the fix removed. A gain of about 4 runs in 48 is close to what changing the seed alone moves, and most of the gap is the "Remember this" task described above, so it did not justify a setting that can bring the bug back.
+
+The test builds are kept as diffs in the benchmark folder, so the decision can be checked again with other models.
 
 ## Setup
 

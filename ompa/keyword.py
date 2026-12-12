@@ -21,6 +21,8 @@ from pathlib import Path
 
 from ompa._sqlite import enable_wal
 
+from .vault import other_spellings
+
 logger = logging.getLogger(__name__)
 
 _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
@@ -256,8 +258,14 @@ class KeywordIndex:
                 if self._write_note(conn, Path(path_str)):
                     stats["updated" if prev is not None else "added"] += 1
             prefix = str(vault_path)
-            for path_str in known:
-                if path_str.startswith(prefix) and path_str not in snapshot:
+            stale = [p for p in known if p not in snapshot]
+            # Second copies of a note that 1.3.0 left under a relative or
+            # symlinked spelling of the vault path (see other_spellings).
+            copies = (
+                other_spellings(stale, snapshot, vault_path) if vault_path.is_absolute() else {}
+            )
+            for path_str in stale:
+                if path_str.startswith(prefix) or path_str in copies:
                     self._delete_note(conn, path_str)
                     stats["removed"] += 1
             conn.commit()

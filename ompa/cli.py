@@ -873,8 +873,14 @@ def forget(
     principal: str | None = typer.Option(None, help=_PRINCIPAL_HELP),
 ):
     """Right to erasure: delete/redact SUBJECT everywhere, keep a tombstone in the chain."""
-    ao = _gov_ompa(vault_path, principal)
+    from ompa.governance import _subjects
+
     subjects = [subject, *(alias or [])]
+    try:
+        _subjects(subjects)
+    except ValueError as e:
+        raise typer.BadParameter(str(e), param_hint="SUBJECT / --alias") from None
+    ao = _gov_ompa(vault_path, principal)
     if not dry_run and not yes:
         plan = ao.forget(subjects, dry_run=True)
         _dump(plan)
@@ -945,7 +951,12 @@ def hold_add(
     principal: str | None = typer.Option(None, help=_PRINCIPAL_HELP),
 ):
     """Place a legal hold."""
-    _dump(_gov_ompa(vault_path, principal).add_legal_hold(value, kind=kind, reason=reason))
+    ao = _gov_ompa(vault_path, principal)
+    try:
+        hold = ao.add_legal_hold(value, kind=kind, reason=reason)
+    except ValueError as e:
+        raise typer.BadParameter(str(e), param_hint="VALUE") from None
+    _dump(hold)
 
 
 @hold_app.command("release")
