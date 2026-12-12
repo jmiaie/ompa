@@ -21,6 +21,12 @@ logger = logging.getLogger(__name__)
 # Shared exclude patterns for vault traversal
 DEFAULT_EXCLUDE_PATTERNS = [".git", ".claude", "thinking"]
 
+# OMPA's own folder in every vault (indexes, audit log, policies and the trash
+# of deleted notes).  It never holds notes, so it is skipped whatever exclude
+# patterns a caller passes: a deleted note kept in ``.palace/trash/`` must not
+# come back through search, the knowledge graph or an audit baseline.
+ALWAYS_EXCLUDED = (".palace",)
+
 
 def is_excluded(path: Path | str, root: Path | str, patterns: list[str] | None = None) -> bool:
     """True if *path* lies in an excluded folder of the vault at *root*.
@@ -41,6 +47,8 @@ def is_excluded(path: Path | str, root: Path | str, patterns: list[str] | None =
             parts = path.resolve().relative_to(Path(root).resolve()).parts
         except (ValueError, OSError):
             parts = path.parts
+    if any(name in parts for name in ALWAYS_EXCLUDED):
+        return True
     for pattern in patterns:
         want = tuple(p for p in str(pattern).replace("\\", "/").split("/") if p)
         n = len(want)
@@ -52,7 +60,7 @@ def is_excluded(path: Path | str, root: Path | str, patterns: list[str] | None =
 def _exclusion_sets(patterns: list[str] | None) -> tuple[frozenset[str], list[tuple[str, ...]]]:
     """Split exclude patterns into folder names and multi-component folder paths."""
     patterns = DEFAULT_EXCLUDE_PATTERNS if patterns is None else patterns
-    names: set[str] = set()
+    names: set[str] = set(ALWAYS_EXCLUDED)
     paths: list[tuple[str, ...]] = []
     for pattern in patterns:
         want = tuple(p for p in str(pattern).replace("\\", "/").split("/") if p)

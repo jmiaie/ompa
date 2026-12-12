@@ -11,7 +11,7 @@ Gives any AI agent persistent memory with:
 - **5 Lifecycle hooks**: session_start, user_message, post_tool, pre_compact, stop
 - **15 Message types**: with routing hints (DECISION, INCIDENT, WIN, etc.)
 - **Semantic search**: local sentence-transformers (zero API cost)
-- **MCP server**: 25 tools via Model Context Protocol; 8 are listed by default (the `core` profile), `--profile full` lists all
+- **MCP server**: 28 tools via Model Context Protocol; 8 are listed by default (the `core` profile), `--profile full` lists all
 
 ## Package Structure
 
@@ -26,7 +26,8 @@ ompa/
 ├── hooks.py             # 5 lifecycle hooks + HookManager
 ├── classifier.py        # 15 message types + multilingual
 ├── semantic.py          # Local semantic search
-├── mcp_server.py        # MCP protocol server (25 tools, core/full profiles)
+├── trash.py             # Trash for deleted notes (.palace/trash/; delete_note / restore_note)
+├── mcp_server.py        # MCP protocol server (28 tools, core/full profiles)
 └── cli.py               # typer CLI
 ```
 
@@ -53,6 +54,10 @@ ao.kg.query_entity("Kai")
 
 # Search
 ao.search("authentication", wing="Orion", room="auth-migration")
+
+# Delete goes to the vault's trash (.palace/trash/); restore puts it back
+r = ao.delete_note("work/old-plan.md")
+ao.restore_note(r["trash_id"])
 ```
 
 ## MCP Server
@@ -64,7 +69,8 @@ claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ompa
 # Listed by default (core profile):
 # ao_session_start, ao_search, ao_retrieve, ao_write,
 # ao_kg_query, ao_kg_add, ao_status, ao_forget
-# All 25 tools: add --profile full or set OMPA_MCP_PROFILE=full.
+# All 28 tools: add --profile full or set OMPA_MCP_PROFILE=full.
+# ao_delete / ao_restore / ao_trash are full-profile only: docs/guides/delete-and-trash.md
 # Full table: docs/features.md
 ```
 

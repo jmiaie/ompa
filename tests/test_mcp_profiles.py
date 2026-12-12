@@ -123,6 +123,7 @@ def test_annotations_agree_with_tool_perms():
         "ao_kg_add",  # supersede=true closes the subject's other current values
         "ao_sync",  # rebuilding the palace resets each found wing's rooms
         "ao_forget",
+        "ao_delete",  # takes a note out of the vault (into the trash)
     }
     # Every exception to "read permission means read-only" is a read tool.
     assert all(TOOL_PERMS[name] == "read" for name in NOT_READ_ONLY)
@@ -159,6 +160,9 @@ REQUIRED_PROPERTIES = {
     "ao_forget": ["subject"],
     "ao_as_of": ["when", "entity"],
     "ao_init": [],
+    "ao_delete": ["file_path"],
+    "ao_restore": ["trash_id"],
+    "ao_trash": [],
 }
 
 
@@ -273,7 +277,7 @@ def test_full_profile_tools_carry_annotations_and_principal(tmp_path):
     proc = _run(SERVER + ["--profile", "full"], tmp_path)
     tools = _replies(proc)[2]["result"]["tools"]
     assert _replies(proc)[1]["result"]["protocolVersion"] == "2024-11-05"
-    assert len(tools) == len(TOOLS) == 25
+    assert len(tools) == len(TOOLS) == 28
     for t in tools:
         assert isinstance(t["annotations"]["readOnlyHint"], bool)
         assert t["annotations"] == tool_annotations(t["name"])

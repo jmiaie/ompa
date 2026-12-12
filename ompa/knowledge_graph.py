@@ -959,12 +959,39 @@ class KnowledgeGraph:
         self._retract_stale(note_name, note_path, vault_path, asserted)
         return count
 
+    def retract_note(self, note_path: Path, vault_path: Path | None = None) -> int:
+        """Close every open fact :meth:`populate_from_note` derived from ``note_path``.
+
+        For a note that left the vault (``Ompa.delete_note`` moves it to the
+        trash).  Only the facts a note states about itself are closed: the
+        :data:`NOTE_DERIVED_PREDICATES`, recorded with this note as their
+        source and with its content hash.  Facts added with :meth:`add_triple`
+        by an agent are left alone, as :meth:`_retract_stale` leaves them, and
+        so is a fact another note of the same name still states.  ``valid_to``
+        is yesterday, so the fact is not valid on the day of the deletion; the
+        rows are kept for point-in-time queries.  Logged as
+        ``fact.invalidate`` with reason "source note deleted".
+
+        Returns the number of facts closed.
+        """
+        ended = (date.fromisoformat(self._now()) - timedelta(days=1)).isoformat()
+        return self._retract_stale(
+            Path(note_path).stem,
+            Path(note_path),
+            vault_path,
+            set(),
+            ended=ended,
+            reason="source note deleted",
+        )
+
     def _retract_stale(
         self,
         subject: str,
         note_path: Path,
         vault_path: Path | None,
         asserted: set[tuple[str, str]],
+        ended: str | None = None,
+        reason: str = "no longer stated by its source note",
     ) -> int:
         """Close note-derived facts that ``note_path`` no longer states.
 
@@ -981,11 +1008,12 @@ class KnowledgeGraph:
         """
         try:
             target = str(note_path.resolve())
-            edited = date.fromtimestamp(note_path.stat().st_mtime)
+            if ended is None:
+                edited = date.fromtimestamp(note_path.stat().st_mtime)
+                today = date.fromisoformat(self._now())
+                ended = (min(edited, today) - timedelta(days=1)).isoformat()
         except OSError:
             return 0
-        today = date.fromisoformat(self._now())
-        ended = (min(edited, today) - timedelta(days=1)).isoformat()
 
         def gone_or_this_note(source_file: str) -> bool:
             src = Path(source_file)
@@ -1038,7 +1066,7 @@ class KnowledgeGraph:
                         "o": obj,
                         "ended": ended,
                         "rows": 1,
-                        "reason": "no longer stated by its source note",
+                        "reason": reason,
                         "source": str(note_path),
                     },
                 )

@@ -1,6 +1,7 @@
 """
 OMPA MCP Server
-Provides 15+ tools via the Model Context Protocol.
+Provides 28 tools via the Model Context Protocol (8 listed by default; --profile full
+lists all of them).
 Works with Claude Desktop, Cursor, Windsurf, and any MCP-compatible client.
 
 Usage:
@@ -132,7 +133,25 @@ TOOL_PERMS = {
     "ao_sync": "write",
     "ao_init": "write",
     "ao_forget": "admin",
+    # A delete goes to the trash and ao_restore undoes it, so it is less than an
+    # overwrite (ao_write), which loses the old text for good with write alone.
+    # Emptying the trash cannot be undone and is not an MCP tool (ompa trash empty).
+    "ao_delete": "write",
+    "ao_restore": "write",
+    "ao_trash": "read",
 }
+
+
+# In a dual-vault call these check permission themselves, on the vault(s) they
+# select (Ompa.delete_note / restore_note / list_trash), before they read or
+# change anything there.  _enforce_acl would instead check vault_path, which
+# then names neither of the two vaults.
+OMPA_CHECKS_DUAL_VAULT = frozenset({"ao_delete", "ao_restore", "ao_trash"})
+
+
+def _is_dual_vault_call(arguments: dict) -> bool:
+    # the condition make_ompa() opens two vaults on
+    return bool(arguments.get("shared_vault_path") and arguments.get("personal_vault_path"))
 
 
 def _enforce_acl(name: str, vault_path: str) -> None:
@@ -583,6 +602,36 @@ def ao_import(arguments: dict) -> dict:
         note_path=arguments["note_path"],
         link_back=arguments.get("link_back", True),
     )
+
+
+def ao_delete(arguments: dict) -> dict:
+    """Move one note to the vault's trash (``Ompa.delete_note``)."""
+    ao = _make_ompa(arguments, enable_semantic=False)
+    result = ao.delete_note(arguments["file_path"], vault=arguments.get("vault"))
+    if result.get("success"):
+        result["hint"] = "ao_restore with this trash_id puts the note back."
+    return result
+
+
+def ao_restore(arguments: dict) -> dict:
+    """Put a deleted note back (``Ompa.restore_note``)."""
+    ao = _make_ompa(arguments, enable_semantic=False)
+    return ao.restore_note(arguments["trash_id"], vault=arguments.get("vault"))
+
+
+TRASH_LIST_MAX = 100
+
+
+def ao_trash(arguments: dict) -> dict:
+    """List deleted notes, newest first (``Ompa.list_trash``)."""
+    ao = _make_ompa(arguments, enable_semantic=False)
+    entries = ao.list_trash(vault=arguments.get("vault"))
+    path = arguments.get("path")
+    if path:
+        entries = [e for e in entries if e["path"] == str(path).strip().strip("/")]
+    limit = max(0, min(int(arguments.get("limit", 20)), TRASH_LIST_MAX))
+    offset = max(0, int(arguments.get("offset", 0)))
+    return {"count": len(entries), "entries": entries[offset : offset + limit]}
 
 
 def ao_init(vault_path: str = ".") -> dict:
@@ -1250,6 +1299,136 @@ TOOLS = {
             "required": ["when", "entity"],
         },
     },
+    "ao_delete": {
+        "description": (
+            "Move one note to the vault's trash, so search, ao_retrieve and the palace "
+            "no longer return it and the facts derived from its links, tags, folder and "
+            "date are closed. Facts recorded with ao_kg_add stay. Use it when the user "
+            "asks to delete a note; ao_restore with the returned trash_id puts it back "
+            "unchanged, and ao_trash lists what can be restored. To remove a person or "
+            "subject from every note use ao_forget instead; to change a note use "
+            "ao_write. Only one existing .md note outside hidden folders is accepted: a "
+            "folder, a pattern such as *.md, another file type or a missing note returns "
+            "success: false and changes nothing. A legal hold on the note, or no write "
+            "permission, returns an error. Returns success, vault, path, trash_id, and "
+            "facts_retracted."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "file_path": _prop(
+                    "string",
+                    "Path of the one note to delete, relative to the vault (for example "
+                    "'work/old-plan.md'), as ao_search or ao_write returned it. An absolute "
+                    "path inside the vault is also accepted.",
+                ),
+                "vault": _prop(
+                    "string",
+                    "Dual-vault setup only: 'shared' or 'personal'. Omit to use the vault "
+                    "that holds the note; a note in both vaults is refused until you pick "
+                    "one. Each vault keeps its own trash.",
+                    enum=["shared", "personal"],
+                ),
+                "vault_path": _vault_path(),
+                "shared_vault_path": _prop(
+                    "string",
+                    "Shared vault directory for a dual-vault call. Must be the server's "
+                    "default vault or a directory under $OMPA_VAULT_ROOTS. '~' is expanded.",
+                ),
+                "personal_vault_path": _prop(
+                    "string",
+                    "Personal vault directory for a dual-vault call. Same path rules as "
+                    "shared_vault_path. '~' is expanded.",
+                ),
+            },
+            "required": ["file_path"],
+        },
+    },
+    "ao_restore": {
+        "description": (
+            "Put a note deleted with ao_delete back at its old path, byte for byte, and "
+            "index it again, derive its facts again and link it into its palace rooms. "
+            "Use it when the user wants a deleted note back. Find the trash_id in the "
+            "ao_delete result or with ao_trash. When a note or folder now exists at that "
+            "path, it returns success: false and changes nothing (move or delete that "
+            "note first). Returns success, vault, trash_id, path, and facts_derived."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "trash_id": _prop(
+                    "string",
+                    "Id of the trash entry, 't-' and 8 hex digits, as ao_delete or ao_trash "
+                    "returned it.",
+                ),
+                "vault": _prop(
+                    "string",
+                    "Dual-vault setup only: 'shared' or 'personal'. Omit to look in both "
+                    "vaults' trash.",
+                    enum=["shared", "personal"],
+                ),
+                "vault_path": _vault_path(),
+                "shared_vault_path": _prop(
+                    "string",
+                    "Shared vault directory for a dual-vault call. Same rules as in ao_delete.",
+                ),
+                "personal_vault_path": _prop(
+                    "string",
+                    "Personal vault directory for a dual-vault call. Same rules as in ao_delete.",
+                ),
+            },
+            "required": ["trash_id"],
+        },
+    },
+    "ao_trash": {
+        "description": (
+            "List notes deleted with ao_delete that ao_restore can bring back, newest "
+            "first: trash_id, vault, path (where it would be restored), deleted_at, "
+            "deleted_by, and bytes. It does not return note text and changes nothing. "
+            "Use it to find a trash_id. The trash is never emptied by itself; emptying it "
+            "is an admin command (ompa trash empty), not a tool. Returns count (every "
+            "matching entry) and entries (at most limit, after skipping offset). To page "
+            "through more than limit entries, call again with offset increased by limit."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "limit": _int(
+                    f"Maximum entries to return, newest first. Values above "
+                    f"{TRASH_LIST_MAX} are treated as {TRASH_LIST_MAX}.",
+                    default=20,
+                    minimum=0,
+                    maximum=TRASH_LIST_MAX,
+                ),
+                "offset": _prop(
+                    "integer",
+                    "Number of entries, newest first, to skip before the ones returned. "
+                    "0 starts at the newest.",
+                    default=0,
+                    minimum=0,
+                ),
+                "path": _prop(
+                    "string",
+                    "Only entries that would be restored to this vault-relative note path, "
+                    "for example 'work/plan.md'. Omit to list every entry.",
+                ),
+                "vault": _prop(
+                    "string",
+                    "Dual-vault setup only: 'shared' or 'personal'. Omit to list both.",
+                    enum=["shared", "personal"],
+                ),
+                "vault_path": _vault_path(),
+                "shared_vault_path": _prop(
+                    "string",
+                    "Shared vault directory for a dual-vault call. Same rules as in ao_delete.",
+                ),
+                "personal_vault_path": _prop(
+                    "string",
+                    "Personal vault directory for a dual-vault call. Same rules as in ao_delete.",
+                ),
+            },
+        },
+    },
     "ao_init": {
         "description": (
             "Create the vault folder tree (brain, work, org, perf, and the standard "
@@ -1305,10 +1484,12 @@ PROFILE_ENV = "OMPA_MCP_PROFILE"
 # ao_import replace a note of the same name in the other vault, ao_kg_add
 # with supersede=true closes the subject's other current values, ao_sync
 # rebuilds the palace (which resets the rooms of each wing it finds), and
-# ao_forget erases.  The other write tools add facts, tunnels or folders, or
-# run the wrap-up hook, and leave existing data as it is.
+# ao_forget erases, and ao_delete takes a note out of the vault (into the
+# trash).  The other write tools add facts, tunnels or folders, run the wrap-up
+# hook, or (ao_restore) put back a deleted note only where nothing is in its
+# way, and leave existing data as it is.
 DESTRUCTIVE_TOOLS = frozenset(
-    {"ao_write", "ao_export", "ao_import", "ao_kg_add", "ao_sync", "ao_forget"}
+    {"ao_write", "ao_export", "ao_import", "ao_kg_add", "ao_sync", "ao_forget", "ao_delete"}
 )
 
 # Tools that need only read permission but can still change stored data, so
@@ -1325,7 +1506,8 @@ OPEN_WORLD_TOOLS: frozenset = frozenset()
 # ao_export and ao_import replace the copy in the other vault, ao_kg_add can
 # open a new interval when valid_from is omitted (it defaults to today), and
 # ao_forget erases.  Every other tool converges: a second call leaves notes
-# and current facts as the first call left them.  ao_audit_export appends an
+# and current facts as the first call left them (a second ao_delete or
+# ao_restore of the same note or trash id finds nothing and changes nothing).  ao_audit_export appends an
 # audit row but does not change notes or facts, same as its readOnlyHint.
 NOT_IDEMPOTENT = frozenset({"ao_write", "ao_export", "ao_import", "ao_kg_add", "ao_forget"})
 
@@ -1355,6 +1537,9 @@ _TITLES = {
     "ao_audit_export": "Export audit evidence",
     "ao_forget": "Forget a subject",
     "ao_as_of": "Facts known at a time",
+    "ao_delete": "Delete a note (to the trash)",
+    "ao_restore": "Restore a deleted note",
+    "ao_trash": "List deleted notes",
 }
 
 
@@ -1540,7 +1725,8 @@ def handle_call_tool(name: str, arguments: dict, profile: str | None = None) -> 
         if "limit" in arguments:
             arguments = {**arguments, "limit": min(int(arguments["limit"]), 100)}
         _PRINCIPAL.set(_resolve_principal(arguments))
-        _enforce_acl(name, vault_path)
+        if not (name in OMPA_CHECKS_DUAL_VAULT and _is_dual_vault_call(arguments)):
+            _enforce_acl(name, vault_path)
 
         if name == "ao_session_start":
             result = ao_session_start(vault_path)
@@ -1640,6 +1826,12 @@ def handle_call_tool(name: str, arguments: dict, profile: str | None = None) -> 
                 arguments.get("aliases"),
                 bool(arguments.get("dry_run", True)),
             )
+        elif name == "ao_delete":
+            result = ao_delete(arguments)
+        elif name == "ao_restore":
+            result = ao_restore(arguments)
+        elif name == "ao_trash":
+            result = ao_trash(arguments)
         elif name == "ao_as_of":
             result = ao_as_of(
                 arguments["when"], arguments["entity"], vault_path, arguments.get("valid_at")

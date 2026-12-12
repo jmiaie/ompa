@@ -29,7 +29,7 @@ Vault (human markdown)  ->  Palace (agent metadata)  ->  Temporal KG (SQLite fac
 - **Vault**: brain / work / org / perf layout. Every significant event is markdown a person can read and audit.
 - **Palace**: wings, rooms and drawers, with tunnels across wings. A structure over the vault that an agent can navigate.
 - **Knowledge graph**: subject, predicate, object triples with validity windows, so you can ask what was true at a point in time.
-- **25 MCP tools (8 listed by default) and a CLI (`ompa`)**: works with Claude Desktop, Cursor, Windsurf or any MCP host.
+- **28 MCP tools (8 listed by default) and a CLI (`ompa`)**: works with Claude Desktop, Cursor, Windsurf or any MCP host.
 - **Dual-vault isolation**: a shared team vault and personal notes, kept apart.
 
 Benchmark: on the full LongMemEval-S (n=470), OMPA's own measured R@5 is **0.979** with hybrid search and **0.970** with keyword-only search. These are retrieval metrics, not answer accuracy. Storage is verbatim, and local search has no per-query API cost. See [benchmarks/README.md](https://github.com/jmiaie/ompa/blob/main/benchmarks/README.md).

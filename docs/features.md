@@ -25,7 +25,7 @@ ao classify "We decided to go with Postgres over MySQL"
 # → MessageType.DECISION → vault/work/decisions/2026-05-07-postgres.md
 ```
 
-### MCP Server (25 Tools)
+### MCP Server (28 Tools)
 
 Plug directly into **Claude Desktop, Cursor, or Windsurf** with one command:
 
@@ -61,6 +61,12 @@ claude mcp add ompa -e OMPA_VAULT_PATH=/path/to/vault -- ao-mcp
 | `ao_audit_export` | Exportable JSON evidence bundle |
 | `ao_forget` | Right-to-erasure (dry run by default) |
 | `ao_as_of` | What the agent knew at time T |
+| `ao_delete` | Move one note to the vault's trash (restorable) |
+| `ao_restore` | Put a deleted note back where it was |
+| `ao_trash` | List deleted notes and their trash ids |
+
+`ao_delete`, `ao_restore` and `ao_trash` are in the `full` profile only. See
+[Delete, restore and the trash](guides/delete-and-trash.md).
 
 ### Audit Memory (opt-in)
 
@@ -115,6 +121,9 @@ ao validate          Validate vault structure
 ao rebuild-index     Rebuild the search indexes
 ao audit …           enable | verify | head | log | export | verify-bundle | keygen | as-of
 ao forget <subject>  Right-to-erasure with a tombstone in the audit chain
+ao delete <path>     Move a note to the trash
+ao restore <id>      Put a deleted note back
+ao trash …           (list) | empty               (deleted notes)
 ao retention …       add | list | apply | remove   (TTL rules)
 ao hold …            add | release                 (legal hold)
 ao acl …             init | show                   (vault access control)
@@ -143,8 +152,8 @@ Adapter install, usage and examples: [Framework integrations](guides/integration
 | Memory layers | **Vault + Palace + KG** | Palace + KG | Vault only |
 | Search | **Local BM25 + optional local embeddings (free)** | ChromaDB API | QMD (paid) |
 | Temporal KG | **SQLite ✓** | SQLite ✓ | ✗ |
-| MCP server | **25 tools** | 15 tools | ✗ |
-| CLI | **40 commands** | ✗ | ✗ |
+| MCP server | **28 tools** | 15 tools | ✗ |
+| CLI | **44 commands** | ✗ | ✗ |
 | Lifecycle hooks | **5** | 3 | 3 |
 | Message types | **15** | 15 | 5 |
 | Verbatim storage | **✓** | ✓ | ✗ |

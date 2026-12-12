@@ -108,6 +108,33 @@ ao write-note "We won the Acme contract" --tags win,enterprise
 ao write-note "Private notes" --vault personal  # Dual-vault
 ```
 
+### `ao delete`
+Move one note to the vault's trash. `ao restore` undoes it.
+
+```bash
+ao delete work/old-plan.md
+ao delete brain/diary.md --vault personal --shared-vault ./team --personal-vault ~/.private
+```
+
+### `ao restore`
+Put a deleted note back where it was. Refused when something now exists at that path.
+
+```bash
+ao restore t-1a2b3c4d
+```
+
+### `ao trash`
+List deleted notes, newest first. `ao trash empty` deletes them for good (admin; asks first,
+`--yes` skips the question, `--dry-run` only reports; notes under a legal hold are kept).
+
+```bash
+ao trash
+ao trash empty --dry-run
+ao trash empty t-1a2b3c4d --yes
+```
+
+See [Delete, restore and the trash](../guides/delete-and-trash.md).
+
 ## Knowledge graph
 
 ### `ao kg-query`
