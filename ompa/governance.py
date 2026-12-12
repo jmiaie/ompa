@@ -691,9 +691,133 @@ def _free_path(path: Path) -> Path:
     return candidate
 
 
-def plan_forget(gov: VaultGovernance, subject: str) -> dict:
-    """What forget() would touch in one vault (no changes)."""
+# Field names OMPA itself writes in note frontmatter, palace.json and session
+# logs (plus Obsidian's own frontmatter keys).  forget() leaves these names in
+# place and redacts their values: up to 1.3.0, forget("tags") turned every
+# "tags:" into "[REDACTED]:", which dropped every note's tags, and
+# forget("rooms") renamed palace.json's "rooms" field, which emptied every wing.
+_FIELD_NAMES = frozenset(
+    {
+        # frontmatter
+        "date", "tags", "vault", "wing", "room", "description", "imported_from",
+        "title", "aliases", "alias", "cssclasses", "type", "source", "created", "updated",
+        # palace.json
+        "wings", "tunnels", "name", "keywords", "rooms", "drawers", "halls", "hall",
+        "id", "wing_a", "wing_b", "hall_a", "hall_b", "connected", "room_data",
+        "room_count", "drawer_count", "tunnel_count", "wing_count",
+        "hall_facts", "hall_events", "hall_discoveries", "hall_preferences", "hall_advice",
+        # session logs
+        "session_id", "timestamp", "agent", "transcript_length", "transcript_excerpt",
+    }
+)  # fmt: skip
+
+_FRONTMATTER = re.compile(r"---[ \t]*\r?\n(.*?)(?:^|\n)---[ \t]*(?:\r?\n|$)", re.S)
+_KEY_LINE = re.compile(r"^(\s*(?:-\s+)?)([^\s:#'\"\[{][^:\n]*?)(\s*:)(?=\s|$)(.*)$")
+
+
+def _root_prefixes(roots) -> list[str]:
+    """Each vault root as text may hold it: as given and resolved, with a trailing separator."""
+    out: set[str] = set()
+    for r in roots:
+        for spelling in (Path(r), Path(r).resolve()):
+            out.add(str(spelling).rstrip(os.sep) + os.sep)
+    return sorted(out, key=len, reverse=True)
+
+
+def _sub_text(rx: re.Pattern, text: str, prefixes: list[str], whole_path: bool = False) -> str:
+    """``text`` with the subject redacted, except inside the folder that holds a vault.
+
+    A vault's own absolute path (in a drawer path, an ``imported_from`` value)
+    names where the vault lives, not the subject.  With ``whole_path``, a value
+    that is a path also keeps its file extension.
+    """
+    keep: list[tuple[int, int]] = []
+    for prefix in prefixes:
+        start = text.find(prefix)
+        while start != -1:
+            keep.append((start, start + len(prefix)))
+            start = text.find(prefix, start + 1)
+    if whole_path and os.path.isabs(text.strip("'\" ")):
+        cut = text.rfind("/") + 1 + _extension_start(text[text.rfind("/") + 1 :].rstrip("'\" "))
+        keep.append((cut, len(text)))
+    if not keep:
+        return rx.sub(REDACTION, text)
+    return rx.sub(
+        lambda m: m.group(0) if any(a <= m.start() < b for a, b in keep) else REDACTION, text
+    )
+
+
+def _redact_note_text(text: str, rx: re.Pattern, prefixes: list[str]) -> str:
+    """A note with the subject redacted: frontmatter field names stay, values and body do not."""
+    m = _FRONTMATTER.match(text)
+    if m is None:
+        return _sub_text(rx, text, prefixes)
+    lines = []
+    for line in m.group(1).split("\n"):
+        k = _KEY_LINE.match(line)
+        if k is None:
+            lines.append(_sub_text(rx, line, prefixes))
+            continue
+        lead, key, colon, value = k.groups()
+        if key.strip().lower() not in _FIELD_NAMES:
+            key = _sub_text(rx, key, prefixes)
+        lines.append(lead + key + colon + _sub_text(rx, value, prefixes, whole_path=True))
+    head = text[: m.start(1)] + "\n".join(lines) + text[m.end(1) : m.end()]
+    return head + _sub_text(rx, text[m.end() :], prefixes)
+
+
+def _redact_json(obj: Any, rx: re.Pattern, prefixes: list[str]) -> Any:
+    if isinstance(obj, str):
+        return _sub_text(rx, obj, prefixes, whole_path=True)
+    if isinstance(obj, list):
+        return [_redact_json(v, rx, prefixes) for v in obj]
+    if isinstance(obj, dict):
+        out: dict = {}
+        for k, v in obj.items():
+            if isinstance(k, str) and k.lower() not in _FIELD_NAMES:
+                k = _sub_text(rx, k, prefixes)
+                base, n = k, 2
+                while k in out:  # two names that redact alike stay two entries
+                    k, n = f"{base} {n}", n + 1
+            out[k] = _redact_json(v, rx, prefixes)
+        return out
+    return obj
+
+
+def _redact_file_text(path: Path, text: str, rx: re.Pattern, prefixes: list[str]) -> str:
+    """What forget() writes for a note, a JSON or JSONL file, or other text."""
+    suffix = path.suffix.lower()
+    if suffix == ".md":
+        return _redact_note_text(text, rx, prefixes)
+    try:
+        if suffix == ".json":
+            data = json.loads(text)
+            new = _redact_json(data, rx, prefixes)
+            return text if new == data else json.dumps(new, indent=2) + "\n" * text.endswith("\n")
+        if suffix == ".jsonl":
+            out = []
+            for line in text.splitlines(keepends=True):
+                body = line.strip()
+                if not body:
+                    out.append(line)
+                    continue
+                data = json.loads(body)
+                new = _redact_json(data, rx, prefixes)
+                out.append(line if new == data else json.dumps(new) + "\n" * line.endswith("\n"))
+            return "".join(out)
+    except ValueError:
+        pass  # not valid JSON: treated as text
+    return _sub_text(rx, text, prefixes)
+
+
+def plan_forget(gov: VaultGovernance, subject: str, roots=()) -> dict:
+    """What forget() would touch in one vault (no changes).
+
+    ``roots`` are the vault folders (this one and, in dual-vault mode, the
+    other) whose own paths are not mentions of the subject.
+    """
     rx = subject_regex(subject)
+    prefixes = _root_prefixes([gov.vault_path, *roots])
     delete, redact, rename, scrub = [], [], [], []
     for p in _iter_text_files(gov.vault_path):
         rel = gov.rel(p)
@@ -707,9 +831,9 @@ def plan_forget(gov: VaultGovernance, subject: str) -> dict:
                 continue
             if _path_hit(rx, rel):
                 rename.append(p)
-            elif rx.search(text):
+            elif _redact_file_text(p, text, rx, prefixes) != text:
                 redact.append(p)
-        elif rx.search(text):
+        elif _redact_file_text(p, text, rx, prefixes) != text:
             scrub.append(p)
     protected = [
         n
@@ -718,6 +842,7 @@ def plan_forget(gov: VaultGovernance, subject: str) -> dict:
     ]
     return {
         "rx": rx,
+        "prefixes": prefixes,
         "delete": delete,
         "redact": redact,
         "rename": rename,
@@ -731,8 +856,9 @@ def forget_vault(
 ) -> dict:
     """Erase ``subject`` from one vault.  See :meth:`ompa.Ompa.forget`."""
     gov.require("admin", "forget")
-    plan = plan_forget(gov, subject)
-    rx = plan["rx"]
+    roots = [v.vault_path for v in (ao.vault, getattr(ao, "personal_vault", None)) if v is not None]
+    plan = plan_forget(gov, subject, roots)
+    rx, prefixes = plan["rx"], plan["prefixes"]
     nonce = secrets.token_hex(16)
     primary = _subjects(subject)[0]
     commitment = sha256_hex(nonce + "\0" + primary.casefold())
@@ -767,7 +893,8 @@ def forget_vault(
         removed.append(key(p))
         p.unlink()
     for p in plan["redact"] + plan["scrub"]:
-        p.write_text(rx.sub(REDACTION, p.read_text(encoding="utf-8")), encoding="utf-8")
+        text = p.read_text(encoding="utf-8")
+        p.write_text(_redact_file_text(p, text, rx, prefixes), encoding="utf-8")
         if p in plan["redact"]:
             reindex.append(key(p))
     for p in plan["rename"]:
@@ -775,7 +902,7 @@ def forget_vault(
         # "Ada Lovelace review.md"); the second must not replace the first.
         new = _free_path(vault / _redact_path(gov.rel(p), rx))
         new.parent.mkdir(parents=True, exist_ok=True)
-        text = rx.sub(REDACTION, p.read_text(encoding="utf-8"))
+        text = _redact_file_text(p, p.read_text(encoding="utf-8"), rx, prefixes)
         removed.append(key(p))
         p.unlink()
         new.write_text(text, encoding="utf-8")
