@@ -48,7 +48,7 @@ Other clients: [Install](#install).
 [Install](#install) &nbsp;·&nbsp;
 [Benchmarks](#benchmarks) &nbsp;·&nbsp;
 [How it works](#how-it-works) &nbsp;·&nbsp;
-[MCP tools](#mcp-server-25-tools) &nbsp;·&nbsp;
+[MCP tools](#mcp-server-28-tools) &nbsp;·&nbsp;
 [Docs](https://jmiaie.github.io/ompa/)
 
 </div>
@@ -156,7 +156,7 @@ These forms were checked against each vendor's documentation on 2026-12-11. If a
 
 </details>
 
-**Tool profile.** The server lists a `core` set of 8 memory tools by default (`ao_session_start`, `ao_search`, `ao_retrieve`, `ao_write`, `ao_kg_query`, `ao_kg_add`, `ao_status`, `ao_forget`). Add `--profile full`, or set `OMPA_MCP_PROFILE=full`, for every tool. See [MCP server](#mcp-server-25-tools).
+**Tool profile.** The server lists a `core` set of 8 memory tools by default (`ao_session_start`, `ao_search`, `ao_retrieve`, `ao_write`, `ao_kg_query`, `ao_kg_add`, `ao_status`, `ao_forget`). Add `--profile full`, or set `OMPA_MCP_PROFILE=full`, for every tool. See [MCP server](#mcp-server-28-tools).
 
 **Local models.** llama.cpp, LM Studio, Jan, Open WebUI and Ollama: setup, what was run and how small models did with the core tools are in the [local models guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/local-models.md). On 1.3.0, start the server from inside the vault folder; that page explains why. Release 1.3.1 removed the cause; if `uvx` already downloaded 1.3.0, run `uvx --from ompa@latest ompa-mcp` once or pin `ompa==1.3.1`.
 
@@ -208,7 +208,7 @@ OMPA stores what was said, verbatim, and searches it locally. On the same 30 Lon
   LangMem and 438 s for Graphiti. A search takes about 25 ms.
 - **Citable and auditable.** Search results carry path, line span and content hash; the opt-in audit log is
   hash-chained and tamper-evident.
-- **Any agent.** Python API, CLI and a 25-tool MCP server for Claude Code, Codex, Gemini CLI, OpenClaw or your own
+- **Any agent.** Python API, CLI and a 28-tool MCP server for Claude Code, Codex, Gemini CLI, OpenClaw or your own
   agent.
 
 <picture>
@@ -271,9 +271,9 @@ Layer diagram and package layout: [docs/architecture.md](https://github.com/jmia
 
 Every feature in detail, the CLI reference, the framework table and a comparison with MemPalace and obsidian-mind: [docs/features.md](https://github.com/jmiaie/ompa/blob/main/docs/features.md).
 
-## MCP server (25 tools)
+## MCP server (28 tools)
 
-The server registers 25 tools. By default it lists the 8 tools of the `core` profile; start it with `--profile full` (or set `OMPA_MCP_PROFILE=full`) for all of them. Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`), so clients can auto-approve read-only tools. The table of every tool is in [docs/features.md](https://github.com/jmiaie/ompa/blob/main/docs/features.md#mcp-server-25-tools); profiles, the vault path rules and client setup are in the [MCP guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md#tool-profiles).
+The server registers 28 tools. By default it lists the 8 tools of the `core` profile; start it with `--profile full` (or set `OMPA_MCP_PROFILE=full`) for all of them. Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`), so clients can auto-approve read-only tools. Deleting a note (`ao_delete`, full profile only) moves it to a trash it can be restored from (`ao_restore`, `ao_trash`); see [Delete, restore and the trash](https://github.com/jmiaie/ompa/blob/main/docs/guides/delete-and-trash.md). The table of every tool is in [docs/features.md](https://github.com/jmiaie/ompa/blob/main/docs/features.md#mcp-server-28-tools); profiles, the vault path rules and client setup are in the [MCP guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md#tool-profiles).
 
 ## CLI
 
@@ -285,6 +285,8 @@ ompa write-note <txt>  Write a note to the vault
 ompa search <query>    Hybrid search (keyword-only without a semantic extra)
 ompa kg-query <entity> Query the knowledge graph
 ompa wrap-up           Session summary and save
+ompa delete <path>     Move a note to the trash (ompa restore <id> undoes it)
+ompa trash             List deleted notes (ompa trash empty deletes them for good)
 ```
 
 `ao` is the same CLI under its older name. The full command list is in [docs/features.md](https://github.com/jmiaie/ompa/blob/main/docs/features.md#cli-reference) and the [CLI reference](https://github.com/jmiaie/ompa/blob/main/docs/api/cli.md).
