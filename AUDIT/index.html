@@ -863,6 +863,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guides/delete-and-trash/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Delete, restore and the trash
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guides/dual-vault/" class="md-nav__link">
         
   
@@ -1880,7 +1908,15 @@ and attestation depend on your whole system, your processes and an assessor.</p>
 <tbody>
 <tr>
 <td><code>note.write</code> / <code>note.edit</code> / <code>note.delete</code></td>
-<td><code>write()</code>, <code>update_brain()</code>, <code>export_to_shared()</code>, <code>import_to_personal()</code>, <code>delete_note()</code></td>
+<td><code>write()</code>, <code>update_brain()</code>, <code>export_to_shared()</code>, <code>import_to_personal()</code>, <code>delete_note()</code> (with the trash id and the note's SHA-256)</td>
+</tr>
+<tr>
+<td><code>note.restore</code></td>
+<td><code>restore_note()</code> put a deleted note back from the trash</td>
+</tr>
+<tr>
+<td><code>trash.purge</code> / <code>trash.forget</code></td>
+<td><code>empty_trash()</code> or retention removed trash entries; <code>forget()</code> erased or renamed some (with the tombstone's <code>subject_commitment</code>)</td>
 </tr>
 <tr>
 <td><code>note.observed</code></td>
@@ -2131,11 +2167,16 @@ Run it from cron or CI; nothing expires automatically in the background.</p>
 <li>The matching audit entry bodies are redacted, the <code>retention.apply</code>
   tombstone is appended, and all SQLite files are vacuumed.</li>
 <li>Held items are skipped and reported.</li>
+<li>Deleted notes in the trash (<code>.palace/trash/</code>) are aged and matched the same
+  way, by the path and tags they had, and removed from the trash
+  (<code>trash.purge</code>, reason <code>retention</code>); the receipt's <code>trash</code> field lists them.</li>
 </ul>
 <p><strong>Legal hold</strong>: <code>add_legal_hold(value, kind="subject"|"path"|"tag",
 reason=…)</code>. A covered note cannot be deleted, overwritten, expired or erased.
 Blocked attempts raise <code>LegalHoldError</code> and are logged (<code>hold.blocked</code>,
-<code>forget.blocked</code>). Release with <code>remove_policy(hold_id)</code>. Holds do <strong>not</strong>
+<code>forget.blocked</code>). A note deleted to the trash before a hold covered it stays
+in the trash until the hold is released: <code>empty_trash()</code> and retention skip
+it, <code>forget()</code> is blocked by it, and <code>restore_note()</code> can still bring it back. Release with <code>remove_policy(hold_id)</code>. Holds do <strong>not</strong>
 stop new notes being written.</p>
 <p><strong>Right to erasure</strong>: <code>forget(subject | [subject, alias, …])</code>. Requires <code>admin</code>;
 blocked by a covering hold. Matching is whole-word and case-insensitive; spaces,
@@ -2158,6 +2199,13 @@ blocked by a covering hold. Matching is whole-word and case-insensitive; spaces,
    alone does not reveal it.</li>
 <li>Runs <code>VACUUM</code> with <code>secure_delete</code> and truncates the WAL of every SQLite
    file, so no deleted bytes remain in the database files.</li>
+<li>Treats notes in the trash (<code>.palace/trash/</code>, see
+   <a href="../guides/delete-and-trash/">Delete, restore and the trash</a>) as it treats
+   live notes: their text is redacted, a trashed note named after the subject
+   is erased with its trash entry, and a path that names the subject is
+   renamed, so a later <code>restore_note()</code> brings back the redacted note. The
+   receipt's <code>trash</code> field counts them; a <code>trash.forget</code> entry records the
+   change. A legal hold on a trashed note blocks the erasure.</li>
 </ol>
 <p>It returns one receipt per vault. <code>forget(..., dry_run=True)</code> (the default for
 <code>ao_forget</code>) changes nothing and returns the same counts the real call would:</p>
@@ -2249,9 +2297,9 @@ the vault with their own tools.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>search</code>, <code>get_brain_note</code>, <code>kg_query</code>/<code>timeline</code>, <code>as_of</code>, <code>audit_verify</code>/<code>head</code>/<code>export</code>, <code>policies</code></td>
-<td><code>write</code>, <code>update_brain</code>, <code>delete_note</code>, <code>kg_add</code>/<code>invalidate</code>, <code>kg_populate</code>, <code>sync</code>, <code>rebuild_index</code>, <code>post_tool</code> (raises after the fact)</td>
-<td><code>forget</code>, <code>apply_retention</code>, holds, retention rules, <code>set_acl</code>, <code>enable_audit</code></td>
+<td><code>search</code>, <code>get_brain_note</code>, <code>kg_query</code>/<code>timeline</code>, <code>as_of</code>, <code>audit_verify</code>/<code>head</code>/<code>export</code>, <code>policies</code>, <code>list_trash</code></td>
+<td><code>write</code>, <code>update_brain</code>, <code>delete_note</code>, <code>restore_note</code>, <code>kg_add</code>/<code>invalidate</code>, <code>kg_populate</code>, <code>sync</code>, <code>rebuild_index</code>, <code>post_tool</code> (raises after the fact)</td>
+<td><code>forget</code>, <code>apply_retention</code>, <code>empty_trash</code>, holds, retention rules, <code>set_acl</code>, <code>enable_audit</code></td>
 </tr>
 </tbody>
 </table>

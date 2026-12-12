@@ -681,10 +681,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#mcp-server-25-tools" class="md-nav__link">
+  <a href="#mcp-server-28-tools" class="md-nav__link">
     <span class="md-ellipsis">
       
-        MCP Server (25 Tools)
+        MCP Server (28 Tools)
       
     </span>
   </a>
@@ -990,6 +990,34 @@
     
   
     MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/delete-and-trash/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Delete, restore and the trash
   
 
     
@@ -1608,10 +1636,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#mcp-server-25-tools" class="md-nav__link">
+  <a href="#mcp-server-28-tools" class="md-nav__link">
     <span class="md-ellipsis">
       
-        MCP Server (25 Tools)
+        MCP Server (28 Tools)
       
     </span>
   </a>
@@ -1744,7 +1772,7 @@
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>ao<span class="w"> </span>classify<span class="w"> </span><span class="s2">"We decided to go with Postgres over MySQL"</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="c1"># → MessageType.DECISION → vault/work/decisions/2026-05-07-postgres.md</span>
 </code></pre></div>
-<h3 id="mcp-server-25-tools">MCP Server (25 Tools)<a class="headerlink" href="#mcp-server-25-tools" title="Permanent link">&para;</a></h3>
+<h3 id="mcp-server-28-tools">MCP Server (28 Tools)<a class="headerlink" href="#mcp-server-28-tools" title="Permanent link">&para;</a></h3>
 <p>Plug directly into <strong>Claude Desktop, Cursor, or Windsurf</strong> with one command:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>claude<span class="w"> </span>mcp<span class="w"> </span>add<span class="w"> </span>ompa<span class="w"> </span>--<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>ompa.mcp_server
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="c1"># or pin the vault with the installed console script</span>
@@ -1854,8 +1882,22 @@
 <td><code>ao_as_of</code></td>
 <td>What the agent knew at time T</td>
 </tr>
+<tr>
+<td><code>ao_delete</code></td>
+<td>Move one note to the vault's trash (restorable)</td>
+</tr>
+<tr>
+<td><code>ao_restore</code></td>
+<td>Put a deleted note back where it was</td>
+</tr>
+<tr>
+<td><code>ao_trash</code></td>
+<td>List deleted notes and their trash ids</td>
+</tr>
 </tbody>
 </table>
+<p><code>ao_delete</code>, <code>ao_restore</code> and <code>ao_trash</code> are in the <code>full</code> profile only. See
+<a href="../guides/delete-and-trash/">Delete, restore and the trash</a>.</p>
 <h3 id="audit-memory-opt-in">Audit Memory (opt-in)<a class="headerlink" href="#audit-memory-opt-in" title="Permanent link">&para;</a></h3>
 <p>Tamper-evident, hash-chained audit log of every memory mutation, with Merkle
 checkpoints, optional Ed25519/HMAC signing and exportable evidence bundles.
@@ -1898,9 +1940,12 @@ non-guarantees, migration and a compliance mapping (supports, not certifies).</p
 <a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a>ao rebuild-index     Rebuild the search indexes
 <a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a>ao audit …           enable | verify | head | log | export | verify-bundle | keygen | as-of
 <a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a>ao forget &lt;subject&gt;  Right-to-erasure with a tombstone in the audit chain
-<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>ao retention …       add | list | apply | remove   (TTL rules)
-<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a>ao hold …            add | release                 (legal hold)
-<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>ao acl …             init | show                   (vault access control)
+<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>ao delete &lt;path&gt;     Move a note to the trash
+<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a>ao restore &lt;id&gt;      Put a deleted note back
+<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>ao trash …           (list) | empty               (deleted notes)
+<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a>ao retention …       add | list | apply | remove   (TTL rules)
+<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a>ao hold …            add | release                 (legal hold)
+<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a>ao acl …             init | show                   (vault access control)
 </code></pre></div>
 <h2 id="framework-compatibility">Framework Compatibility<a class="headerlink" href="#framework-compatibility" title="Permanent link">&para;</a></h2>
 <table>
@@ -1983,13 +2028,13 @@ non-guarantees, migration and a compliance mapping (supports, not certifies).</p
 </tr>
 <tr>
 <td>MCP server</td>
-<td><strong>25 tools</strong></td>
+<td><strong>28 tools</strong></td>
 <td>15 tools</td>
 <td>✗</td>
 </tr>
 <tr>
 <td>CLI</td>
-<td><strong>40 commands</strong></td>
+<td><strong>44 commands</strong></td>
 <td>✗</td>
 <td>✗</td>
 </tr>

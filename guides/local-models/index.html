@@ -863,6 +863,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../delete-and-trash/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Delete, restore and the trash
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../dual-vault/" class="md-nav__link">
         
   
@@ -2200,7 +2228,7 @@
 </ul>
 <h2 id="context">Context<a class="headerlink" href="#context" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Tool list size.</strong> A first request with the 8 core tools: 1,754 prompt tokens with Qwen2.5's template and 2,143 with Llama 3.2's, of which the one-line question is a few tokens. The <code>full</code> profile (25 tools) was not measured with a local model; expect it to need more context.</li>
+<li><strong>Tool list size.</strong> A first request with the 8 core tools: 1,754 prompt tokens with Qwen2.5's template and 2,143 with Llama 3.2's, of which the one-line question is a few tokens. The <code>full</code> profile (28 tools) was not measured with a local model; expect it to need more context.</li>
 <li><strong>Results carry citations.</strong> Each <code>ao_search</code> hit includes a citation block (path, line range, hash, dates), which is useful and also costs tokens. <code>ao_retrieve</code> caps what it returns (3 hits, 4,000 characters in total by default).</li>
 </ul>
 <h2 id="python-frameworks-instead-of-mcp">Python frameworks instead of MCP<a class="headerlink" href="#python-frameworks-instead-of-mcp" title="Permanent link">&para;</a></h2>

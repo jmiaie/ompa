@@ -16,7 +16,7 @@
         <link rel="prev" href="../hooks/">
       
       
-        <link rel="next" href="../dual-vault/">
+        <link rel="next" href="../delete-and-trash/">
       
       
         
@@ -1065,6 +1065,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../delete-and-trash/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Delete, restore and the trash
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../dual-vault/" class="md-nav__link">
         
   
@@ -1804,7 +1832,7 @@
 
 
 <h1 id="mcp-server">MCP Server<a class="headerlink" href="#mcp-server" title="Permanent link">&para;</a></h1>
-<p>OMPA exposes all of its capabilities as an MCP (Model Context Protocol) server with 25 tools. This lets Claude Desktop, Cursor, Windsurf, and any MCP-compatible client access your vault directly — no code changes needed.</p>
+<p>OMPA exposes all of its capabilities as an MCP (Model Context Protocol) server with 28 tools. This lets Claude Desktop, Cursor, Windsurf, and any MCP-compatible client access your vault directly, with no code changes.</p>
 <h2 id="setup">Setup<a class="headerlink" href="#setup" title="Permanent link">&para;</a></h2>
 <h3 id="claude-desktop">Claude Desktop<a class="headerlink" href="#claude-desktop" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>claude<span class="w"> </span>mcp<span class="w"> </span>add<span class="w"> </span>ompa<span class="w"> </span>--<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>ompa.mcp_server
@@ -1909,7 +1937,7 @@ and in <code>brain/</code> when the classifier cannot place it. <code>thinking/<
 space that search leaves out, so <code>ao_write</code> never chooses it; before 1.2.1 it
 did, for most plain statements, and those notes could not be found again.</p>
 <h2 id="available-tools">Available tools<a class="headerlink" href="#available-tools" title="Permanent link">&para;</a></h2>
-<p>The server registers 25 tools; the default <code>core</code> profile lists 8 of them (see <a href="#tool-profiles">Tool profiles</a>). Names and descriptions are in the <a href="../../features/#mcp-server-25-tools">feature reference</a>. Session end is <code>ao_wrap_up</code> (in the <code>full</code> profile). <code>ao_retrieve</code> searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). <code>ao_search</code> and <code>ao_retrieve</code> take <code>time_expand</code> (default false). Set <code>OMPA_TIME_EXPAND=1</code> or <code>OMPA_CONTEXTUAL_INDEX=1</code> on the server to opt in for every call.</p>
+<p>The server registers 28 tools; the default <code>core</code> profile lists 8 of them (see <a href="#tool-profiles">Tool profiles</a>). Names and descriptions are in the <a href="../../features/#mcp-server-28-tools">feature reference</a>. Session end is <code>ao_wrap_up</code> (in the <code>full</code> profile). <code>ao_retrieve</code> searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). <code>ao_search</code> and <code>ao_retrieve</code> take <code>time_expand</code> (default false). Set <code>OMPA_TIME_EXPAND=1</code> or <code>OMPA_CONTEXTUAL_INDEX=1</code> on the server to opt in for every call.</p>
 <h2 id="tool-profiles">Tool profiles<a class="headerlink" href="#tool-profiles" title="Permanent link">&para;</a></h2>
 <p>The server lists one of two tool sets:</p>
 <table>
@@ -1929,11 +1957,11 @@ did, for most plain statements, and those notes could not be found again.</p>
 <tr>
 <td><code>full</code></td>
 <td>All tools</td>
-<td>Everything in <code>core</code>, plus the palace, audit, dual-vault, sync and maintenance tools</td>
+<td>Everything in <code>core</code>, plus the palace, audit, dual-vault, sync and maintenance tools, and deleting and restoring notes (<code>ao_delete</code>, <code>ao_restore</code>, <code>ao_trash</code>; see <a href="../delete-and-trash/">Delete, restore and the trash</a>)</td>
 </tr>
 </tbody>
 </table>
-<p>A smaller list means fewer tool descriptions in the model's context on every turn. Measured on 2026-12-11, the <code>tools/list</code> result as the server sends it was 6,723 bytes for <code>core</code> and 16,188 bytes for <code>full</code>.</p>
+<p>A smaller list means fewer tool descriptions in the model's context on every turn. Measured on 2026-12-11, the <code>tools/list</code> result as the server sends it was 6,723 bytes for <code>core</code> and 16,188 bytes for <code>full</code>. The three trash tools added later (<code>ao_delete</code>, <code>ao_restore</code>, <code>ao_trash</code>) make the <code>full</code> list about 5.9 KB longer (measured as the JSON of <code>handle_list_tools("full")</code>: 36,347 to 42,208 bytes) and leave <code>core</code> unchanged.</p>
 <p>Pick the profile with a flag or an environment variable. The flag wins:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>ompa-mcp<span class="w">                       </span><span class="c1"># core</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>ompa-mcp<span class="w"> </span>--profile<span class="w"> </span>full<span class="w">        </span><span class="c1"># every tool</span>
@@ -1955,8 +1983,8 @@ did, for most plain statements, and those notes could not be found again.</p>
 <p>Every tool in <code>tools/list</code> carries MCP <code>annotations</code>. Annotations were added to MCP in protocol version 2025-03-26, and this server still reports 2024-11-05, so some clients may ignore them. Clients that read them can, for example, auto-approve read-only tools:</p>
 <ul>
 <li><code>readOnlyHint: true</code> for every tool that needs <code>read</code> permission (<code>TOOL_PERMS</code> in <code>ompa/mcp_server.py</code>) except <code>ao_session_start</code>, which fills an empty knowledge graph from the vault's notes. The read-only tools never change a note or a fact. They may build or refresh the search index, and <code>ao_audit_export</code> records the export in the audit chain.</li>
-<li><code>destructiveHint: true</code> for the write tools that can replace or remove existing data: <code>ao_write</code> (it rewrites a note when <code>file_path</code> names an existing one), <code>ao_export</code> and <code>ao_import</code> (they replace a note of the same name in the other vault), <code>ao_kg_add</code> (with <code>supersede: true</code> it closes the subject's other current values; <code>ao_kg_query</code> with <code>include_superseded</code> still shows them), <code>ao_sync</code> (rebuilding the palace resets the rooms of each wing it finds), and <code>ao_forget</code>. <code>ao_session_start</code>, <code>ao_kg_populate</code>, <code>ao_palace_tunnel</code>, <code>ao_wrap_up</code> and <code>ao_init</code> carry <code>destructiveHint: false</code>.</li>
-<li><code>idempotentHint: false</code> for <code>ao_write</code>, <code>ao_export</code>, <code>ao_import</code>, <code>ao_kg_add</code> and <code>ao_forget</code>. The same arguments are not a no-op: a write replaces the note, an export or import replaces the copy in the other vault, <code>ao_kg_add</code> with <code>valid_from</code> omitted starts the fact today (a later call opens another interval), and <code>ao_forget</code> erases. Every other tool, including <code>ao_sync</code>, converges: calling it again leaves notes and current facts as the first call left them.</li>
+<li><code>destructiveHint: true</code> for the write tools that can replace or remove existing data: <code>ao_write</code> (it rewrites a note when <code>file_path</code> names an existing one), <code>ao_export</code> and <code>ao_import</code> (they replace a note of the same name in the other vault), <code>ao_kg_add</code> (with <code>supersede: true</code> it closes the subject's other current values; <code>ao_kg_query</code> with <code>include_superseded</code> still shows them), <code>ao_sync</code> (rebuilding the palace resets the rooms of each wing it finds), <code>ao_forget</code>, and <code>ao_delete</code> (it takes a note out of the vault, into the trash). <code>ao_session_start</code>, <code>ao_kg_populate</code>, <code>ao_palace_tunnel</code>, <code>ao_wrap_up</code>, <code>ao_init</code> and <code>ao_restore</code> (it puts a note back only where nothing is in its way) carry <code>destructiveHint: false</code>.</li>
+<li><code>idempotentHint: false</code> for <code>ao_write</code>, <code>ao_export</code>, <code>ao_import</code>, <code>ao_kg_add</code> and <code>ao_forget</code>. The same arguments are not a no-op: a write replaces the note, an export or import replaces the copy in the other vault, <code>ao_kg_add</code> with <code>valid_from</code> omitted starts the fact today (a later call opens another interval), and <code>ao_forget</code> erases. Every other tool, including <code>ao_sync</code>, converges: calling it again leaves notes and current facts as the first call left them. A second <code>ao_delete</code> of the same path, or <code>ao_restore</code> of the same trash id, finds nothing and changes nothing.</li>
 <li><code>openWorldHint: false</code> for every tool. The MCP tools work on the local vault only; <code>ao_sync</code> over MCP rebuilds local indexes and does not push to a remote.</li>
 <li><code>title</code>: a short display name, longer than the tool's name.</li>
 </ul>
