@@ -1683,7 +1683,13 @@ against dated notes; that switch is off because it hurt retrieval (below).</p>
 date - including the month name - to the keyword index only. The note file is not modified.</p>
 <p><code>retrieve</code> reads at most 5 hits, 4000 characters each, 12000 in total. The MCP tool is <code>ao_retrieve</code>.
 <code>ao_kg_add(..., supersede=True)</code> closes other open values of the same subject and predicate.
-<code>ao_kg_query(..., include_superseded=True)</code> returns those closed intervals with <code>superseded: true</code>.</p>
+<code>ao_kg_query(..., include_superseded=True)</code> returns those closed intervals with <code>superseded: true</code>.
+Intervals are whole days and include both ends. A closed value ends on the day before the new value
+starts. A value that started on that same day has no day left, so supersede removes it instead of
+storing an end date before its start date; the audit log (when on) keeps the original assertion.
+Dates (<code>valid_from</code>, <code>as_of</code>, <code>valid_at</code>) must be <code>YYYY-MM-DD</code>; any other form is an error.
+<code>ao_kg_query</code> matches entity names exactly. When no fact names the entity, it tries the name with
+letter case ignored, and otherwise lists up to 5 entity names that contain it as <code>suggestions</code>.</p>
 <p><strong>Measured</strong> (LongMemEval-S, n=470, keyword only, flags off vs on; hybrid was not re-run). Default
 keyword top-10 lists are identical to the pre-change run on all 470 questions. R@5 stays <strong>0.970</strong>.
 With session dates in frontmatter, <code>time_expand</code> plus contextual indexing moves keyword R@5 from
