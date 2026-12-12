@@ -1,6 +1,8 @@
-# LongMemEval-S after the smoke-test fixes (#59), n=470
+# LongMemEval-S on the 1.4.0 search code (after #59), n=470
 
-Measured 2026-12-12 on `main` at d88443d (ompa 1.3.1 plus #59), the same harness and settings as
+Measured 2026-12-12 on `main` at d88443d, the code released as 1.4.0 (the release commit
+961670a changed no OMPA code, only version numbers, docs and release metadata), with the same
+harness and settings as
 `../2026-12-11-semantic-lite/`: `benchmarks/longmemeval_s.py run --semantic-backend lite`, one
 fresh vault per question, top-10 notes per mode, 470 non-abstention questions, bootstrap 95% CIs
 (B=10,000, seed 20261020), CPU only, no LLM calls. Dataset: `longmemeval_s_cleaned.json` from
