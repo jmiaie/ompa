@@ -140,12 +140,88 @@ def test_sweep_removes_idle_sandboxes_and_makes_room_only_from_idle_ones(app, mo
     assert app._boxes() == []
 
 
-def test_page_builds_with_private_endpoints(app):
+MCP_NAMES = {
+    "start_sandbox",
+    "remember",
+    "search_memory",
+    "add_fact",
+    "query_facts",
+    "verify_audit",
+    "simulate_tamper",
+    "forget",
+    "read_vault",
+    "delete_sandbox",
+}
+
+
+def test_buttons_are_private_and_only_the_agent_tools_are_public(app):
+    # Every public endpoint becomes an MCP tool, so the public set is exactly the ten sandbox tools.
     config = app.app.get_config_file()
-    assert {d.get("api_visibility") for d in config["dependencies"]} == {"private"}
+    deps = config["dependencies"]
+    public = {d.get("api_name") for d in deps if d.get("api_visibility") == "public"}
+    assert public == MCP_NAMES
+    assert {d.get("api_visibility") for d in deps if d.get("api_name") not in MCP_NAMES} == {
+        "private"
+    }
+    # The page's own handlers keep their names; the tools are separate functions.
+    assert app.remember is not app.tool_remember and app.forget is not app.tool_forget
 
 
-def test_page_is_not_server_side_rendered():
+def test_page_is_not_server_side_rendered_and_serves_mcp():
     # On a Space, Gradio's server-side rendering gave a blank page; see space/DEPLOY.md.
-    source = (Path(__file__).resolve().parent.parent / "space" / "app.py").read_text(encoding="utf-8")
-    assert "app.launch(ssr_mode=False)" in source
+    source = (Path(__file__).resolve().parent.parent / "space" / "app.py").read_text(
+        encoding="utf-8"
+    )
+    assert "app.launch(ssr_mode=False, mcp_server=True)" in source
+
+
+def test_mcp_tool_schema_shows_sandbox_id_not_internals(app):
+    import inspect
+
+    params = list(inspect.signature(app.tool_remember).parameters)
+    assert params == ["sandbox_id", "text"]
+    assert list(inspect.signature(app.tool_start_sandbox).parameters) == []
+
+
+def test_mcp_sandboxes_are_separate_and_named_only_by_their_id(app):
+    import json
+
+    a = json.loads(app.tool_start_sandbox())["sandbox_id"]
+    b = json.loads(app.tool_start_sandbox())["sandbox_id"]
+    assert a != b and len(a) == 32
+    app.tool_remember(a, "Agent A plans a tangerine launch.")
+    assert json.loads(app.tool_search_memory(b, "tangerine launch"))["hits"] == []
+    assert json.loads(app.tool_search_memory(a, "tangerine launch"))["hits"]
+    assert "tangerine" not in app.tool_read_vault(b)
+    for bad in ("", "0" * 32, "../../etc", "sandbox-" + a, a + "0", None):
+        with pytest.raises(app.gr.Error):
+            app.tool_read_vault(bad)
+    app.tool_delete_sandbox(b)
+    with pytest.raises(app.gr.Error, match="start_sandbox"):
+        app.tool_read_vault(b)
+
+
+def test_mcp_tools_run_the_four_examples_and_keep_the_budget(app):
+    import json
+
+    s = json.loads(app.tool_start_sandbox())["sandbox_id"]
+    hit = json.loads(app.tool_search_memory(s, app.demo.QUESTION))["hits"][0]
+    assert hit["path"] == app.demo.TAMPERED_NOTE and hit["matches_audit"] is True
+    app.tool_add_fact(s, "Checkout", "owned_by", "Sam Okafor", "2026-03-03")
+    app.tool_add_fact(s, "Checkout", "owned_by", "Leo Brandt", "2026-09-01", True)
+    june = json.loads(app.tool_query_facts(s, "Checkout", "2026-06-01"))["facts"]
+    assert [f["object"] for f in june] == ["Sam Okafor"]
+    with pytest.raises(app.gr.Error):
+        app.tool_query_facts(s, "Checkout", "June")
+    assert json.loads(app.tool_simulate_tamper(s))["sample_decision_matches_audit"] is False
+    assert json.loads(app.tool_verify_audit(s))["changed_outside_ompa"]
+    assert not json.loads(app.tool_simulate_tamper(s, True))["changed_outside_ompa"]
+    assert json.loads(app.tool_forget(s, app.demo.CUSTOMER))["dry_run"] is True
+    done = json.loads(app.tool_forget(s, app.demo.CUSTOMER, True))
+    assert done["erased"] and done["search_hits_after"] == 0 and done["chain_ok"]
+    with pytest.raises(app.gr.Error):
+        app.tool_forget(s, "---", True)
+    for i in range(app.MAX_WRITES - 3):
+        app.tool_remember(s, f"note {i}")
+    with pytest.raises(app.gr.Error, match="changes"):
+        app.tool_remember(s, "one too many")

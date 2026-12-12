@@ -27,6 +27,7 @@ Four things to try: remember something and find it again with the file and line 
 - A sandbox is deleted about 30 minutes after you last use it, or at once when you press Reset. Closing the tab does not delete it sooner. Nothing is kept after that.
 - Each sandbox takes 20 changes (notes, facts and erasures) and 600 characters per note or question. When every sandbox is in use, the page asks new visitors to try again in a few minutes.
 - This is a public demo server. Please do not type anything private.
+- Agents can use it too: the Space is an MCP server at `https://jmiaie-ompa-demo.hf.space/gradio_api/mcp/`. An agent calls `start_sandbox` and passes the id it gets to the other tools, so each agent has its own sandbox with the same limits. For Claude Code: `claude mcp add --transport http ompa-demo https://jmiaie-ompa-demo.hf.space/gradio_api/mcp/`.
 - The sample memories are invented and were written for this demo (MIT license).
 
 Run the same examples in a terminal: `uvx --from git+https://github.com/jmiaie/ompa ompa demo`.

@@ -10,15 +10,27 @@ memories of ``ompa demo``. Nothing is shared between visitors:
 * a sandbox is deleted about 30 minutes after its last use by a sweep that
   runs every few minutes, at once on Reset, and at startup.
 
+The page is also an MCP server (``launch(mcp_server=True)``) at
+``https://jmiaie-ompa-demo.hf.space/gradio_api/mcp/``. Gradio runs that
+server without sessions, so an agent cannot use the browser's ``gr.State``.
+Instead the agent calls ``start_sandbox``, which makes the same kind of
+throwaway sandbox and returns its id, and passes that id to every other tool.
+The id is a random 128-bit value made on the server and is the only way to
+reach a sandbox. A tool refuses an id that does not name a live sandbox; it
+never creates or opens any other folder. MCP sandboxes share the limits, the
+sweep and the 150-sandbox cap with browser visitors.
+
 The steps are the functions of ``ompa.demo``, so this page and the terminal
 demo cannot drift apart. No model is called and nothing is sent anywhere.
 
-Run it locally:  pip install "gradio==6.33.0" -r requirements.txt && python app.py
+Run it locally:  pip install "gradio[mcp]==6.33.0" -r requirements.txt && python app.py
 """
 
 from __future__ import annotations
 
 import functools
+import inspect
+import json
 import os
 import re
 import shutil
@@ -416,6 +428,390 @@ def forget(session, name, really):
 
 
 # ---------------------------------------------------------------------------
+# MCP tools.  Gradio lists each function given to gr.api as a tool, with the
+# docstring as its description, so the docstrings are written for an agent
+# that has never seen this page.  Gradio's MCP server keeps no session, so a
+# sandbox is named by the id start_sandbox returns (see the module docstring).
+# ---------------------------------------------------------------------------
+
+_SID = re.compile(r"\A[0-9a-f]{32}\Z")
+_mcp_writes: dict[
+    str, int
+] = {}  # changes made by each MCP sandbox (lost on restart, like the sandboxes)
+_box_locks: dict[str, threading.Lock] = {}  # one call at a time per sandbox
+
+NO_SANDBOX = (
+    "No live sandbox has that id. Sandboxes are deleted about 30 minutes after their last use, "
+    "and all of them when the server restarts. Call start_sandbox for a new one."
+)
+
+
+def _json(value) -> str:
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def _sid_path(sandbox_id: str | None) -> tuple[str, Path]:
+    sid = (sandbox_id or "").strip().lower()
+    if not _SID.match(sid):
+        raise gr.Error("sandbox_id must be the 32-character id that start_sandbox returned.")
+    path = BASE / f"{_ID}{sid}"
+    if not path.is_dir() or path.is_symlink():
+        _mcp_writes.pop(sid, None)
+        raise gr.Error(NO_SANDBOX)
+    return sid, path
+
+
+def _in_sandbox(fn):
+    """Run *fn(sid, ao, ...)* in the caller's sandbox, one call at a time per sandbox."""
+
+    @functools.wraps(fn)
+    def run(sandbox_id, *args, **kwargs):
+        sid, path = _sid_path(sandbox_id)
+        with _box_locks.setdefault(sid, threading.Lock()):
+            if not path.is_dir():
+                raise gr.Error(NO_SANDBOX)
+            os.utime(path)  # mark it as in use for the sweep
+            return fn(sid, demo.open_vault(path), *args, **kwargs)
+
+    # Gradio builds the tool's input schema from the signature: show sandbox_id, not (sid, ao).
+    params = list(inspect.signature(fn).parameters.values())[2:]
+    sandbox = inspect.Parameter(
+        "sandbox_id", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=str
+    )
+    run.__signature__ = inspect.Signature([sandbox, *params], return_annotation=str)
+    run.__annotations__ = {
+        "sandbox_id": str,
+        **{k: v for k, v in fn.__annotations__.items() if k not in ("sid", "ao")},
+    }
+    del run.__wrapped__
+    return run
+
+
+def _mcp_spend(sid: str) -> None:
+    used = _mcp_writes.get(sid, 0)
+    if used >= MAX_WRITES:
+        raise gr.Error(
+            f"This sandbox has used its {MAX_WRITES} changes. Call start_sandbox for a fresh one."
+        )
+    _mcp_writes[sid] = used + 1
+
+
+def _left(sid: str) -> int:
+    return MAX_WRITES - _mcp_writes.get(sid, 0)
+
+
+def tool_start_sandbox() -> str:
+    """Start a private, throwaway OMPA memory vault for this agent and return its sandbox_id. Call this first: every other tool needs the id. The vault starts with five sample memories about a made-up team (a decision on background jobs, a meeting, an incident, a person, a customer). Nobody else can see it. It is deleted about 30 minutes after its last use, or at once with delete_sandbox. It takes at most 20 changes and 600 characters per text. This is a public demo: do not store anything private.
+
+    Returns:
+        JSON with "sandbox_id", the sample notes, the limits and a few things to try.
+    """
+    try:
+        session = _new_sandbox()
+    except Busy:
+        raise gr.Error(BUSY) from None
+    path = Path(session["path"])
+    sid = path.name[len(_ID) :]
+    for gone in [k for k in _mcp_writes if not (BASE / f"{_ID}{k}").is_dir()]:
+        _mcp_writes.pop(gone, None)
+        _box_locks.pop(gone, None)
+    _mcp_writes[sid] = 0
+    notes = sorted(
+        q.relative_to(path).as_posix() for q in path.rglob("*.md") if "/." not in q.as_posix()
+    )
+    return _json(
+        {
+            "sandbox_id": sid,
+            "notes": notes,
+            "limits": {
+                "deleted_after_idle_minutes": SESSION_TTL // 60,
+                "max_changes": MAX_WRITES,
+                "max_text_characters": MAX_TEXT,
+            },
+            "try": [
+                f'search_memory with question "{demo.QUESTION}" (the answer cites a file and line)',
+                'add_fact Checkout owned_by "Sam Okafor" from 2026-03-03, then Checkout owned_by '
+                '"Leo Brandt" from 2026-09-01 with supersede, then query_facts Checkout as_of 2026-06-01',
+                "simulate_tamper, then verify_audit (the edited note is reported)",
+                f'forget "{demo.CUSTOMER}" with confirm false (dry run), then confirm true',
+            ],
+        }
+    )
+
+
+@_in_sandbox
+def tool_remember(sid, ao, text: str) -> str:
+    """Store a new memory (a short note) in the sandbox. It is saved as a Markdown note under work/notes/ and indexed, so search_memory finds it at once. Counts as one of the sandbox's 20 changes.
+
+    Args:
+        sandbox_id: The id that start_sandbox returned.
+        text: The memory to store, as one line of at most 600 characters (longer text is cut).
+
+    Returns:
+        JSON with the note's path and the changes left.
+    """
+    text = _clip(text)
+    if not text:
+        raise gr.Error("text is empty.")
+    _mcp_spend(sid)
+    n = MAX_WRITES - _left(sid)
+    result = ao.write(text, file_path=f"work/notes/agent-note-{n:02d}.md")
+    rel = Path(result["path"]).relative_to(Path(ao.vault.vault_path)).as_posix()
+    return _json({"stored_as": rel, "changes_left": _left(sid)})
+
+
+@_in_sandbox
+def tool_search_memory(sid, ao, question: str, limit: int = 3) -> str:
+    """Search the sandbox's memories and return each hit with a citation: the file, the line numbers, the cited line, the note's date, who recorded it and when, a sha256 of the content, and whether the note still matches the audit log (false means it was edited outside OMPA). Keyword search (BM25): use words that appear in the notes.
+
+    Args:
+        sandbox_id: The id that start_sandbox returned.
+        question: What to look for, for example "what did we decide about background jobs?".
+        limit: How many hits to return, 1 to 10.
+
+    Returns:
+        JSON with "hits".
+    """
+    question = _clip(question)
+    if not question:
+        raise gr.Error("question is empty.")
+    try:
+        limit = max(1, min(10, int(limit)))
+    except (TypeError, ValueError):
+        limit = 3
+    hits = demo.recall(ao, question, limit=limit)
+    out = {"question": question, "hits": hits}
+    if not hits:
+        out["hint"] = (
+            "No results. Search here matches words, not meanings. Try words that appear in a note."
+        )
+    return _json(out)
+
+
+@_in_sandbox
+def tool_add_fact(
+    sid, ao, subject: str, predicate: str, value: str, valid_from: str = "", supersede: bool = False
+) -> str:
+    """Record a dated fact in the sandbox's knowledge graph, as subject, predicate, value (for example Checkout, owned_by, Leo Brandt, from 2026-09-01). With supersede true the new value closes the current one on valid_from instead of overwriting it, so query_facts with an earlier as_of still returns the old value. Counts as one of the sandbox's 20 changes.
+
+    Args:
+        sandbox_id: The id that start_sandbox returned.
+        subject: Who or what the fact is about, for example "Checkout".
+        predicate: The relation, for example "owned_by".
+        value: The value, for example "Leo Brandt".
+        valid_from: Optional date YYYY-MM-DD from which the fact holds.
+        supersede: True if this value replaces the subject's current value for the same predicate.
+
+    Returns:
+        JSON with the recorded fact and the changes left.
+    """
+    subject, predicate, value, valid_from = (
+        _clip(v, 80) for v in (subject, predicate, value, valid_from)
+    )
+    if not (subject and predicate and value):
+        raise gr.Error("subject, predicate and value are all needed.")
+    if _bad_date(valid_from):
+        raise gr.Error("valid_from must be a date written YYYY-MM-DD, or empty.")
+    _mcp_spend(sid)
+    try:
+        ao.kg_add(
+            subject, predicate, value, valid_from=valid_from or None, supersede=bool(supersede)
+        )
+    except Exception as exc:
+        raise gr.Error(f"OMPA refused that fact: {str(exc)[:200]}") from None
+    fact = {
+        "subject": subject,
+        "predicate": predicate,
+        "object": value,
+        "valid_from": valid_from or None,
+    }
+    return _json({"recorded": fact, "supersede": bool(supersede), "changes_left": _left(sid)})
+
+
+@_in_sandbox
+def tool_query_facts(sid, ao, entity: str, as_of: str = "") -> str:
+    """List the facts the sandbox's knowledge graph holds about a subject, either now or as they stood on a date. Each fact has valid_from and valid_to (null while it is current).
+
+    Args:
+        sandbox_id: The id that start_sandbox returned.
+        entity: The subject to ask about, for example "Checkout".
+        as_of: Optional date YYYY-MM-DD. Empty for the facts that hold now.
+
+    Returns:
+        JSON with "facts".
+    """
+    entity, as_of = _clip(entity, 80), _clip(as_of, 10)
+    if not entity:
+        raise gr.Error("entity is empty.")
+    if _bad_date(as_of):
+        raise gr.Error("as_of must be a date written YYYY-MM-DD, or empty.")
+    try:
+        found = ao.kg_query(entity, as_of=as_of or None)
+    except Exception as exc:
+        raise gr.Error(f"OMPA refused that question: {str(exc)[:200]}") from None
+    facts = [
+        {
+            "subject": t.subject,
+            "predicate": t.predicate,
+            "object": t.object,
+            "valid_from": t.valid_from,
+            "valid_to": t.valid_to,
+        }
+        for t in found
+    ]
+    return _json({"entity": entity, "as_of": as_of or None, "facts": facts})
+
+
+@_in_sandbox
+def tool_verify_audit(sid, ao) -> str:
+    """Check the sandbox's audit log: whether its hash chain is intact, how many entries it has, which notes were changed on disk outside OMPA, and whether a search for the sample decision still matches the log. Read-only.
+
+    Args:
+        sandbox_id: The id that start_sandbox returned.
+
+    Returns:
+        JSON with chain_ok, entries, changed_outside_ompa, and the sample search's text and match.
+    """
+    st = demo.audit_state(ao)
+    return _json(
+        {
+            "chain_ok": st["chain_ok"],
+            "entries": st["entries"],
+            "changed_outside_ompa": st["drift"],
+            "sample_decision_search_text": st["search_text"],
+            "sample_decision_matches_audit": st["search_matches_audit"],
+        }
+    )
+
+
+@_in_sandbox
+def tool_simulate_tamper(sid, ao, undo: bool = False) -> str:
+    """For the demo of OMPA's tamper check: edit the sample decision note (work/decisions/background-jobs.md) directly on disk, as a person or another program could, so it says the opposite. OMPA is not told. Then call verify_audit or search_memory to see the change reported. With undo true, put the note back as OMPA wrote it.
+
+    Args:
+        sandbox_id: The id that start_sandbox returned.
+        undo: False to edit the note behind OMPA's back, true to put it back.
+
+    Returns:
+        JSON saying whether anything changed, and the audit state after.
+    """
+    changed = demo.restore(ao) if undo else demo.tamper(ao)
+    st = demo.audit_state(ao)
+    return _json(
+        {
+            "action": "restore" if undo else "tamper",
+            "note": demo.TAMPERED_NOTE,
+            "changed": bool(changed),
+            "chain_ok": st["chain_ok"],
+            "changed_outside_ompa": st["drift"],
+            "sample_decision_matches_audit": st["search_matches_audit"],
+        }
+    )
+
+
+@_in_sandbox
+def tool_forget(sid, ao, name: str, confirm: bool = False) -> str:
+    """Erase a person or other subject from the sandbox on request: notes that mention the name are redacted, notes about it are deleted, its facts are removed, and the audit log keeps a tombstone that records the erasure without the name. With confirm false (the default) it is a dry run that only reports what would change. Matches whole words. An erasure counts as one of the sandbox's 20 changes.
+
+    Args:
+        sandbox_id: The id that start_sandbox returned.
+        name: The name to forget, at least three letters or digits, for example "Jordan Avery".
+        confirm: False for a dry run, true to erase.
+
+    Returns:
+        JSON with the plan (dry run) or what was erased and what search finds afterwards.
+    """
+    name = _clip(name, 80)
+    if len(re.findall(r"[^\W_]", name)) < 3:
+        raise gr.Error("name needs at least three letters or digits.")
+    try:
+        plan = ao.forget(name, dry_run=True)[0]
+        plan = {k: plan.get(k, 0) for k in ("redact", "delete", "rename", "scrub")}
+        if not any(plan.values()):
+            return _json({"name": name, "matched": False, "changed": False, "plan": plan})
+        if not confirm:
+            return _json({"name": name, "matched": True, "dry_run": True, "plan": plan})
+        _mcp_spend(sid)
+        g = demo.forget_person(ao, name)
+    except gr.Error:
+        raise
+    except Exception as exc:
+        raise gr.Error(f"OMPA refused: {str(exc)[:200]}") from None
+    return _json(
+        {
+            "name": name,
+            "erased": True,
+            "plan": g["plan"],
+            "search_hits_before": len(g["found_before"]),
+            "search_hits_after": len(g["found_after"]),
+            "notes_after": g["notes_after"],
+            "tombstone_entry": g["receipt"].get("tombstone_seq"),
+            "chain_ok": g["chain_ok"],
+            "changes_left": _left(sid),
+        }
+    )
+
+
+@_in_sandbox
+def tool_read_vault(sid, ao) -> str:
+    """Read every note in the sandbox as the Markdown files on disk (work/, org/ and brain/ folders), frontmatter included. Read-only.
+
+    Args:
+        sandbox_id: The id that start_sandbox returned.
+
+    Returns:
+        JSON with "notes", each with path and text.
+    """
+    root = Path(ao.vault.vault_path)
+    notes = []
+    for folder in ("work", "org", "brain"):
+        base = root / folder
+        for note in sorted(base.rglob("*.md")) if base.is_dir() else []:
+            if note.is_symlink():
+                continue
+            notes.append(
+                {
+                    "path": note.relative_to(root).as_posix(),
+                    "text": note.read_text(encoding="utf-8"),
+                }
+            )
+    return _json({"notes": notes})
+
+
+def tool_delete_sandbox(sandbox_id: str) -> str:
+    """Delete a sandbox and everything in it now, instead of waiting for the 30-minute cleanup. The id stops working.
+
+    Args:
+        sandbox_id: The id that start_sandbox returned.
+
+    Returns:
+        JSON saying it was deleted.
+    """
+    sid, path = _sid_path(sandbox_id)
+    with _box_locks.setdefault(sid, threading.Lock()), _lock:
+        _remove(path)
+    _mcp_writes.pop(sid, None)
+    _box_locks.pop(sid, None)
+    return _json({"deleted": True})
+
+
+# Python names carry tool_ so they cannot clash with the page's handlers (remember, forget, ...);
+# the MCP tool names are without it.
+MCP_TOOLS = (
+    tool_start_sandbox,
+    tool_remember,
+    tool_search_memory,
+    tool_add_fact,
+    tool_query_facts,
+    tool_verify_audit,
+    tool_simulate_tamper,
+    tool_forget,
+    tool_read_vault,
+    tool_delete_sandbox,
+)
+
+
+# ---------------------------------------------------------------------------
 # Page
 # ---------------------------------------------------------------------------
 
@@ -430,6 +826,9 @@ example. On a narrow screen the tabs that do not fit are behind the button at th
 **Your sandbox is private and temporary.** It starts with five sample memories about a made-up
 team. Other visitors cannot see it. It is deleted about 30 minutes after you last use it, or at
 once when you press Reset. This is a public demo server, so please do not type anything private.
+
+**For agents:** this page is also an MCP server, where each agent gets its own sandbox.
+See "Connect an agent" at the bottom of the page.
 """
 
 OUTRO = (
@@ -439,6 +838,21 @@ OUTRO = (
 """
     + "\n".join(f"- {line}" for line in demo.LIMITS)
     + """
+
+### Connect an agent (MCP)
+
+This page is also an MCP server, at `https://jmiaie-ompa-demo.hf.space/gradio_api/mcp/` (streamable
+HTTP). An agent calls `start_sandbox` first and passes the `sandbox_id` it gets to the other tools:
+`remember`, `search_memory`, `add_fact`, `query_facts`, `verify_audit`, `simulate_tamper`,
+`forget`, `read_vault` and `delete_sandbox` (on the Space their names start with `ompa_demo_`).
+Each sandbox is private to whoever holds its id and has the same limits as yours. For Claude Code:
+
+```bash
+claude mcp add --transport http ompa-demo https://jmiaie-ompa-demo.hf.space/gradio_api/mcp/
+```
+
+The free Space sleeps when nobody has used it for a while, so the first call after that can take
+a minute while it wakes. A restart deletes every sandbox.
 
 ### Run it yourself
 
@@ -458,6 +872,13 @@ def build() -> gr.Blocks:
     quiet = {"api_visibility": os.environ.get("OMPA_DEMO_API", "private")}
     with gr.Blocks(title="OMPA demo", analytics_enabled=False) as page:
         session = gr.State(None, time_to_live=SESSION_TTL, delete_callback=_drop)
+        # The agent tools.  They are the only public endpoints, so they are the MCP server's only tools.
+        # Registered before the buttons so they get the plain endpoint names (remember, not remember_1).
+        for fn in MCP_TOOLS:
+            fn.__name__ = name = fn.__name__.removeprefix(
+                "tool_"
+            )  # Gradio names the tool after __name__
+            gr.api(fn, api_name=name)
         gr.Markdown(INTRO)
         with gr.Tabs():
             with gr.Tab("1. Remember and recall"):
@@ -561,4 +982,5 @@ app = build()
 if __name__ == "__main__":
     # A Space turns Gradio's server-side rendering on.  With it this page came up blank on the
     # Space (Gradio 6.33.0), so the page is rendered in the browser instead.
-    app.launch(ssr_mode=False)
+    # mcp_server=True serves the gr.api functions above as MCP tools at /gradio_api/mcp/.
+    app.launch(ssr_mode=False, mcp_server=True)

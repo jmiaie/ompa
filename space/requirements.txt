@@ -2,3 +2,7 @@
 # Until the next release is on PyPI this installs OMPA from the main branch.
 # After that release, replace the line below with:  ompa==<that version>
 ompa @ git+https://github.com/jmiaie/ompa@main
+
+# Gradio's MCP server (app.launch(mcp_server=True)) needs the mcp extra. The Space installs
+# Gradio itself from sdk_version in README.md; this line adds the extra at the same version.
+gradio[mcp]==6.33.0

@@ -6,6 +6,7 @@ This folder is a complete Hugging Face Space: `README.md` (the Space card and it
 
 - A Hugging Face account. The free CPU tier (`cpu-basic`) is enough: no model is loaded, and search is keyword-only.
 - No secrets, no tokens, no persistent storage. Sandboxes live on the Space's temporary disk and are meant to disappear.
+- Gradio's `mcp` extra, which `requirements.txt` installs, for the MCP server.
 
 ## How visitors are kept apart
 
@@ -21,6 +22,20 @@ OMPA is a memory store, so a shared vault would let one visitor read what anothe
 - The buttons are not offered as API endpoints (`api_visibility="private"`). At most 32 requests wait in the queue, and two run at a time per handler.
 - The page still says not to type anything private. It is a public server, and a banner is not a control.
 
+## How agents are kept apart (MCP)
+
+`app.launch(..., mcp_server=True)` makes the Space an MCP server at `https://jmiaie-ompa-demo.hf.space/gradio_api/mcp/` (streamable HTTP; Gradio also serves SSE at `/gradio_api/mcp/sse`). Gradio turns every public endpoint into a tool, so the page's buttons stay private and the only public endpoints are the ten functions given to `gr.api`: `start_sandbox`, `remember`, `search_memory`, `add_fact`, `query_facts`, `verify_audit`, `simulate_tamper`, `forget`, `read_vault` and `delete_sandbox`. On the Space Gradio prefixes their names with the Space name (`ompa_demo_start_sandbox` and so on). They return JSON and refuse bad input with an error the agent can read.
+
+- Gradio runs its MCP server without sessions, so `gr.State` is not kept between tool calls. `start_sandbox` therefore makes a sandbox in the same way as the page and returns its id, a random 128-bit hex value made on the server. Every other tool takes that id.
+- A tool accepts only an id of exactly 32 lowercase hex characters and opens only `BASE/sandbox-<id>` when that folder exists. It never creates a sandbox from an id, so an unknown or expired id is refused with a message to call `start_sandbox`. The id is the only key: anyone who holds it can use that sandbox, as with a browser tab.
+- MCP sandboxes use the same 30-minute sweep, the same 150-sandbox cap and the same limits as browser sandboxes (20 changes, 600 characters). The change count of an MCP sandbox is kept in memory; a restart deletes every sandbox anyway.
+- Calls on one sandbox run one at a time. `delete_sandbox` removes a sandbox at once.
+- No tool takes a file path. `remember` writes to `work/notes/agent-note-NN.md`, and `read_vault` reads only the notes under the sandbox's `work`, `org` and `brain` folders.
+
+Why: the maintainer asked on 2026-12-12 for a way to let any agent try OMPA without installing it. Two ways were weighed: turning on Gradio's built-in MCP server in the existing free Space, or running the full server over HTTP on a host of its own with a sign-in key. The first was chosen because it is free and needs no new host. OMPA writes, so each agent must get its own throwaway vault. Gradio runs its MCP server without sessions, so the browser's `gr.State` cannot keep agents apart; instead `start_sandbox` returns a random 128-bit id that the agent passes to every other tool, and a tool never opens a folder that id does not name. MCP sandboxes share the browser's limits, sweep and cap, so the free Space cannot be filled by agents any faster than by browsers. The page's buttons stay private.
+
+Limits: the free Space sleeps when idle, so the first call after a quiet spell waits for it to wake, and waking deletes every sandbox. Calls go through the page's queue (32 waiting at most, 2 running at a time per tool). There is no sign-in and no per-caller rate limit, so one agent calling `start_sandbox` in a loop can fill the cap for about 5 minutes, the same as a flood of browser visitors.
+
 ## Steps
 
 1. Create a Space named for example `ompa-demo`, SDK Gradio, hardware CPU basic. Create it private first if you want to look before others can.
@@ -33,8 +48,8 @@ OMPA is a memory store, so a shared vault would let one visitor read what anothe
 
 ```bash
 cd space
-pip install "gradio==6.33.0" -r requirements.txt   # or: pip install "gradio==6.33.0" -e ..  from a checkout
-python app.py                                      # http://127.0.0.1:7860
+pip install "gradio[mcp]==6.33.0" -r requirements.txt   # or: pip install "gradio[mcp]==6.33.0" -e ..  from a checkout
+python app.py                                      # http://127.0.0.1:7860, MCP at /gradio_api/mcp/
 pytest ../tests/test_space.py                      # the page's handlers, without a server
 ```
 
