@@ -1,6 +1,6 @@
 # Demo: four worked examples
 
-`ompa demo` builds a throwaway vault next to you and plays an agent that works with a made-up team. It writes five memories, then shows four things OMPA does with them and the command behind each one, so you can run it again with your own words.
+`ompa demo` builds a throwaway vault next to you and plays an agent that works with a made-up team. It writes five memories, then shows four things OMPA does with them and the command behind each one, so you can run it again with your own words. The same examples run in a browser at the [OMPA demo on Hugging Face](https://huggingface.co/spaces/jmiaie/ompa-demo).
 
 Nothing leaves your machine and no model is called. The demo writes only inside the folder it creates (`./ompa-demo` unless you pass `--dir`). It never touches another vault.
 

@@ -46,8 +46,8 @@ Upload the changed files to the Space again; it rebuilds by itself. To pick up n
 
 Keep a note here of where the Space lives and what it runs:
 
-- Published at: not published yet
-- Last deployed from commit: not deployed yet
+- Published at: https://huggingface.co/spaces/jmiaie/ompa-demo (public since 2026-12-12 UTC, free CPU basic hardware)
+- Last deployed: 2026-12-11 UTC, with `app.py` as in this folder and the package installed from `main` at `409019e`
 
 ## If the page comes up blank
 
@@ -67,4 +67,4 @@ Change `sdk_version` in `README.md` and the version in the `space` job of `.gith
 
 ## What was and was not tested
 
-Tested on a development machine on 2026-12-11 with Gradio 6.33.0: the page starts; every handler returns the expected results; and two clients connected to the running server got separate sandboxes (a note written by one was not found by the other). Not tested: the build on Hugging Face itself, how the page looks in a browser, behavior under many simultaneous visitors, and whether the free tier's memory and disk hold 150 sandboxes at once (each is a few small files and an SQLite database).
+Tested on a development machine on 2026-12-11 with Gradio 6.33.0: the page starts; every handler returns the expected results; and two clients connected to the running server got separate sandboxes (a note written by one was not found by the other). On the Space on 2026-12-11: the build ran, the page loaded in a desktop browser and the sample search returned the decision note with its line and a matching audit check. Not tested: tabs 2 to 4 and two visitors at once on the Space itself, the look on a phone screen, behavior under many simultaneous visitors, and whether the free tier's memory and disk hold 150 sandboxes at once (each is a few small files and an SQLite database).
