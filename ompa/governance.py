@@ -538,6 +538,19 @@ class VaultGovernance:
             self.log_durable("hold.blocked", {"op": op, "hold": h["id"], "path": self.rel(path)})
             raise LegalHoldError(f"{self.rel(path)} is under legal hold {h['id']} ({op} blocked)")
 
+    def check_hold_fact(self, subject: str, obj: str) -> None:
+        """Raise LegalHoldError if a subject hold covers this fact (before removing it)."""
+        if not self.policies.holds:
+            return
+        h = self.policies.fact_held(subject, obj)
+        if h is not None:
+            self.log_durable("hold.blocked", {"op": "supersede", "hold": h["id"], "s": subject})
+            raise LegalHoldError(
+                f"the fact {subject!r} -> {obj!r} is under legal hold {h['id']} "
+                "(removing a value replaced on its first day is blocked); "
+                "add the new value with a later valid_from instead"
+            )
+
     def log_note(self, action: str, path: Path, extra: dict | None = None) -> None:
         if self.audit is None:
             return
@@ -1326,6 +1339,7 @@ class PointInTimeView:
     def _apply(self, e) -> None:
         b, a = e.body, e.action
         if a in ("fact.add", "fact.merge"):
+            # Entries written before dates were checked replay as they were stored.
             self.kg.add_triple(
                 b["s"],
                 b["p"],
@@ -1338,6 +1352,7 @@ class PointInTimeView:
                 source_sha256=b.get("source_sha256"),
                 agent=e.actor,
                 recorded_at=e.ts,
+                validate=False,
             )
         elif a == "fact.invalidate":
             self.kg.invalidate(b["s"], b["p"], b["o"], ended=b.get("ended"))

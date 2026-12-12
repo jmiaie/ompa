@@ -28,6 +28,7 @@ from ompa import Ompa as _Ompa
 from ompa import __version__
 from ompa.config import make_ompa
 from ompa.governance import AccessDeniedError, AccessPolicy, LegalHoldError
+from ompa.knowledge_graph import check_date
 
 # Principal for the tool call being handled.  If the server operator pins one
 # with $OMPA_PRINCIPAL, a client-supplied ``principal`` argument that differs is
@@ -243,16 +244,53 @@ def ao_kg_query(
     as_of: str = None,
     include_superseded: bool = False,
 ) -> dict:
-    """Query the knowledge graph for an entity."""
+    """Query the knowledge graph for an entity.
+
+    Names are matched exactly first.  When no fact names the entity at all,
+    names that differ only in letter case are used instead (and listed under
+    ``matched_names``).  When there is none of those either, up to 5 entity
+    names that contain the query come back as ``suggestions``, without their
+    facts.  Found by the 2026-12-11 smoke test: "falcon" returned nothing for
+    "Project Falcon".
+    """
     ao = Ompa(vault_path=vault_path, enable_semantic=False)
-    if include_superseded:
-        triples = ao.kg.history(entity)
+    kg = ao.kg
+    as_of = check_date(as_of, "as_of")
+
+    def facts_for(name: str) -> list:
+        return kg.history(name) if include_superseded else kg.query_entity(name, as_of=as_of)
+
+    out: dict = {"entity": entity}
+    if kg.has_entity_facts(entity):
+        names = [entity]
     else:
-        triples = ao.kg.query_entity(entity, as_of=as_of)
-    return {
-        "entity": entity,
-        "facts": [_fact_dict(t, include_superseded) for t in triples],
-    }
+        names = kg.names_ignoring_case(entity)
+        if names:
+            out["matched_names"] = names
+            out["note"] = (
+                f"No entity is named {entity!r} exactly; these names match it "
+                "when letter case is ignored."
+            )
+    triples, seen = [], set()
+    for name in names:
+        for t in facts_for(name):
+            key = (t.subject, t.predicate, t.object, t.valid_from)
+            if key not in seen:  # a fact between two of the names comes once
+                seen.add(key)
+                triples.append(t)
+    out["facts"] = [_fact_dict(t, include_superseded) for t in triples]
+    if not names:
+        suggestions = kg.names_containing(entity, limit=KG_SUGGESTIONS)
+        if suggestions:
+            out["suggestions"] = suggestions
+            out["hint"] = (
+                f"No entity is named {entity!r}. Suggestions are entity names that "
+                "contain it; their facts are not included. Query one by its exact name."
+            )
+    return out
+
+
+KG_SUGGESTIONS = 5
 
 
 def ao_audit_verify(vault_path: str = ".", key_path: str | None = None) -> dict:
@@ -328,12 +366,16 @@ def ao_kg_add(
     )
     result = {"success": True, "added": f"{subject} --{predicate}--> {object_}"}
     if supersede:
-        closed = [
-            t.object
-            for t in ao.kg.history(subject, predicate)
-            if t.superseded and t.object != object_
-        ]
-        result["superseded"] = closed
+        done = ao.kg.last_supersede
+        # The values this call closed or removed (1.3.0 listed every closed
+        # value the predicate ever had).
+        result["superseded"] = [o for o, _ in done["closed"]] + list(done["replaced"])
+        if done["replaced"]:
+            result["replaced_same_day"] = list(done["replaced"])
+            result["note"] = (
+                "Values that started on the same day as the new one were removed, not "
+                "closed: they were valid on no date."
+            )
     return result
 
 
@@ -702,8 +744,10 @@ TOOLS = {
             "Return knowledge-graph facts about one entity (subject, predicate, object, "
             "valid_from, valid_to, citation). Use it for a named person, project, or note. "
             "To read the note that stated a fact use ao_retrieve; to replay what the audit "
-            "log knew at a past transaction time use ao_as_of. An unknown entity returns "
-            "facts: []."
+            "log knew at a past transaction time use ao_as_of. Names match exactly; when no "
+            "fact names the entity, names that differ only in letter case are used "
+            "(matched_names), and otherwise facts is [] with up to 5 suggestions: entity "
+            "names that contain the query, without their facts."
         ),
         "input_schema": {
             "type": "object",
@@ -711,11 +755,12 @@ TOOLS = {
                 "entity": _prop(
                     "string",
                     "Entity name to look up, matched as stored (for example a person, "
-                    "project, or note title).",
+                    "project, or note title); letter case is ignored only when no exact "
+                    "name has facts.",
                 ),
                 "as_of": _date(
                     "YYYY-MM-DD. Return facts valid on this date. Omit for facts valid today. "
-                    "Ignored when include_superseded is true."
+                    "Any other form is an error. Ignored when include_superseded is true."
                 ),
                 "include_superseded": _bool(
                     "When true, return every interval, including closed ones with "
@@ -735,8 +780,9 @@ TOOLS = {
             "vault use ao_kg_populate. An overlapping open fact merges; with valid_from "
             "omitted, a later day opens another interval. With supersede true, other "
             "current values of that subject and predicate are "
-            "closed (ao_kg_query can still show them). Returns success and added; when "
-            "supersede ran, also superseded."
+            "closed (ao_kg_query can still show them); a value that started on the same "
+            "day is removed instead, because it was valid on no date. Returns success and "
+            "added; when supersede ran, also superseded."
         ),
         "input_schema": {
             "type": "object",
@@ -748,9 +794,9 @@ TOOLS = {
                 ),
                 "object": _prop("string", "The other entity or value, for example 'Orion'."),
                 "valid_from": _date(
-                    "First day the fact is valid (YYYY-MM-DD). Omit to start today. "
-                    "The same subject, predicate, object, and open interval merge; a later "
-                    "day opens a new interval."
+                    "First day the fact is valid, as YYYY-MM-DD (any other form is an "
+                    "error). Omit to start today. The same subject, predicate, object, and "
+                    "open interval merge; a later day opens a new interval."
                 ),
                 "source": _prop(
                     "string",
@@ -759,8 +805,9 @@ TOOLS = {
                 ),
                 "supersede": _bool(
                     "When true, close this subject's other current values of the same "
-                    "predicate (valid_to is the day before valid_from). When false, those "
-                    "values stay current beside the new one.",
+                    "predicate (valid_to is the day before valid_from; a value that started "
+                    "on valid_from itself is removed). When false, those values stay current "
+                    "beside the new one.",
                     False,
                 ),
                 "vault_path": _vault_path(),

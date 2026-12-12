@@ -288,6 +288,7 @@ class Ompa:
         kg.audit = gov.audit
         kg.guard = gov.kg_guard if gov.acl is not None else None
         kg.agent = self.principal
+        kg.hold_check = gov.check_hold_fact
 
     def _ctx(self, vault: str = "shared"):
         """(gov, kg, keyword, semantic attribute name, vault path) for a vault name."""
