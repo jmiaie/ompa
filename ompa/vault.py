@@ -126,6 +126,39 @@ def _umask() -> int:
     return mask
 
 
+def other_spellings(stale, snapshot: dict, root: Path | str) -> dict[str, str]:
+    """Index keys that are a second spelling of a note in ``snapshot``.
+
+    ``stale`` are keys an index holds that a walk of the absolute vault
+    ``root`` did not produce; ``snapshot`` is that walk.  Returns
+    ``{stale_key: snapshot_key}`` for each stale key that names a note of the
+    walk another way: a relative path ("work/a.md", "vault/work/a.md"), or an
+    absolute one through a symlink.  Up to 1.3.0, ``rebuild_index`` on a vault
+    opened that way stored such keys beside the absolute ones, so each note
+    was indexed twice.  A relative key is matched by its trailing path parts,
+    because the folder it was relative to is not known any more.
+    """
+    prefix = str(root).rstrip(os.sep) + os.sep
+    by_rel = {k[len(prefix) :]: k for k in snapshot if k.startswith(prefix)}
+    out: dict[str, str] = {}
+    for key in stale:
+        if os.path.isabs(key):
+            try:
+                real = os.path.realpath(key)
+            except (OSError, ValueError):
+                continue
+            if real != key and real in snapshot:
+                out[key] = real
+            continue
+        parts = os.path.normpath(key).split(os.sep)
+        for i in range(len(parts)):
+            twin = by_rel.get(os.sep.join(parts[i:]))
+            if twin is not None:
+                out[key] = twin
+                break
+    return out
+
+
 def _safe_resolve(base: Path, untrusted: str) -> Path:
     """
     Resolve an untrusted path relative to a base directory.

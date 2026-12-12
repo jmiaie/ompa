@@ -100,6 +100,7 @@ def test_post_tool_on_a_relatively_opened_vault_indexes_the_note_once(vault):
     _note(vault, "work/active/okapi.md", "The okapi enclosure opens in May.")
 
     ao.post_tool("write", {"file_path": "work/active/okapi.md"})
+    assert all(os.path.isabs(k) for k in _keys(ao)) and len(_keys(ao)) == 3  # before any search
 
     assert [Path(r.path).name for r in _open("vault").search("okapi enclosure", limit=10)] == [
         "okapi.md"
@@ -132,12 +133,18 @@ def test_refresh_from_a_relative_root_keeps_relative_keys(vault):
 
 def test_semantic_index_of_a_relatively_opened_vault_holds_each_note_once(vault):
     ao = Ompa(vault_path="vault", embedding_backend=HashEmb(), index_refresh_interval=0)
-    ao.rebuild_index()
-    ao.search("zebra crossing")
 
-    paths = list(ao.semantic.file_mtimes)
-    assert len(paths) == 2 and all(os.path.isabs(p) for p in paths)
-    assert len({m["path"] for m in ao.semantic._store.meta}) == 2
+    def held() -> list[str]:
+        paths = sorted(ao.semantic.file_mtimes)
+        assert sorted({m["path"] for m in ao.semantic._store.meta}) == paths
+        return paths
+
+    first = held()  # built on first use, before any search
+    assert len(first) == 2 and all(os.path.isabs(p) for p in first)
+    ao.rebuild_index()
+    assert held() == first
+    ao.search("zebra crossing")
+    assert held() == first
 
 
 def test_a_search_repairs_a_semantic_index_doubled_by_1_3_0(vault):
@@ -153,3 +160,51 @@ def test_a_search_repairs_a_semantic_index_doubled_by_1_3_0(vault):
 
     assert len(semantic.file_mtimes) == 2
     assert len({m["path"] for m in semantic._store.meta}) == 2
+
+
+def test_a_search_repairs_an_index_doubled_through_a_symlinked_vault_path(tmp_path, vault):
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(vault, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks not available")
+    ao = _open(link)
+    ao.keyword.index_vault(link)  # what 1.3.0's rebuild_index did: keys under the link
+    for note in vault.rglob("*.md"):  # and the search after it: keys under the target
+        ao.keyword.update_file(note.resolve())
+    assert len(ao.keyword) == 4
+
+    assert [Path(r.path).name for r in _open(link).search("zebra crossing", limit=10)] == [
+        "zebra.md"
+    ]
+    assert len(ao.keyword) == 2 and all(k.startswith(str(vault.resolve())) for k in _keys(ao))
+
+
+def test_a_note_is_not_dropped_from_semantic_search_before_it_has_vectors(vault):
+    """If the note could not be embedded under its own key, the old copy stays."""
+    ao = Ompa(vault_path="vault", embedding_backend=HashEmb(), index_refresh_interval=0)
+    semantic = ao.semantic
+    semantic.clear()
+    semantic.index_vault(Path("vault"))  # only relative keys, as 1.3.0 left them
+    semantic._store.remove_path(str(vault.resolve() / "work/active/zebra.md"))
+
+    class Broken:
+        def encode(self, text):
+            raise RuntimeError("model unavailable")
+
+    semantic._model = Broken()
+    semantic.refresh(vault.resolve())
+
+    held = {m["path"] for m in semantic._store.meta}
+    assert str(Path("vault/work/active/zebra.md")) in held
+
+
+def test_an_unrelated_relative_key_is_kept(vault):
+    """Only a second spelling of a note in this vault is dropped."""
+    index = KeywordIndex(vault / ".palace" / "keyword_index.sqlite3")
+    other = vault.parent / "other"
+    _note(other, "n.md", "alpha")
+    index.refresh(Path("other"))  # someone sharing one index file by hand
+    index.refresh(vault.resolve())
+
+    assert str(Path("other/n.md")) in [p for p, *_ in index._conn.execute("SELECT path FROM files")]

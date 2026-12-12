@@ -17,7 +17,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
-from .vault import DEFAULT_EXCLUDE_PATTERNS, walk_notes  # noqa: F401 - re-exported
+from .vault import (  # noqa: F401 - re-exported
+    DEFAULT_EXCLUDE_PATTERNS,
+    other_spellings,
+    walk_notes,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -504,14 +508,18 @@ class SemanticIndex:
             self._index_paths(changed)
 
         vault_prefix = str(vault_path)
-        # Relative keys are second copies left by 1.3.0 (see KeywordIndex.refresh).
-        absolute_root = vault_path.is_absolute()
         with self._lock:
+            stale = [p for p in self.file_mtimes if p not in snapshot]
+            # Second copies left by 1.3.0 (see other_spellings) go only once the
+            # note's own key holds vectors: if embedding it failed, the old copy
+            # is what semantic search still has of that note.
+            copies = (
+                other_spellings(stale, snapshot, vault_path) if vault_path.is_absolute() else {}
+            )
             for path_str in [
                 p
-                for p in self.file_mtimes
-                if p not in snapshot
-                and (p.startswith(vault_prefix) or (absolute_root and not os.path.isabs(p)))
+                for p in stale
+                if p.startswith(vault_prefix) or (p in copies and self._store.has_path(copies[p]))
             ]:
                 self._store.remove_path(path_str)
                 del self.file_mtimes[path_str]
@@ -829,7 +837,7 @@ def qmd_query(vault_path: str, query: str, limit: int = 5) -> list[SearchResult]
 
     palace = Path(vault_path) / ".palace"
     keyword = KeywordIndex(palace / "keyword_index.sqlite3")
-    keyword.refresh(Path(vault_path))
+    keyword.refresh(Path(vault_path).resolve())  # keys as Ompa writes them: absolute
     index = SemanticIndex(palace / "semantic_index", keyword_index=keyword)
     index.load_index()
     return index.search(query, limit)
