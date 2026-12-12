@@ -49,6 +49,24 @@ VECTORS_FILE = "index_vectors.f16"
 LEGACY_FILE = "semantic_index.json"  # v1: everything, embeddings as JSON floats
 
 EXCERPT_CHARS = 300
+
+#: Least cosine similarity a note's best chunk needs to be a semantic result.
+#: Nearest neighbours always exist, so without a floor every query returned
+#: notes, also one about something the vault never mentions (2026-12-11 MCP
+#: smoke test, L-O19).  Measured with all-MiniLM-L6-v2 (the default model and
+#: the lite backend's) on the smoke test's six notes: the note each positive
+#: query was about scored 0.29 to 0.39 (O15-O18, including paraphrases with no
+#: word in common), and the best note for each of six unrelated questions
+#: scored -0.01 to 0.12.  0.15 sits between them.  Other models score on
+#: other scales, so the default applies to this model only (``FLOOR_MODELS``);
+#: a custom backend gets no floor unless one is set with
+#: ``Ompa(semantic_min_similarity=...)`` or ``$OMPA_SEMANTIC_MIN_SIMILARITY``.
+#: -1 turns the floor off.
+DEFAULT_MIN_SIMILARITY = 0.15
+ENV_MIN_SIMILARITY = "OMPA_SEMANTIC_MIN_SIMILARITY"
+NO_FLOOR = -1.0  # cosine similarity is never below -1
+#: Index model tags the default floor was measured for.
+FLOOR_MODELS = frozenset({"all-MiniLM-L6-v2", "fastembed:sentence-transformers/all-MiniLM-L6-v2"})
 CHUNK_WORDS = 512
 RRF_K = 60  # reciprocal-rank-fusion constant (Cormack et al. 2009)
 
@@ -66,6 +84,25 @@ def _load_sentence_transformer(model_name: str):
             model = SentenceTransformer(model_name)
             _MODEL_CACHE[model_name] = model
         return model
+
+
+def min_similarity_setting(value: float | None = None) -> float | None:
+    """The similarity floor asked for: ``value``, else ``$OMPA_SEMANTIC_MIN_SIMILARITY``.
+
+    None when neither is set: the index then picks its model's default
+    (:data:`DEFAULT_MIN_SIMILARITY` for the models in :data:`FLOOR_MODELS`,
+    no floor for any other).
+    """
+    if value is not None:
+        return float(value)
+    raw = os.environ.get(ENV_MIN_SIMILARITY, "").strip()
+    if not raw:
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        logger.warning("%s=%r is not a number; ignoring it", ENV_MIN_SIMILARITY, raw)
+        return None
 
 
 def _cosine_similarity(a, b) -> float:
@@ -287,12 +324,22 @@ class SemanticIndex:
         embedding_dim: int = 384,
         embedding_backend: EmbeddingBackend | None = None,
         keyword_index: Any = None,
+        min_similarity: float | None = None,
     ):
         self.index_path = Path(index_path)
         self.index_path.mkdir(parents=True, exist_ok=True)
         # A backend that names its model (``index_model``) tags the index with
         # it, so vectors from different models are never mixed on load.
         self.model_name = getattr(embedding_backend, "index_model", None) or model_name
+        # The model the floor's default depends on.  A custom backend without
+        # index_model keeps the MiniLM tag above, but it is not that model.
+        self._floor_model = (
+            getattr(embedding_backend, "index_model", None)
+            if embedding_backend is not None
+            else model_name
+        )
+        # Notes whose best chunk scores under this are not semantic results.
+        self.min_similarity = self.floor_for(min_similarity)
         self.embedding_dim = embedding_dim
         self.keyword_index = keyword_index
         self._store = _VectorStore()
@@ -309,6 +356,13 @@ class SemanticIndex:
         self._model: EmbeddingBackend | None = embedding_backend
         if embedding_backend is not None:
             self._initialized = True
+
+    def floor_for(self, asked: float | None) -> float:
+        """The floor to use: ``asked`` if set, else this model's default."""
+        asked = min_similarity_setting(asked)
+        if asked is not None:
+            return asked
+        return DEFAULT_MIN_SIMILARITY if self._floor_model in FLOOR_MODELS else NO_FLOOR
 
     @property
     def chunks(self) -> list[dict[str, Any]]:
@@ -675,7 +729,12 @@ class SemanticIndex:
     # ------------------------------------------------------------------ search
 
     def _semantic_ranked(self, query: str, limit: int) -> list[SearchResult]:
-        """Top ``limit`` notes by best-chunk cosine similarity (one result per note)."""
+        """Top ``limit`` notes by best-chunk cosine similarity (one result per note).
+
+        Notes under ``min_similarity`` are left out, so an unrelated query can
+        return fewer than ``limit`` notes, or none.
+        """
+        floor = self.min_similarity
         q = _normalized(self.model.encode(query))
         with self._lock:
             n = len(self._store)
@@ -699,6 +758,8 @@ class SemanticIndex:
                     order = sorted(range(n), key=lambda i: -scores[i])[:k]
                 out, seen = [], set()
                 for i in order:
+                    if float(scores[int(i)]) < floor:
+                        return out  # best first: every later chunk scores lower
                     m = metas[int(i)]
                     if m["path"] in seen:
                         continue

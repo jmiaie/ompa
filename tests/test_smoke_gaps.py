@@ -197,3 +197,79 @@ def test_kg_query_suggestions_are_capped_at_five(tmp_path):
     for i in range(8):
         kg.add_triple(f"Falcon {i}", "p", "o")
     assert kg.names_containing("falcon") == [f"Falcon {i}" for i in range(5)]
+
+
+# --------------------------------------------------------------------------
+# 4. A query about something the vault never mentions returns nothing (O10, O19, L-O19)
+# --------------------------------------------------------------------------
+
+NEGATIVE = "who won the 1998 football world cup final"
+
+
+def _smoke_vault(tmp_path, **kwargs) -> Ompa:
+    ao = Ompa(vault_path=str(tmp_path / "v"), **kwargs)
+    ao.write(
+        "Preference (smoke test, 2026-12-11): the tester likes dark roast coffee brewed in "
+        "a French press every morning, and never drinks instant coffee.",
+        file_path="brain/pref.md",
+    )
+    ao.write(
+        "Project note (smoke test, 2026-12-11): Project Falcon's staging deploy window is "
+        "Thursdays at 3pm Phoenix time. The platform team owns the window.",
+        file_path="work/falcon.md",
+    )
+    return ao
+
+
+def test_keyword_search_ignores_notes_matching_only_stopwords(tmp_path):
+    ao = _smoke_vault(tmp_path, enable_semantic=False)
+    assert ao.search(NEGATIVE) == []
+    assert ao.retrieve(NEGATIVE)["hits"] == []
+    # one content word is enough, and its score is what it was before the filter
+    got = ao.search("who owns the window")
+    assert [r.path.endswith("falcon.md") for r in got] == [True]
+    unfiltered = ao.keyword.search("window")
+    assert got[0].score > unfiltered[0].score  # "who", "the" still add to the score
+    # a query made only of stopwords matches as it always has
+    assert len(ao.search("the")) == 2
+
+
+class _AxisBackend:
+    """Embeds onto two axes: coffee words, deploy words.  Cosines are exact."""
+
+    def encode(self, text):
+        low = text.lower()
+        a = sum(low.count(w) for w in ("coffee", "drink", "breakfast"))
+        b = sum(low.count(w) for w in ("deploy", "release", "window"))
+        return [float(a), float(b), 0.01]
+
+
+def test_semantic_floor_drops_unrelated_notes(tmp_path):
+    ao = _smoke_vault(tmp_path, embedding_backend=_AxisBackend(), semantic_min_similarity=0.5)
+    sem = ao.semantic
+    assert sem.min_similarity == 0.5
+    names = [r.path.rsplit("/", 1)[-1] for r in sem._semantic_ranked("breakfast drink", 5)]
+    assert names == ["pref.md"]  # falcon.md scores about 0.0
+    assert sem._semantic_ranked("football", 5) == []
+    assert ao.search(NEGATIVE) == []
+
+
+def test_semantic_floor_defaults(tmp_path, monkeypatch):
+    from ompa.semantic import DEFAULT_MIN_SIMILARITY, NO_FLOOR, SemanticIndex
+
+    monkeypatch.delenv("OMPA_SEMANTIC_MIN_SIMILARITY", raising=False)
+
+    class Lite:  # what the lite backend calls its model
+        index_model = "fastembed:sentence-transformers/all-MiniLM-L6-v2"
+
+        def encode(self, text):
+            return [1.0]
+
+    assert SemanticIndex(tmp_path / "a").min_similarity == DEFAULT_MIN_SIMILARITY
+    assert SemanticIndex(tmp_path / "b", embedding_backend=Lite()).min_similarity == 0.15
+    # a custom backend scores on its own scale: no floor unless one is set
+    custom = SemanticIndex(tmp_path / "c", embedding_backend=_AxisBackend())
+    assert custom.min_similarity == NO_FLOOR
+    monkeypatch.setenv("OMPA_SEMANTIC_MIN_SIMILARITY", "0.3")
+    assert SemanticIndex(tmp_path / "d", embedding_backend=_AxisBackend()).min_similarity == 0.3
+    assert SemanticIndex(tmp_path / "e", min_similarity=-1).min_similarity == -1

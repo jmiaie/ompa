@@ -27,7 +27,14 @@ from .keyword import KeywordIndex
 from .knowledge_graph import KnowledgeGraph
 from .palace import Palace
 from .provenance import cite
-from .semantic import LEGACY_FILE, META_FILE, SearchResult, SemanticIndex, scan_vault
+from .semantic import (
+    LEGACY_FILE,
+    META_FILE,
+    SearchResult,
+    SemanticIndex,
+    min_similarity_setting,
+    scan_vault,
+)
 from .temporal import (
     NoteDateCache,
     anchor_window,
@@ -131,6 +138,7 @@ class Ompa:
         time_expand: bool = False,
         contextual_index: bool = False,
         semantic_backend: str | None = None,  # "auto" | "lite"; None reads $OMPA_SEMANTIC_BACKEND
+        semantic_min_similarity: float | None = None,  # None reads $OMPA_SEMANTIC_MIN_SIMILARITY
     ):
         """
         Embedding args:
@@ -142,6 +150,12 @@ class Ompa:
                 Runtime, no PyTorch; needs ``pip install "ompa[semantic-lite]"``).
                 ``None`` reads ``$OMPA_SEMANTIC_BACKEND``.  Ignored when
                 ``enable_semantic`` is False.
+            semantic_min_similarity: least cosine similarity a note needs to
+                be a semantic result.  Default: 0.15 for all-MiniLM-L6-v2 (the
+                default and lite backends; see
+                ``ompa.semantic.DEFAULT_MIN_SIMILARITY``), none for a custom
+                ``embedding_backend``.  ``None`` reads
+                ``$OMPA_SEMANTIC_MIN_SIMILARITY``; -1 turns it off.
 
         Index freshness args:
             index_refresh_interval: seconds between checks of the vault for
@@ -201,6 +215,8 @@ class Ompa:
 
             embedding_backend = resolve_backend(semantic_backend)
         self._embedding_backend = embedding_backend  # optional custom backend
+        # None: each index uses its model's default floor.
+        self._min_similarity = min_similarity_setting(semantic_min_similarity)
         self._session_started = False
         self._last_classification: Classification | None = None
 
@@ -358,6 +374,7 @@ class Ompa:
                 and held.in_step_with_disk()
             ):
                 held.keyword_index = keyword
+                held.min_similarity = held.floor_for(self._min_similarity)
                 return held
             if cache.pop(key, None) is not None:
                 # It may have held changes that were never saved (a write
@@ -368,6 +385,7 @@ class Ompa:
             index_path=index_path,
             embedding_backend=self._embedding_backend,
             keyword_index=keyword,
+            min_similarity=self._min_similarity,
         )
         if not index.load_index():
             count = index.index_vault(_index_root(root))

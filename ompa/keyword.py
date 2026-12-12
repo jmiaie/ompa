@@ -28,13 +28,49 @@ logger = logging.getLogger(__name__)
 _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 _MAX_QUERY_TOKENS = 64
 
+# Words that say nothing about what a note is about.  A note whose only
+# words in common with a query are these is not a match: "who won the 1998
+# football world cup final" found every note through "the" (2026-12-11 MCP
+# smoke test, O10 and O19).  They still count toward the score of a note that
+# also matches another word, so rankings of real matches do not change.  A
+# query made only of these words matches as before.  The list is the usual
+# English function words (articles, pronouns, auxiliaries, prepositions,
+# conjunctions, question words); it is also used to end auto-generated note
+# names on a word that carries meaning (Ompa.write).
+STOPWORDS = frozenset(
+    """
+    a about above after again against all am an and any are as at be because been
+    before being below between both but by can could did do does doing down during
+    each few for from further had has have having he her here hers herself him
+    himself his how i if in into is it its itself just me more most my myself no
+    nor not now of off on once only or other our ours ourselves out over own same
+    she should so some such than that the their theirs them themselves then there
+    these they this those through to too under until up very was we were what when
+    where which while who whom why will with would you your yours yourself
+    yourselves
+    """.split()  # noqa: SIM905 - one word list, easier to read than a literal
+)
+
+# A ranking statement takes this filter when the query has a word that is not
+# a stopword: only notes matching such a word are ranked.  The filter does not
+# change bm25(): the score still comes from the whole query.
+_CONTENT_FILTER = " AND +rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)"
+
+
+def _ranking_sql(select: str, filtered: bool) -> str:
+    return (
+        f"SELECT {select} FROM notes_fts WHERE notes_fts MATCH ?"
+        + (_CONTENT_FILTER if filtered else "")
+        + " ORDER BY s, rowid LIMIT ?"
+    )
+
+
 # Rank and excerpt in one statement: the right choice while notes are short.
-_ONE_QUERY_SQL = """SELECT path, bm25(notes_fts) AS s, snippet(notes_fts, 1, '', '', '...', 48)
-                    FROM notes_fts WHERE notes_fts MATCH ?
-                    ORDER BY s, rowid LIMIT ?"""
-_RANK_SQL = """SELECT rowid, bm25(notes_fts) AS s
-               FROM notes_fts WHERE notes_fts MATCH ?
-               ORDER BY s, rowid LIMIT ?"""
+_ONE_QUERY_SELECT = "path, bm25(notes_fts) AS s, snippet(notes_fts, 1, '', '', '...', 48)"
+_ONE_QUERY_SQL = _ranking_sql(_ONE_QUERY_SELECT, False)
+_RANK_SQL = _ranking_sql("rowid, bm25(notes_fts) AS s", False)
+_RANK_FILTERED_SQL = _ranking_sql("rowid, bm25(notes_fts) AS s", True)
+_ONE_QUERY_FILTERED_SQL = _ranking_sql(_ONE_QUERY_SELECT, True)
 # How many rows match a query, counted no further than the number given.
 _AT_LEAST_SQL = """SELECT count(*) FROM
                    (SELECT 1 FROM notes_fts WHERE notes_fts MATCH ? LIMIT ?)"""
@@ -89,6 +125,19 @@ def _query_words(query: str) -> list[str]:
 
 def _any_of(words: list[str]) -> str:
     return " OR ".join(f'"{t}"' for t in words)
+
+
+def _content_query(words: list[str]) -> str | None:
+    """FTS query for the words of ``words`` that are not stopwords.
+
+    None when there is nothing to filter by: every word is a stopword (the
+    query then matches as it always has) or none is (the filter would keep
+    every match anyway).
+    """
+    content = [w for w in words if w not in STOPWORDS]
+    if not content or len(content) == len(words):
+        return None
+    return _any_of(content)
 
 
 def _fts_query(query: str) -> str:
@@ -336,15 +385,20 @@ class KeywordIndex:
         fts_q = _any_of(words)
         if self._conn is None or not fts_q or limit == 0:
             return []
+        need = _content_query(words)
+        # The statement's arguments: the query, the content-word filter if any.
+        match = (fts_q,) if need is None else (fts_q, need)
         with self._lock:
             conn = self._conn
             try:
-                ranked = self._ranked_by_rare_words(conn, words, fts_q, limit)
+                ranked = self._ranked_by_rare_words(conn, words, fts_q, limit, need)
                 if ranked is None and excerpts and not self._long_notes(conn):
-                    rows = conn.execute(_ONE_QUERY_SQL, (fts_q, limit)).fetchall()
+                    sql = _ONE_QUERY_SQL if need is None else _ONE_QUERY_FILTERED_SQL
+                    rows = conn.execute(sql, (*match, limit)).fetchall()
                 else:
                     if ranked is None:
-                        ranked = conn.execute(_RANK_SQL, (fts_q, limit)).fetchall()
+                        sql = _RANK_SQL if need is None else _RANK_FILTERED_SQL
+                        ranked = conn.execute(sql, (*match, limit)).fetchall()
                     rowids = [rowid for rowid, _ in ranked]
                     found = (
                         self._excerpts(conn, fts_q, rowids)
@@ -385,7 +439,12 @@ class KeywordIndex:
         return {word for word in words if known[word]}
 
     def _ranked_by_rare_words(
-        self, conn: sqlite3.Connection, words: list[str], fts_q: str, limit: int
+        self,
+        conn: sqlite3.Connection,
+        words: list[str],
+        fts_q: str,
+        limit: int,
+        need: str | None = None,
     ) -> list[tuple[int, float]] | None:
         """``(rowid, bm25)`` of the best ``limit`` rows, without scoring every match.
 
@@ -410,6 +469,11 @@ class KeywordIndex:
         no rare one, too few rows matching a rare word, too many rows left) or
         when the scores do not behave as described, and the caller ranks every
         match.
+
+        ``need`` (a query of the content words, see :func:`_content_query`)
+        limits both statements to rows matching one of those words.  The
+        reasoning holds within those rows: one outside the rare-word ranking
+        matches only common words, so it still scores under ``bound``.
         """
         if len(words) < 2:
             return None
@@ -424,7 +488,9 @@ class KeywordIndex:
             return None
         bound = _COMMON_WORD_BOUND * len(common)
 
-        by_rare = conn.execute(_RANK_SQL, (_any_of(rare), _PRUNE_MAX_CANDIDATES + 1)).fetchall()
+        rank_sql = _RANK_SQL if need is None else _RANK_FILTERED_SQL
+        rare_match = (_any_of(rare),) if need is None else (_any_of(rare), need)
+        by_rare = conn.execute(rank_sql, (*rare_match, _PRUNE_MAX_CANDIDATES + 1)).fetchall()
         if len(by_rare) < limit:
             return None  # the last places go to rows that match only common words
         floor = -by_rare[limit - 1][1]
@@ -437,7 +503,8 @@ class KeywordIndex:
 
         marks = ",".join("?" * len(rare_score))
         scored = conn.execute(
-            # "+rowid" keeps this one pass over the match instead of a seek per row
+            # "+rowid" keeps this one pass over the match instead of a seek per row.
+            # Every row here came from the (filtered) rare-word ranking.
             f"""SELECT rowid, bm25(notes_fts) FROM notes_fts
                 WHERE notes_fts MATCH ? AND +rowid IN ({marks})""",  # nosec B608 - constant placeholders
             (fts_q, *rare_score),
