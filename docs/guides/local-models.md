@@ -219,7 +219,7 @@ From the transcripts, with the setup on this page. The per-task table above show
 
 ## Context
 
-- **Tool list size.** A first request with the 8 core tools: 1,754 prompt tokens with Qwen2.5's template and 2,143 with Llama 3.2's, of which the one-line question is a few tokens. The `full` profile (25 tools) was not measured with a local model; expect it to need more context.
+- **Tool list size.** A first request with the 8 core tools: 1,754 prompt tokens with Qwen2.5's template and 2,143 with Llama 3.2's, of which the one-line question is a few tokens. The `full` profile (28 tools) was not measured with a local model; expect it to need more context.
 - **Results carry citations.** Each `ao_search` hit includes a citation block (path, line range, hash, dates), which is useful and also costs tokens. `ao_retrieve` caps what it returns (3 hits, 4,000 characters in total by default).
 
 ## Python frameworks instead of MCP

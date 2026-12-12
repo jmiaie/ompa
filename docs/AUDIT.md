@@ -68,7 +68,9 @@ Every memory mutation appends one entry to `.palace/audit.sqlite3`:
 
 | action | when |
 |---|---|
-| `note.write` / `note.edit` / `note.delete` | `write()`, `update_brain()`, `export_to_shared()`, `import_to_personal()`, `delete_note()` |
+| `note.write` / `note.edit` / `note.delete` | `write()`, `update_brain()`, `export_to_shared()`, `import_to_personal()`, `delete_note()` (with the trash id and the note's SHA-256) |
+| `note.restore` | `restore_note()` put a deleted note back from the trash |
+| `trash.purge` / `trash.forget` | `empty_trash()` or retention removed trash entries; `forget()` erased or renamed some (with the tombstone's `subject_commitment`) |
 | `note.observed` | `post_tool()` saw an agent write/edit a note outside the API |
 | `note.baseline`, `fact.baseline`, `audit.baseline` | `enable_audit()` snapshot of pre-existing data |
 | `fact.add` / `fact.merge` / `fact.invalidate` / `fact.delete` | knowledge-graph mutations, including facts derived from notes |
@@ -267,11 +269,16 @@ Run it from cron or CI; nothing expires automatically in the background.
 * The matching audit entry bodies are redacted, the `retention.apply`
   tombstone is appended, and all SQLite files are vacuumed.
 * Held items are skipped and reported.
+* Deleted notes in the trash (`.palace/trash/`) are aged and matched the same
+  way, by the path and tags they had, and removed from the trash
+  (`trash.purge`, reason `retention`); the receipt's `trash` field lists them.
 
 **Legal hold**: `add_legal_hold(value, kind="subject"|"path"|"tag",
 reason=…)`. A covered note cannot be deleted, overwritten, expired or erased.
 Blocked attempts raise `LegalHoldError` and are logged (`hold.blocked`,
-`forget.blocked`). Release with `remove_policy(hold_id)`. Holds do **not**
+`forget.blocked`). A note deleted to the trash before a hold covered it stays
+in the trash until the hold is released: `empty_trash()` and retention skip
+it, `forget()` is blocked by it, and `restore_note()` can still bring it back. Release with `remove_policy(hold_id)`. Holds do **not**
 stop new notes being written.
 
 **Right to erasure**: `forget(subject | [subject, alias, …])`. Requires `admin`;
@@ -295,6 +302,13 @@ blocked by a covering hold. Matching is whole-word and case-insensitive; spaces,
    alone does not reveal it.
 5. Runs `VACUUM` with `secure_delete` and truncates the WAL of every SQLite
    file, so no deleted bytes remain in the database files.
+6. Treats notes in the trash (`.palace/trash/`, see
+   [Delete, restore and the trash](guides/delete-and-trash.md)) as it treats
+   live notes: their text is redacted, a trashed note named after the subject
+   is erased with its trash entry, and a path that names the subject is
+   renamed, so a later `restore_note()` brings back the redacted note. The
+   receipt's `trash` field counts them; a `trash.forget` entry records the
+   change. A legal hold on a trashed note blocks the erasure.
 
 The tests grep **every byte of every file** in the vault, including `.sqlite3`,
 `-wal`, FTS and vector files, for the subject (case-insensitive). They expect
@@ -330,7 +344,7 @@ the vault with their own tools.
 
 | needs `read` | needs `write` | needs `admin` |
 |---|---|---|
-| `search`, `get_brain_note`, `kg_query`/`timeline`, `as_of`, `audit_verify`/`head`/`export`, `policies` | `write`, `update_brain`, `delete_note`, `kg_add`/`invalidate`, `kg_populate`, `sync`, `rebuild_index`, `post_tool` (raises after the fact) | `forget`, `apply_retention`, holds, retention rules, `set_acl`, `enable_audit` |
+| `search`, `get_brain_note`, `kg_query`/`timeline`, `as_of`, `audit_verify`/`head`/`export`, `policies`, `list_trash` | `write`, `update_brain`, `delete_note`, `restore_note`, `kg_add`/`invalidate`, `kg_populate`, `sync`, `rebuild_index`, `post_tool` (raises after the fact) | `forget`, `apply_retention`, `empty_trash`, holds, retention rules, `set_acl`, `enable_audit` |
 
 ---
 
