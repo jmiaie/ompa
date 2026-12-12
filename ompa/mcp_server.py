@@ -1234,7 +1234,13 @@ TOOLS = {
             "tombstone receipt. Use it only for a right-to-erasure request, not to edit a "
             "note (that is ao_write). dry_run true, the default, reports what would change "
             "and writes nothing; pass false to erase. Erasure needs admin permission and "
-            "is blocked by a legal hold. Returns receipts, one per vault."
+            "is blocked by a legal hold. Returns receipts, one per vault, with the same "
+            "counts for a dry run and a real one: delete (notes named after the subject), "
+            "redact (notes edited in place), rename (notes moved to a redacted path, text "
+            "redacted too), text_redacted (every note whose text is redacted: redact plus "
+            "those renamed), scrub (other files such as palace.json), facts_deleted, "
+            "entities_deleted, redacted_entries (audit entries, when the audit log is on) "
+            "and protected_matches. A real run adds the tombstone and a nonce to keep."
         ),
         "input_schema": {
             "type": "object",

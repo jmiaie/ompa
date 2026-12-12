@@ -2103,6 +2103,28 @@ class Ompa:
         Returns one receipt per vault.  ``nonce`` in a receipt is stored
         nowhere else: ``sha256(nonce + "\\0" + subject.casefold())`` equals
         the tombstone's ``subject_commitment``.
+
+        Receipt counts (a dry run reports the same numbers the real run would,
+        and changes nothing):
+
+        - ``delete``: notes named after the subject, deleted.
+        - ``redact``: notes kept at their path whose text is redacted.
+        - ``rename``: notes whose path holds the subject, moved to a redacted
+          path (their text is redacted too).  ``delete``, ``redact`` and
+          ``rename`` never count the same note twice.
+        - ``text_redacted``: every note whose text has the subject replaced,
+          kept in place or renamed (``redact`` plus those renamed notes).
+        - ``scrub``: other text files redacted (``palace.json``, session logs).
+        - ``facts_deleted``, ``entities_deleted``: knowledge-graph rows deleted.
+        - ``redacted_entries`` (with the audit log on): audit entries whose
+          bodies are removed.
+        - ``protected_matches``: OMPA files that mention the subject but are
+          never rewritten (``acl.json``, ``policies.json``, the head file).
+        - ``dry_run``: whether the call was a dry run.
+
+        Only a real run has ``tombstone_seq``, ``tombstone_hash``,
+        ``subject_commitment`` and ``nonce``.  Facts re-derived from rewritten
+        notes afterwards are not counted.
         """
         out = []
         for name in self._govs(vaults):
