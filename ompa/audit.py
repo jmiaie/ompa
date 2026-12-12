@@ -48,6 +48,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ompa._sqlite import enable_wal
+
 logger = logging.getLogger(__name__)
 
 FORMAT_VERSION = 1
@@ -383,7 +385,7 @@ class AuditLog:
         self._conn = sqlite3.connect(
             str(self.db_path), check_same_thread=False, timeout=60, isolation_level=None
         )
-        self._conn.execute("PRAGMA journal_mode=WAL")
+        enable_wal(self._conn)
         self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.execute("PRAGMA secure_delete=ON")
         self._conn.executescript(

@@ -2,25 +2,25 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
   "name": "io.github.jmiaie/ompa",
   "title": "OMPA",
-  "description": "Auditable agent memory: markdown vault, palace index, temporal SQLite knowledge graph. No GPU.",
+  "description": "Memory an agent writes as markdown notes and cites by path and line. Dated facts. No LLM calls.",
   "repository": {
     "url": "https://github.com/jmiaie/ompa",
     "source": "github"
   },
   "websiteUrl": "https://jmiaie.github.io/ompa",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "ompa",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "runtimeHint": "uvx",
       "runtimeArguments": [
         {
           "type": "named",
           "name": "--from",
-          "value": "ompa==1.3.0"
+          "value": "ompa==1.3.1"
         },
         {
           "type": "positional",

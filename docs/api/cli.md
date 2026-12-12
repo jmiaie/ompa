@@ -13,7 +13,7 @@ The MCP server is a separate command, `ao-mcp`, also installed as `ompa-mcp` fro
 ## Demo
 
 ### `ao demo`
-Build a throwaway vault in `./ompa-demo` and run four worked examples: recall with a citation, facts over time, tamper detection and forget. Added after 1.3.0. See the [demo guide](../guides/demo.md).
+Build a throwaway vault in `./ompa-demo` and run four worked examples: recall with a citation, facts over time, tamper detection and forget. Added in 1.3.1. See the [demo guide](../guides/demo.md).
 
 ```bash
 ao demo
