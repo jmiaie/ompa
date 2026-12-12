@@ -1,0 +1,11 @@
+--- a/locus/mcp/server.py	2026-12-11 23:17:54.000000000 +0000
++++ b/locus/mcp/server.py	2026-12-12 00:36:33.006191557 +0000
+@@ -115,6 +115,8 @@
+     props = schema.get("properties", {})
+     if "store_path" not in props or "store_path" in schema.get("required", []):
+         return schema
++    if len(props) == 1:
++        return schema  # variant C: a tool whose only argument is store_path keeps it listed
+     return {**schema, "properties": {k: v for k, v in props.items() if k != "store_path"}}
+ 
+ 

@@ -29,7 +29,24 @@ To check a setup, ask for the vault status. An `Invalid vault_path` reply means 
 
 The workaround does not help when a model invents some other path. `"shared"`, `"vault"` and `"/path/to/vault"` were each seen; the server refuses them.
 
-This page describes 1.3.0 as released. **Fixed on `main`, not yet in a release:** the core tool list no longer lists `vault_path`, and no tool advertises `"."` as its default. The argument is still accepted, and `--profile full` still lists it. With that tool list and the README's command, Qwen2.5 3B passed 18 of 24 and sent no path argument in any run, against 11 of 24 on 1.3.0, and all four calls through `mcpo` 0.0.22 started from another folder were accepted. Only that one model was run with that tool list, on an earlier build of the fix. Once a release includes it, the workaround is not needed, and it does no harm to keep.
+This page describes 1.3.0 as released. **Fixed on `main`, not yet in a release:** the core tool list no longer lists `vault_path`, and no tool advertises `"."` as its default. The argument is still accepted, and `--profile full` still lists it. No folder setup is needed with the fix. How each model did with it is in [After the fix](#after-the-fix-next-release).
+
+## After the fix (next release)
+
+The same test was run again on `main` after the fix, with the README's command and no folder setup, on 2026-12-11 and 12. The method, every transcript and the test builds are in [`benchmarks/published/2026-12-12-after-the-fix/`](https://github.com/jmiaie/ompa/blob/main/benchmarks/published/2026-12-12-after-the-fix/README.md). Passed runs:
+
+| Model | 1.3.0 with the folder workaround | next release |
+|---|---|---|
+| Qwen2.5 7B | 7/8 | 7/8 |
+| Qwen2.5 3B | 43/48 | 38/48 |
+| Llama 3.2 3B | 18/24 | 17/24 |
+| Qwen2.5 1.5B | 17/24 | 18/24 |
+
+Rows with 48 runs used six seeds, rows with 24 runs three, and the 7B row one. Differences of 2 or 3 passes in 48 runs are about what changing the seed alone moves.
+
+- **Use the default.** Start the server with the README's command; no folder setup is needed. No model sent `vault_path` in any of the 160 runs with the fix that loaded OMPA.
+- **Qwen2.5 3B and "Remember this".** Most of its gap is the task "Remember this for later: ...": on the next release it stored a fact with `ao_kg_add` in every failed run instead of writing a note. Say "write a note: ..." instead.
+- **Test builds that list `vault_path` again** got 40 of 48 (the server's own vault as the default) and 42 of 48 (the 1.3.0 list, with the folder workaround) with Qwen2.5 3B. Neither is in a release; the details are in the benchmark folder.
 
 ## Setup
 
