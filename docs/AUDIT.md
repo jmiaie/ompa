@@ -296,6 +296,28 @@ blocked by a covering hold. Matching is whole-word and case-insensitive; spaces,
 5. Runs `VACUUM` with `secure_delete` and truncates the WAL of every SQLite
    file, so no deleted bytes remain in the database files.
 
+It returns one receipt per vault. `forget(..., dry_run=True)` (the default for
+`ao_forget`) changes nothing and returns the same counts the real call would:
+
+| Field | Counts |
+|---|---|
+| `delete` | notes named after the subject (deleted) |
+| `redact` | notes kept at their path whose text is redacted |
+| `rename` | notes whose path holds the subject, moved to a redacted path; their text is redacted too |
+| `text_redacted` | every note whose text has the subject replaced: `redact` plus the renamed notes whose text mentioned it |
+| `scrub` | other text files redacted (`palace.json`, session logs) |
+| `facts_deleted`, `entities_deleted` | knowledge-graph rows deleted (facts re-derived from rewritten notes afterwards are not counted) |
+| `redacted_entries` | audit entries whose bodies are removed (only with the audit log on) |
+| `protected_matches` | `acl.json`, `policies.json` or the head file when they mention the subject (never rewritten) |
+| `dry_run` | whether the call was a dry run |
+
+`delete`, `redact` and `rename` never count the same note twice, so a note
+whose file name and text both hold the subject counts under `rename` and
+`text_redacted`, not under `redact`. Only a real run returns
+`tombstone_seq`, `tombstone_hash`, `subject_commitment` and `nonce`. The real
+run selects facts and audit entries again when it runs, so anything added
+after a dry run is erased too.
+
 The tests grep **every byte of every file** in the vault, including `.sqlite3`,
 `-wal`, FTS and vector files, for the subject (case-insensitive). They expect
 zero hits after `forget`.
