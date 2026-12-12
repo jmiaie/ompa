@@ -25,6 +25,8 @@ import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ompa._sqlite import enable_wal
+
 logger = logging.getLogger(__name__)
 
 # Increment this when new migrations are added.
@@ -259,7 +261,7 @@ class VaultMigrator:
 
         conn = sqlite3.connect(str(kg_path))
         try:
-            conn.execute("PRAGMA journal_mode=WAL")
+            enable_wal(conn)
             conn.execute("PRAGMA synchronous=NORMAL")
             conn.commit()
         finally:

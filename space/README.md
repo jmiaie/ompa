@@ -29,6 +29,6 @@ Four things to try: remember something and find it again with the file and line 
 - This is a public demo server. Please do not type anything private.
 - The sample memories are invented and were written for this demo (MIT license).
 
-Run the same examples in a terminal: `uvx --from git+https://github.com/jmiaie/ompa ompa demo`.
+Run the same examples in a terminal: `uvx ompa@latest demo`.
 
 Source: [`space/` in the OMPA repository](https://github.com/jmiaie/ompa/tree/main/space).

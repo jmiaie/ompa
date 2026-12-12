@@ -25,7 +25,7 @@ Sync backends:
     from ompa.sync import GitSyncBackend, S3SyncBackend, RsyncBackend
 """
 
-__version__ = "1.3.0"
+__version__ = "1.3.1"
 
 from .async_api import AsyncOmpa
 from .audit import AuditLog, VerifyReport, verify_bundle
