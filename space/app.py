@@ -435,9 +435,8 @@ def forget(session, name, really):
 # ---------------------------------------------------------------------------
 
 _SID = re.compile(r"\A[0-9a-f]{32}\Z")
-_mcp_writes: dict[
-    str, int
-] = {}  # changes made by each MCP sandbox (lost on restart, like the sandboxes)
+# Changes made by each MCP sandbox.  Kept in memory: a restart deletes every sandbox anyway.
+_mcp_writes: dict[str, int] = {}
 _box_locks: dict[str, threading.Lock] = {}  # one call at a time per sandbox
 
 NO_SANDBOX = (
@@ -501,7 +500,7 @@ def _left(sid: str) -> int:
 
 
 def tool_start_sandbox() -> str:
-    """Start a private, throwaway OMPA memory vault for this agent and return its sandbox_id. Call this first: every other tool needs the id. The vault starts with five sample memories about a made-up team (a decision on background jobs, a meeting, an incident, a person, a customer). Nobody else can see it. It is deleted about 30 minutes after its last use, or at once with delete_sandbox. It takes at most 20 changes and 600 characters per text. This is a public demo: do not store anything private.
+    """Start a private, throwaway OMPA memory vault for this agent and return its sandbox_id. Call this first: every other tool needs the id. The vault starts with five sample memories about a made-up team (two decisions, an incident, a person and a customer's support case). Nobody else can see it. It is deleted about 30 minutes after its last use, or at once with delete_sandbox. It takes at most 20 changes and 600 characters per text. This is a public demo: do not store anything private.
 
     Returns:
         JSON with "sandbox_id", the sample notes, the limits and a few things to try.
