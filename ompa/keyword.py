@@ -19,6 +19,8 @@ import sqlite3
 import threading
 from pathlib import Path
 
+from ompa._sqlite import enable_wal
+
 logger = logging.getLogger(__name__)
 
 _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
@@ -113,7 +115,7 @@ class KeywordIndex:
         self._common_stamp: tuple | None = None
         if self.available:
             self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False, timeout=30)
-            self._conn.execute("PRAGMA journal_mode=WAL")
+            enable_wal(self._conn)
             self._conn.execute("PRAGMA synchronous=NORMAL")
             self._conn.executescript(
                 """

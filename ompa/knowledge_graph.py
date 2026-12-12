@@ -25,6 +25,8 @@ from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
+from ompa._sqlite import enable_wal
+
 from .kg_schema import KG_SCHEMA_VERSION
 
 logger = logging.getLogger(__name__)
@@ -128,7 +130,7 @@ class KnowledgeGraph:
             conn.row_factory = sqlite3.Row
             # WAL mode: readers don't block writers; writers don't block readers.
             # Persists in the db file — only needed once, idempotent thereafter.
-            conn.execute("PRAGMA journal_mode=WAL")
+            enable_wal(conn)
             # NORMAL is safe with WAL and significantly faster than FULL.
             conn.execute("PRAGMA synchronous=NORMAL")
             self._local.conn = conn
