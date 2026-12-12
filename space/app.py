@@ -23,7 +23,9 @@ sweep and the 150-sandbox cap with browser visitors.
 So that one caller cannot take every slot, a visitor (told apart by a salted
 hash of their IP address, never the address itself) holds at most 5
 sandboxes at once, browser and MCP together; starting a sixth removes that
-visitor's oldest. ``OMPA_DEMO_PER_VISITOR`` changes the number (0 turns the
+visitor's oldest, unless every one of the five was used in the last 30
+seconds (``OMPA_DEMO_OWN_GRACE``), in which case the sixth is refused.
+``OMPA_DEMO_PER_VISITOR`` changes the number (0 turns the
 limit off).
 
 The steps are the functions of ``ompa.demo``, so this page and the terminal
@@ -62,6 +64,9 @@ BUSY_GRACE = 5 * 60  # a sandbox used this recently is never removed to make roo
 PER_VISITOR = int(
     os.environ.get("OMPA_DEMO_PER_VISITOR", "5")
 )  # live sandboxes per visitor; 0 = no limit
+# A visitor's own sandbox used this recently is not replaced by their next one, so a page call
+# that is still running in it (page calls take no lock) never loses its sandbox mid-call.
+OWN_GRACE = int(os.environ.get("OMPA_DEMO_OWN_GRACE", "30"))  # seconds
 MAX_WRITES = 20  # notes, facts and erasures one sandbox may make
 MAX_TEXT = 600  # characters per note or query
 _ID = "sandbox-"
@@ -71,6 +76,10 @@ _owners: dict[str, str] = {}  # sandbox folder name -> visitor key
 _caller = threading.local()  # the visitor key of the page call running on this thread
 
 BUSY = "The demo is full right now: every sandbox is in use. Please try again in a few minutes."
+VISITOR_FULL = (
+    f"You already have {PER_VISITOR} sandboxes, all used in the last {OWN_GRACE} seconds. "
+    "Wait a little and try again."
+)
 LIMIT = f"This sandbox has reached its limit of {MAX_WRITES} changes. Use Reset (on the last tab) to start over."
 EXPIRED = "*Your earlier sandbox had expired, so this is a fresh one.*\n\n"
 
@@ -188,9 +197,11 @@ def _new_sandbox(owner: str | None = None) -> dict:
             for p in list(mine):
                 if len(mine) < PER_VISITOR:
                     break
-                if _retire(p):
+                if _retire(p, idle_for=OWN_GRACE):
                     mine.remove(p)
                     boxes.remove(p)
+            if len(mine) >= PER_VISITOR:  # all in use: refuse rather than go over the limit
+                raise Busy(VISITOR_FULL)
         if len(boxes) >= MAX_SANDBOXES:
             for p in boxes:  # the least recently used one that has been idle long enough
                 if _retire(p, idle_for=BUSY_GRACE):
@@ -233,8 +244,8 @@ def handler(fn):
         _caller.owner = _owner(request)
         try:
             session, text = fn(session, *args)
-        except Busy:
-            return session, BUSY
+        except Busy as exc:
+            return session, str(exc) or BUSY
         finally:
             _caller.owner = None
         if session.get("fresh"):
@@ -322,8 +333,8 @@ def reset(session, request: gr.Request = None):
     _drop(session)
     try:
         session = _new_sandbox(_owner(request))
-    except Busy:
-        return None, BUSY, ""
+    except Busy as exc:
+        return None, str(exc) or BUSY, ""
     return (
         session,
         "A fresh sandbox with the five sample memories is ready.",
@@ -656,8 +667,8 @@ def tool_start_sandbox(request: gr.Request = None) -> str:
     """
     try:
         session = _new_sandbox(_owner(request))
-    except Busy:
-        raise gr.Error(BUSY) from None
+    except Busy as exc:
+        raise gr.Error(str(exc) or BUSY) from None
     path = Path(session["path"])
     sid = path.name[len(_ID) :]
     with _lock:  # tidy the tables of sandboxes that are gone; copy the keys before changing them
