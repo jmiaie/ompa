@@ -27,6 +27,8 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Documentation
 
 - Local models guide, [docs/guides/local-models.md](https://github.com/jmiaie/ompa/blob/main/docs/guides/local-models.md): setup for llama.cpp, LM Studio, Jan, Open WebUI (through `mcpo`) and Ollama, with what was run and what is only matched to vendor documentation. Includes a tool-calling test of the 8 core tools with four small local models, and a known issue in 1.3.0: the tool list advertises `"."` as the `vault_path` default, which small models and `mcpo` send back, so calls are refused with `Invalid vault_path` unless the server is started from inside the vault. Scripts and transcripts: `benchmarks/published/2026-12-11-local-models/`.
+- Local models guide: new section "After the fix (next release)" with the same test run again on `main` after the `vault_path` fix, and which way did better for which model. With the folder workaround, 1.3.0 still did a little better for Qwen2.5 3B (43 of 48 runs against 38 of 48 over six seeds); test builds that list `vault_path` again got 40 and 42, so none is in a release. Method, transcripts and the test builds: `benchmarks/published/2026-12-12-after-the-fix/`.
+- Local models guide: records why no setting brings back the 1.3.0 tool list ("Why there is no switch for the old tool list"): the old list did better only with the folder workaround, and turned on without it calls are refused with `Invalid vault_path` again.
 
 ---
 

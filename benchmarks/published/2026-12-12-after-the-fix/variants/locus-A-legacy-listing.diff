@@ -1,0 +1,20 @@
+--- a/locus/mcp/server.py	2026-12-11 23:17:54.000000000 +0000
++++ b/locus/mcp/server.py	2026-12-12 03:30:11.106504481 +0000
+@@ -1,3 +1,4 @@
++import os
+ """
+ Locus MCP Server — Vectorless RAG as Model Context Protocol tools.
+ JSON-RPC over stdin/stdout. Compatible with Claude Desktop, Cursor, Windsurf.
+@@ -94,7 +95,11 @@
+         if profile == "core" and name == "locus_status":
+             description += _more_tools_note()
+         schema = spec["input_schema"]
+-        if profile == "core":
++        if os.environ.get("LOCUS_MCP_LEGACY_PATHS"):  # test build: list store_path as 1.4.0 did
++            props = schema.get("properties", {})
++            if "store_path" in props and "default" not in props["store_path"] and "store_path" not in schema.get("required", []):
++                schema = {**schema, "properties": {**props, "store_path": {"type": "string", "default": ".locus"}}}
++        elif profile == "core":
+             schema = _without_store_path(schema)
+         tools.append({
+             "name": name,
