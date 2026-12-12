@@ -735,7 +735,9 @@ def test_a_symlinked_trash_or_palace_folder_is_never_read_emptied_or_restored(tm
     assert ao.list_trash() == []
     assert ao.restore_note("t-12345678")["success"] is False
     assert not (vault / "work" / "victim.md").exists()
-    assert ao.empty_trash() == [{"vault": "shared", "held_skipped": [], "purged": []}]
+    assert ao.empty_trash() == [
+        {"vault": "shared", "held_skipped": [], "purged": [], "facts_deleted": 0}
+    ]
     ao.empty_trash(["t-12345678"])
     ao.add_retention_rule(1, folder="work")
     ao.apply_retention(now=datetime.now(timezone.utc) + timedelta(days=60))
@@ -893,3 +895,172 @@ def test_mcp_trash_pages_with_offset_and_filters_by_path(tmp_path):
     ]
     assert props["offset"]["minimum"] == 0 and props["offset"]["description"]
     assert props["path"]["description"]
+
+
+# ---------------------------------------------------------------------------
+# Independent review, 2026-12-12
+# ---------------------------------------------------------------------------
+
+
+def test_empty_trash_deletes_the_facts_the_note_had(tmp_path):
+    """Emptying the trash deletes the note's facts, as the old hard delete did."""
+    ao = _open(tmp_path)
+    ao.write("Plan [[Orion]]", file_path="scratch/plan.md", tags=["draft"])
+    note = tmp_path / "scratch" / "plan.md"
+    ao.kg_add("plan", "owned_by", "Kai", source=str(note))
+    ao.write("Other [[Orion]]", file_path="scratch/other.md")
+    tid = ao.delete_note("scratch/plan.md")["trash_id"]
+    before = _plan_rows(ao)
+    assert ("links_to", "Orion", False) in before and ("owned_by", "Kai", True) in before
+
+    dry = ao.empty_trash([tid], dry_run=True)[0]
+    assert dry["would_purge"] == [tid] and dry["facts_deleted"] == len(before)
+    assert _plan_rows(ao) == before  # a dry run changes nothing
+
+    done = ao.empty_trash([tid])[0]
+    assert done["purged"] == [tid] and done["facts_deleted"] == len(before)
+    assert _plan_rows(ao) == []
+    # another note's facts stay
+    assert ("links_to", "Orion") in _facts(ao, "other")
+    purge = [e for e in ao.gov.audit.entries() if e.action == "trash.purge"][-1]
+    assert purge.body["facts_deleted"] == len(before) and purge.body["reason"] == "emptied"
+
+
+def test_empty_trash_keeps_facts_a_new_note_at_the_same_path_states(tmp_path):
+    ao = _open(tmp_path)
+    ao.write("Old [[Orion]]", file_path="scratch/plan.md", tags=["draft"])
+    tid = ao.delete_note("scratch/plan.md")["trash_id"]
+    ao.write("New [[Vega]]", file_path="scratch/plan.md", tags=["draft"])
+    done = ao.empty_trash([tid])[0]
+    left = _plan_rows(ao)
+    assert ("links_to", "Orion", False) not in left
+    assert ("links_to", "Vega", True) in left and ("has_tag", "draft", True) in left
+    assert done["facts_deleted"] >= 1
+
+
+def test_a_delete_that_loses_a_race_gets_the_usual_error(tmp_path, monkeypatch):
+    """Another process moved the note away between the checks and the move."""
+    import ompa.trash as trash_mod
+
+    ao = _open(tmp_path)
+    ao.write("x", file_path="work/a.md")
+    note = tmp_path / "work" / "a.md"
+    real = trash_mod.move_no_clobber
+
+    def gone_first(src, dst):
+        os.unlink(src)  # the other process wins
+        return real(src, dst)
+
+    monkeypatch.setattr(trash_mod, "move_no_clobber", gone_first)
+    r = ao.delete_note("work/a.md")
+    assert r == {"success": False, "error": "Note not found: work/a.md"}
+    assert not note.exists() and ao.list_trash() == []
+    assert "note.delete" not in _actions(ao)
+
+
+def test_a_delete_whose_note_vanished_before_reading_gets_the_usual_error(tmp_path, monkeypatch):
+    ao = _open(tmp_path)
+    ao.write("x", file_path="work/a.md")
+    note = tmp_path / "work" / "a.md"
+    real = Path.read_bytes
+
+    def vanish(self):
+        if self == note:
+            os.unlink(self)
+        return real(self)
+
+    monkeypatch.setattr(Path, "read_bytes", vanish)
+    assert ao.delete_note("work/a.md") == {"success": False, "error": "Note not found: work/a.md"}
+
+
+@pytest.mark.parametrize("winner", ["restore", "empty", "occupy"])
+def test_a_restore_that_loses_a_race_gets_a_clean_error(tmp_path, monkeypatch, winner):
+    import ompa.trash as trash_mod
+
+    ao = _open(tmp_path)
+    ao.write("x", file_path="work/a.md")
+    tid = ao.delete_note("work/a.md")["trash_id"]
+    stored = next((tmp_path / ".palace" / "trash" / tid).rglob("a.md"))
+    dest = tmp_path / "work" / "a.md"
+    real = trash_mod.move_no_clobber
+
+    def other_first(src, dst):
+        if winner == "occupy":
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text("someone else's note")
+        else:
+            os.unlink(src)  # restored or emptied by the other process
+        return real(src, dst)
+
+    monkeypatch.setattr(trash_mod, "move_no_clobber", other_first)
+    r = ao.restore_note(tid)
+    assert r["success"] is False
+    if winner == "occupy":
+        assert "exists again" in r["error"]
+        assert dest.read_text() == "someone else's note" and stored.exists()
+    else:
+        assert r["error"] == f"No trash entry {tid}"
+    assert "note.restore" not in _actions(ao)
+
+
+def test_a_junction_counts_as_a_link(tmp_path, monkeypatch):
+    """os.path.isjunction (Python 3.12+) is honoured on every platform."""
+    import ompa.trash as trash_mod
+
+    ao = _open(tmp_path)
+    ao.write("x", file_path="work/a.md")
+    tid = ao.delete_note("work/a.md")["trash_id"]
+    trash_dir = (tmp_path / ".palace" / "trash").resolve()
+    monkeypatch.setattr(
+        trash_mod.os.path,
+        "isjunction",
+        lambda p: Path(p).resolve() == trash_dir if Path(p).exists() else False,
+        raising=False,
+    )
+    assert ao.list_trash() == []
+    assert ao.restore_note(tid)["success"] is False
+    ao.write("y", file_path="work/b.md")
+    with pytest.raises(OSError, match="junction"):
+        ao.delete_note("work/b.md")
+    assert (tmp_path / "work" / "b.md").exists()
+
+
+def test_junction_fallback_reads_the_reparse_tag(tmp_path, monkeypatch):
+    """Before Python 3.12 the Windows reparse tag decides; other tags are not links."""
+    import types
+
+    import ompa.trash as trash_mod
+
+    monkeypatch.delattr(trash_mod.os.path, "isjunction", raising=False)
+    d = tmp_path / "d"
+    d.mkdir()
+    real = trash_mod.os.lstat
+
+    def fake(tag):
+        def lstat(p, *a, **k):
+            st = real(p, *a, **k)
+            return types.SimpleNamespace(st_mode=st.st_mode, st_reparse_tag=tag)
+
+        return lstat
+
+    monkeypatch.setattr(trash_mod.os, "lstat", fake(0xA0000003))
+    assert trash_mod.is_link(d) is True
+    monkeypatch.setattr(trash_mod.os, "lstat", fake(0x9000001A))  # a cloud placeholder
+    assert trash_mod.is_link(d) is False
+
+
+@pytest.mark.skipif(os.name != "nt", reason="NTFS junctions exist only on Windows")
+def test_a_real_junction_trash_is_never_read_or_emptied(tmp_path):
+    import _winapi  # type: ignore[import-not-found]
+
+    vault, outside = tmp_path / "vault", tmp_path / "outside"
+    (vault / ".palace").mkdir(parents=True)
+    victim = outside / "t-12345678" / "work" / "victim.md"
+    victim.parent.mkdir(parents=True)
+    victim.write_text("a file outside the vault")
+    _winapi.CreateJunction(str(outside), str(vault / ".palace" / "trash"))
+    ao = _open(vault, audit=False)
+    assert ao.list_trash() == []
+    ao.empty_trash(["t-12345678"])
+    ao.empty_trash()
+    assert victim.read_text() == "a file outside the vault"

@@ -100,6 +100,31 @@ class TrashEntry:
         }
 
 
+# A Windows directory junction (NTFS mount point), as ``os.lstat`` reports it.
+_IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003
+
+
+def is_link(p: Path) -> bool:
+    """True if ``p`` is a symbolic link or a Windows directory junction.
+
+    A junction can lead outside the vault like a symbolic link, but
+    ``Path.is_symlink`` is False for it.  Python 3.12 has
+    ``os.path.isjunction``; before that, on Windows, the reparse tag of
+    ``os.lstat`` tells.  Only the junction tag counts, so other reparse
+    points (cloud placeholders, for example) are not refused.
+    """
+    if p.is_symlink():
+        return True
+    isjunction = getattr(os.path, "isjunction", None)
+    if isjunction is not None:
+        return bool(isjunction(p))
+    try:
+        tag = getattr(os.lstat(p), "st_reparse_tag", 0)
+    except OSError:
+        return False
+    return tag == _IO_REPARSE_TAG_MOUNT_POINT
+
+
 class Trash:
     """The trash folder of one vault: ``<vault>/.palace/trash/``."""
 
@@ -109,16 +134,18 @@ class Trash:
         self.vault = vault
 
     def _linked(self) -> bool:
-        """True if the trash folder or ``.palace`` is a symbolic link.
+        """True if the trash folder or ``.palace`` is a symbolic link or junction.
 
         Such a link may lead outside the vault, so nothing reads, moves or
         removes through it: the trash then reads as empty and writes raise.
         """
-        return self.dir.is_symlink() or self.dir.parent.is_symlink()
+        return is_link(self.dir) or is_link(self.dir.parent)
 
     def _check_not_linked(self) -> None:
         if self._linked():
-            raise OSError(f"{self.dir} is a symbolic link; refusing to move a note through it")
+            raise OSError(
+                f"{self.dir} is a symbolic link or junction; refusing to move a note through it"
+            )
 
     # ----------------------------------------------------------------- read
 
@@ -151,7 +178,7 @@ class Trash:
         found = [
             self._entry(d)
             for d in self.dir.iterdir()
-            if d.is_dir() and not d.is_symlink() and TRASH_ID.match(d.name)
+            if d.is_dir() and not is_link(d) and TRASH_ID.match(d.name)
         ]
         return sorted(
             found, key=lambda e: (str(e.meta.get("deleted_at") or ""), e.id), reverse=True
@@ -161,7 +188,7 @@ class Trash:
         if not isinstance(trash_id, str) or not TRASH_ID.match(trash_id):
             return None
         d = self.dir / trash_id
-        if self._linked() or not d.is_dir() or d.is_symlink():
+        if self._linked() or not d.is_dir() or is_link(d):
             return None
         return self._entry(d)
 

@@ -79,9 +79,9 @@ the vault for notes leaves `.palace` out, whatever exclude patterns are passed,
 so a trashed note is never searched, turned into facts, counted, baselined or
 reported as drift. Obsidian's own `.trash` folder is not used: Obsidian empties
 it by its own settings and it keeps no record to restore from. The folder is
-created with mode 0700. If `.palace/trash` or `.palace` is a symbolic link, the
-trash reads as empty and nothing is moved or removed through it, since the
-link may lead outside the vault.
+created with mode 0700. If `.palace/trash` or `.palace` is a symbolic link or a
+Windows directory junction, the trash reads as empty and nothing is moved or
+removed through it, since the link may lead outside the vault.
 
 ## Emptying the trash
 
@@ -89,7 +89,10 @@ Nothing empties the trash by itself. `empty_trash()` (CLI: `ompa trash empty`)
 needs `admin`, because it cannot be undone, and is logged as `trash.purge`. A
 note a legal hold covers is kept: named, it raises `LegalHoldError` before
 anything is removed; when emptying everything, it is skipped and listed under
-`held_skipped`. There is no MCP tool for it.
+`held_skipped`. The knowledge-graph facts the note had when it was deleted (its
+links, tags, folder and date, and `kg_add` facts sourced from it) are deleted
+with it, as when a live note is deleted for good, except a fact a new note at the
+same path states; the receipt gives `facts_deleted`. There is no MCP tool for it.
 
 Retention rules reach the trash too: `apply_retention()` ages a trashed note
 like a live one, by its file's modification time, matches it by the path and

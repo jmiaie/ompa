@@ -1821,7 +1821,10 @@ class Ompa:
         name, full, rel = target
         gov, kg, keyword, sem_attr, root = self._ctx(name)
         gov.check_hold_note(full, "delete")
-        raw = full.read_bytes()
+        try:
+            raw = full.read_bytes()
+        except FileNotFoundError:  # deleted by another process since the check
+            return {"success": False, "error": f"Note not found: {rel}"}
         sha = hashlib.sha256(raw).hexdigest()
         trash = self._trash(name)
         meta = {
@@ -1837,7 +1840,11 @@ class Ompa:
             # and none added later for a new note at the same path
             meta["fact_ids"] = self._facts_sourced_from(kg, full)
         with gov.txn():
-            entry = trash.put(full, rel, meta)
+            try:
+                entry = trash.put(full, rel, meta)
+            except FileNotFoundError:
+                # another process moved it to the trash first; put() left nothing
+                return {"success": False, "error": f"Note not found: {rel}"}
             try:
                 retracted = kg.retract_note(full, root) if kg is not None else 0
                 gov.log_note("note.delete", full, {"trash_id": entry.id, "sha256": sha})
@@ -1970,7 +1977,16 @@ class Ompa:
         trash = self._trash(name)
         meta = entry.meta
         with gov.txn():
-            trash.take(entry, dest)
+            try:
+                trash.take(entry, dest)
+            except FileNotFoundError:
+                # another process restored or emptied it first
+                return {"success": False, "error": f"No trash entry {trash_id}"}
+            except FileExistsError:
+                return {
+                    "success": False,
+                    "error": f"{entry.rel} exists again; move or delete it before restoring {trash_id}",
+                }
             gov.log_note("note.restore", dest, {"trash_id": trash_id})
             facts = kg.populate_from_note(dest, vault_root) if kg is not None else 0
         palace = self._palace_of(name)
@@ -2025,7 +2041,10 @@ class Ompa:
         anything is removed; when emptying everything it is skipped and listed
         under ``held_skipped``.  Logged as ``trash.purge``.  Returns one receipt
         per vault: ``purged`` (or, with ``dry_run``, ``would_purge``) trash ids,
-        ``held_skipped`` and ``not_found`` ids.
+        ``held_skipped`` and ``not_found`` ids, and ``facts_deleted``: the
+        knowledge-graph facts the purged notes had (links, tags, folders, date
+        and ``kg_add`` facts sourced from them), deleted with them as a live
+        note's are when it is deleted for good.
         """
         wanted = None if trash_ids is None else list(trash_ids)
         # Every vault is checked (permission, holds) before anything is removed.
@@ -2056,9 +2075,14 @@ class Ompa:
         for name, gov, trash, chosen, held in plans:
             receipt: dict[str, Any] = {"vault": name, "held_skipped": held}
             if dry_run:
-                receipt.update({"dry_run": True, "would_purge": [e.id for e in chosen]})
+                kg = self._ctx(name)[1]
+                n = len(self._trash_fact_ids(kg, chosen)) if kg is not None else 0
+                receipt.update(
+                    {"dry_run": True, "would_purge": [e.id for e in chosen], "facts_deleted": n}
+                )
             else:
-                receipt["purged"] = self._purge_trash(gov, trash, chosen, {"reason": "emptied"})
+                ids, n = self._purge_trash_and_facts(name, gov, trash, chosen, "emptied")
+                receipt.update({"purged": ids, "facts_deleted": n})
             out.append(receipt)
         if wanted is not None:
             seen = {i for r in out for i in r.get("purged", r.get("would_purge", []))}
@@ -2262,17 +2286,28 @@ class Ompa:
                 break
         if dry_run:
             return {"would_purge": [e.id for e in expired], "held_skipped": held}
-        # As retention of a live note deletes the facts sourced from it, so
-        # does retention of a trashed one: the facts it had when deleted.
+        ids, n_facts = self._purge_trash_and_facts(name, gov, trash, expired, "retention")
+        return {"purged": ids, "held_skipped": held, "facts_deleted": n_facts}
+
+    def _purge_trash_and_facts(
+        self, name: str, gov: VaultGovernance, trash: Trash, entries: list, reason: str
+    ) -> tuple[list[str], int]:
+        """Remove trash entries for good, with the facts their notes had.
+
+        As deleting a live note for good (retention, or ``delete_note`` before
+        the trash) deletes the facts sourced from it, so does emptying the
+        trash or expiring a trashed note: the facts it had when deleted (see
+        :meth:`_trash_fact_ids`).  Returns the purged ids and the facts deleted.
+        """
         kg = self._ctx(name)[1]
-        fact_ids = self._trash_fact_ids(kg, expired) if kg is not None else []
-        why = {"reason": "retention", "facts_deleted": len(fact_ids)}
-        ids = self._purge_trash(gov, trash, expired, why)
+        fact_ids = self._trash_fact_ids(kg, entries) if kg is not None else []
+        why = {"reason": reason, "facts_deleted": len(fact_ids)}
+        ids = self._purge_trash(gov, trash, entries, why)
         n_facts = 0
-        if fact_ids and kg is not None:
+        if ids and fact_ids and kg is not None:
             n_facts = kg.delete_ids(fact_ids)
             kg.compact()
-        return {"purged": ids, "held_skipped": held, "facts_deleted": n_facts}
+        return ids, n_facts
 
     def _policy_change(self, gov: VaultGovernance, op: str, item: dict) -> None:
         gov.require("admin", op)
