@@ -719,7 +719,9 @@ _SESSION_LOG = {
     k: None for k in ("session_id", "timestamp", "agent", "transcript_length", "transcript_excerpt")
 }
 
-_FRONTMATTER = re.compile(r"---[ \t]*\r?\n(.*?)(?:^|\n)---[ \t]*(?:\r?\n|$)", re.S)
+# In frontmatter the marker is a bare word: "[REDACTED]" is YAML flow syntax, and
+# "owner: [REDACTED] Quince" made the whole frontmatter (tags included) unreadable.
+_YAML_MARKER = "REDACTED"
 # a top-level key: not indented, not a list item, not quoted or flow style
 _TOP_KEY = re.compile(r"^([^\s:#'\"\[{\-][^:\n]*?)(\s*:)(?=\s|$)(.*)$")
 _BLOCK_SCALAR = re.compile(r"^\s*[|>][+-]?\d*\s*(#.*)?$")
@@ -735,20 +737,27 @@ def _root_prefixes(roots) -> list[str]:
     return sorted(out, key=len, reverse=True)
 
 
-def _sub_text(rx: re.Pattern, text: str, prefixes: list[str] = (), whole_path: bool = False) -> str:
+def _sub_text(
+    rx: re.Pattern,
+    text: str,
+    prefixes: list[str] = (),
+    whole_path: bool = False,
+    marker: str = REDACTION,
+) -> str:
     """``text`` with the subject redacted, except inside the folder that holds a vault.
 
-    Used for a value (a frontmatter value, a JSON string): a vault's own path
-    there (a drawer path, ``imported_from``) names where the vault lives, not
-    the subject.  With ``whole_path``, a value that is a file path also keeps
-    its file extension.
+    Used for a value (a frontmatter value, a JSON string): a value that is a
+    path into a vault (a drawer path, ``imported_from``) starts with the folder
+    that holds the vault, which names where the vault lives, not the subject.
+    The same folder anywhere else in the text is redacted.  With
+    ``whole_path``, a value that is a file path also keeps its file extension.
     """
     keep: list[tuple[int, int]] = []
+    lead = len(text) - len(text.lstrip(" \t-'\""))
     for prefix in prefixes:
-        start = text.find(prefix)
-        while start != -1:
-            keep.append((start, start + len(prefix)))
-            start = text.find(prefix, start + 1)
+        if text.startswith(prefix, lead):
+            keep.append((lead, lead + len(prefix)))
+            break
     bare = text.strip("'\" \t")
     if whole_path and bare and _TEXT_EXTENSION_PATH.fullmatch(bare):
         end = text.rfind(bare) + len(bare)
@@ -756,31 +765,51 @@ def _sub_text(rx: re.Pattern, text: str, prefixes: list[str] = (), whole_path: b
         cut = end - len(bare) + name_at + _extension_start(bare[name_at:])
         keep.append((cut, end))
     if not keep:
-        return rx.sub(REDACTION, text)
+        return rx.sub(marker, text)
     return rx.sub(
-        lambda m: m.group(0) if any(a <= m.start() < b for a, b in keep) else REDACTION, text
+        lambda m: m.group(0) if any(a <= m.start() < b for a, b in keep) else marker, text
     )
+
+
+def _frontmatter_span(text: str) -> tuple[int, int] | None:
+    """Start and end of the frontmatter lines (between the two ``---`` lines), if any."""
+    if not text.startswith("---"):
+        return None
+    lines = text.split("\n")
+    if lines[0].rstrip("\r \t") != "---":
+        return None
+    offset = len(lines[0]) + 1
+    for line in lines[1:]:
+        if line.rstrip("\r \t") == "---":
+            return len(lines[0]) + 1, offset
+        offset += len(line) + 1
+    return None
 
 
 def _redact_note_text(text: str, rx: re.Pattern, prefixes: list[str]) -> str:
     """A note with the subject redacted: top-level frontmatter field names stay."""
-    m = _FRONTMATTER.match(text)
-    if m is None:
+    span = _frontmatter_span(text)
+    if span is None:
         return rx.sub(REDACTION, text)
+    start, end = span
     lines, in_block = [], False
-    for line in m.group(1).split("\n"):
+    for line in text[start:end].split("\n"):
         k = _TOP_KEY.match(line)
         if k is None:
             # an indented line: a list item, a nested key or block-scalar text
-            lines.append(rx.sub(REDACTION, line) if in_block else _sub_text(rx, line, prefixes))
+            lines.append(
+                rx.sub(_YAML_MARKER, line)
+                if in_block
+                else _sub_text(rx, line, prefixes, marker=_YAML_MARKER)
+            )
             continue
         key, colon, value = k.groups()
         in_block = bool(_BLOCK_SCALAR.match(value))
         if key not in _FRONTMATTER_FIELDS:
-            key = rx.sub(REDACTION, key)
-        lines.append(key + colon + _sub_text(rx, value, prefixes, whole_path=True))
-    head = text[: m.start(1)] + "\n".join(lines) + text[m.end(1) : m.end()]
-    return head + rx.sub(REDACTION, text[m.end() :])
+            key = rx.sub(_YAML_MARKER, key)
+        value = _sub_text(rx, value, prefixes, whole_path=True, marker=_YAML_MARKER)
+        lines.append(key + colon + value)
+    return text[:start] + "\n".join(lines) + rx.sub(REDACTION, text[end:])
 
 
 class _Int(int):
@@ -906,7 +935,7 @@ def plan_forget(gov: VaultGovernance, subject: str, roots=()) -> dict:
     """
     rx = subject_regex(subject)
     prefixes = _root_prefixes([gov.vault_path, *roots])
-    delete, redact, rename, scrub = [], [], [], []
+    delete, redact, rename, scrub, unchanged = [], [], [], [], set()
     for p in _iter_text_files(gov.vault_path):
         rel = gov.rel(p)
         try:
@@ -921,6 +950,8 @@ def plan_forget(gov: VaultGovernance, subject: str, roots=()) -> dict:
                 rename.append(p)
             elif _redact_file_text(p, rel, text, rx, prefixes) != text:
                 redact.append(p)
+            else:
+                unchanged.add(_resolved(p))
         elif _redact_file_text(p, rel, text, rx, prefixes) != text:
             scrub.append(p)
     protected = [
@@ -931,6 +962,8 @@ def plan_forget(gov: VaultGovernance, subject: str, roots=()) -> dict:
     return {
         "rx": rx,
         "prefixes": prefixes,
+        # notes read and left as they were: safe to put back in the search indexes
+        "unchanged": unchanged,
         "delete": delete,
         "redact": redact,
         "rename": rename,
@@ -1017,13 +1050,12 @@ def forget_vault(
                 if rx.search(m.get("text", "")):
                     targets.add(_resolved(m["path"]))
     purge_index_paths(keyword, sem, targets, rx, vault)
-    # A note whose excerpt matched but whose file forget left as it was (its only
-    # match was a field name such as "tags:") goes back into the indexes now,
-    # rather than missing from search until the next refresh.
+    # A note forget read and left as it was (its excerpt matched only a field
+    # name such as "tags:") goes back into the indexes now, rather than missing
+    # from search until the next refresh.  Nothing forget did not read (a
+    # symlinked note, a stale key from another folder) is put back.
     rewritten = {_resolved(p) for p in reindex}
-    to_index = reindex + [
-        key(Path(t)) for t in sorted(targets - rewritten) if t.endswith(".md") and Path(t).is_file()
-    ]
+    to_index = reindex + [key(Path(t)) for t in sorted((targets - rewritten) & plan["unchanged"])]
     if keyword is not None:
         for p in to_index:
             keyword.update_file(p)

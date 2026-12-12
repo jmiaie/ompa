@@ -10,6 +10,7 @@ imported_from path when "kai" was only a folder above the shared vault.
 import json
 from pathlib import Path
 
+import frontmatter
 import pytest
 
 from ompa import Ompa
@@ -53,8 +54,11 @@ def test_a_frontmatter_value_and_a_custom_key_are_still_redacted(tmp_path):
 
     text = path.read_text(encoding="utf-8")
     assert receipt["redact"] == 1 and "zorblatt" not in text.lower()
-    assert text.startswith("---\ntags:\n- [REDACTED]\nowner: [REDACTED] Quince\n")
-    assert f"{REDACTION}_rating: 5" in text and f"Met {REDACTION}." in text
+    # a bare marker in frontmatter, so the YAML (and the note's tags) still parse
+    assert text.startswith("---\ntags:\n- REDACTED\nowner: REDACTED Quince\n")
+    assert "REDACTED_rating: 5" in text and f"Met {REDACTION}." in text
+    meta = frontmatter.loads(text).metadata
+    assert meta == {"tags": ["REDACTED"], "owner": "REDACTED Quince", "REDACTED_rating": 5}
 
 
 @pytest.mark.parametrize("field", ["rooms", "wings", "drawers", "halls", "name", "keywords"])
@@ -200,9 +204,10 @@ def test_a_field_name_is_kept_only_as_a_top_level_frontmatter_key(tmp_path):
 
     text = path.read_text(encoding="utf-8")
     assert "hall" not in text.lower()
-    assert text.startswith("---\ntitle: Team with [REDACTED]\n[REDACTED]: lead\n")
-    assert "  [REDACTED]: designer" in text and "  [REDACTED]: [REDACTED] joined" in text
-    assert "- [REDACTED]: [REDACTED] bio" in text and "\n[REDACTED] of [REDACTED]'s talk." in text
+    assert text.startswith("---\ntitle: Team with REDACTED\nREDACTED: lead\n")
+    assert "  REDACTED: designer" in text and "  REDACTED: REDACTED joined" in text
+    assert "- REDACTED: REDACTED bio" in text and "\n[REDACTED] of [REDACTED]'s talk." in text
+    assert frontmatter.loads(text).metadata["title"] == "Team with REDACTED"
 
 
 def test_a_json_file_with_a_duplicate_key_is_redacted_as_text(tmp_path):
@@ -298,3 +303,78 @@ def test_non_ascii_text_and_indentation_are_kept_when_json_is_rewritten(tmp_path
     assert path.read_text(encoding="utf-8") == (
         '{\n\t"café": "[REDACTED]",\n\t"note": "☕ ok"\n}\n'
     )
+
+
+def test_a_redacted_note_keeps_readable_frontmatter_and_its_tags(tmp_path):
+    ao = _open(tmp_path / "vault")
+    ao.write("Zorblatt Quince owns billing.", file_path="work/active/billing.md", tags=["billing"])
+    path = ao.vault.vault_path / "work/active/billing.md"
+    text = path.read_text(encoding="utf-8").replace("vault: shared", "owner: Zorblatt Quince")
+    path.write_text(text, encoding="utf-8")
+
+    ao.forget("Zorblatt Quince")
+
+    meta = frontmatter.loads(path.read_text(encoding="utf-8")).metadata
+    assert meta["owner"] == "REDACTED" and meta["tags"] == ["billing"]
+    ao.kg_populate()
+    assert [t.object for t in ao.kg.query_entity("billing") if t.predicate == "has_tag"] == [
+        "billing"
+    ]
+
+
+def test_a_vault_path_is_kept_only_at_the_start_of_a_value(tmp_path):
+    ao = _open(tmp_path / "Kai Lee" / "vault")
+    root = ao.vault.vault_path
+    path = root / "brain" / "paths.md"
+    path.write_text(
+        f"---\nsource: {root}/brain/x.md\nnote: copied from {root}/brain/x.md\n---\n\nBody.\n",
+        encoding="utf-8",
+    )
+
+    ao.forget("Kai Lee")
+
+    meta = frontmatter.loads(path.read_text(encoding="utf-8")).metadata
+    assert meta["source"] == f"{root}/brain/x.md"
+    assert "Kai Lee" not in meta["note"] and meta["note"].startswith("copied from ")
+
+
+def test_forget_does_not_put_a_symlinked_note_back_in_search(tmp_path):
+    class HashEmb:
+        def encode(self, text):
+            out = [0.0] * 32
+            for w in text.lower().split():
+                out[sum(map(ord, w)) % 32] += 1.0
+            return out
+
+    outside = tmp_path / "outside" / "linked.md"
+    outside.parent.mkdir()
+    outside.write_text("Zorblatt Quince called about the invoice.\n", encoding="utf-8")
+    ao = Ompa(vault_path=tmp_path / "vault", embedding_backend=HashEmb(), index_refresh_interval=0)
+    link = ao.vault.vault_path / "work" / "linked.md"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("symlinks not available")
+    ao.search("invoice")
+    assert any("Zorblatt" in m["text"] for m in ao.semantic._store.meta)
+
+    ao = Ompa(
+        vault_path=tmp_path / "vault", embedding_backend=HashEmb(), index_refresh_interval=3600
+    )
+    assert ao.semantic is not None  # loaded, as a later process would
+    ao.forget("Zorblatt Quince")
+
+    assert not any("zorblatt" in m["text"].lower() for m in ao.semantic._store.meta)
+    with ao.keyword._lock:
+        bodies = [r[0] for r in ao.keyword._conn.execute("SELECT body FROM notes_fts")]
+    assert not any("zorblatt" in b.lower() for b in bodies)
+
+
+def test_empty_frontmatter_does_not_shield_the_body(tmp_path):
+    ao = _open(tmp_path / "vault")
+    path = ao.vault.vault_path / "brain" / "empty.md"
+    path.write_text("---\n---\ntitle: talk by Title Smith\n---\n", encoding="utf-8")
+
+    ao.forget("Title")
+
+    assert "title" not in path.read_text(encoding="utf-8").lower()
