@@ -255,8 +255,10 @@ def test_yes_no_options_only_take_true_as_yes(app):
         assert not app._yes(value)
 
 
-def test_one_visitor_holds_at_most_five_sandboxes_and_others_are_untouched(app):
+def test_one_visitor_holds_at_most_five_sandboxes_and_others_are_untouched(app, monkeypatch):
     import json
+
+    monkeypatch.setattr(app, "OWN_GRACE", 0)  # replace at once; the grace is tested below
 
     mine = [app._new_sandbox("visitor-a")["path"] for _ in range(app.PER_VISITOR + 2)]
     other = app._new_sandbox("visitor-b")["path"]
@@ -272,7 +274,8 @@ def test_one_visitor_holds_at_most_five_sandboxes_and_others_are_untouched(app):
     assert all((app.BASE / f"sandbox-{i}").is_dir() for i in ids[1:])
 
 
-def test_page_handlers_count_their_sandbox_to_the_visitor(app):
+def test_page_handlers_count_their_sandbox_to_the_visitor(app, monkeypatch):
+    monkeypatch.setattr(app, "OWN_GRACE", 0)
     paths = []
     for _ in range(app.PER_VISITOR + 1):
         session, _text = app.vault_view(None, _request("4.4.4.4"))
@@ -342,3 +345,29 @@ def test_dates_must_be_written_yyyy_mm_dd(app):
             call()
     session, text = app.ask_fact(None, "Search", "2026-W25-1")
     assert "YYYY-MM-DD" in text
+
+
+def test_a_visitors_sandbox_in_use_is_not_replaced_and_the_limit_holds(app, monkeypatch):
+    import json
+
+    import gradio as gr
+
+    req = _request("8.8.8.8")
+    ids = [json.loads(app.tool_start_sandbox(req))["sandbox_id"] for _ in range(app.PER_VISITOR)]
+    # All five were used just now: a sixth is refused, from an agent, the page or Reset.
+    with pytest.raises(gr.Error, match="already have"):
+        app.tool_start_sandbox(req)
+    session, text = app.vault_view(None, req)
+    assert "already have" in text and session is None
+    assert "already have" in app.reset(None, req)[1]
+    assert all((app.BASE / f"sandbox-{i}").is_dir() for i in ids)
+    # Once the grace has passed the oldest makes room, unless a call is running in it.
+    monkeypatch.setattr(app, "OWN_GRACE", 0)
+    with app._box_locks.setdefault(ids[0], app.threading.Lock()):
+        new = json.loads(app.tool_start_sandbox(req))["sandbox_id"]
+    assert (app.BASE / f"sandbox-{ids[0]}").is_dir()
+    assert not (app.BASE / f"sandbox-{ids[1]}").is_dir()
+    mine = [p for p in app._boxes() if app._owners.get(p.name) == app._owner(req)]
+    assert len(mine) == app.PER_VISITOR
+    for i in [ids[0], *ids[2:], new]:
+        app.tool_delete_sandbox(i)
