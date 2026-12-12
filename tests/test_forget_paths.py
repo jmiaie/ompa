@@ -156,3 +156,59 @@ def test_a_hold_on_md_does_not_hold_every_note(tmp_path):
     ao.write("Roadmap moved to Q3.", file_path="work/active/roadmap.md")  # 1.3.0: blocked
     with pytest.raises(LegalHoldError):
         ao.write("changed", file_path="org/people/dana.md")  # mentions "MD"
+
+
+def test_a_name_that_runs_into_the_extension_is_still_erased(tmp_path):
+    """Only a match wholly inside the extension is ignored: "acme.md" is a name."""
+    ao = _open(tmp_path / "vault")
+    ao.write("Invoices go to dana@acme.md every month.", file_path="vendors/billing.md")
+    ao.write("Acme contact sheet.", file_path="contacts/acme.md")
+    ao.kg_add("Dana", "email", "dana@acme.md")
+    ao.kg_populate()
+
+    [receipt] = ao.forget("acme.md")
+
+    assert receipt["rename"] == 1 and "contacts/acme.md" not in _notes(ao)
+    assert "acme.md" not in (ao.vault.vault_path / "vendors/billing.md").read_text(encoding="utf-8")
+    assert not any("acme.md" in " ".join(f) for f in _facts(ao))
+    for e in ao.gov.audit.entries():
+        if e.body is not None and e.action != "forget":
+            assert "acme.md" not in json.dumps(e.body), e.action
+
+
+def test_a_hold_on_a_name_that_runs_into_the_extension_still_holds(tmp_path):
+    ao = _open(tmp_path / "vault")
+    ao.write("Acme contract terms.", file_path="vendors/acme.md")
+    ao.add_legal_hold("acme.md", kind="subject")
+
+    with pytest.raises(LegalHoldError):
+        ao.delete_note("vendors/acme.md")
+
+
+def test_a_word_in_the_folder_of_a_symlinked_vault_is_not_a_mention(tmp_path):
+    real = tmp_path / "store" / "vault"
+    real.mkdir(parents=True)
+    link = tmp_path / "kai"
+    try:
+        link.symlink_to(real.parent, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks not available")
+    ao = _open(link / "vault")  # sources are stored as /.../kai/vault/...
+    _seed(ao)
+    facts = _facts(ao)
+
+    ao.forget("Kai")
+
+    assert _facts(ao) >= {f for f in facts if "kai" not in " ".join(f).lower()}
+    assert _redacted(ao) == []
+
+
+def test_forget_leaves_empty_folders_inside_git_alone(tmp_path):
+    ao = _open(tmp_path / "vault")
+    _seed(ao)
+    refs = ao.vault.vault_path / ".git" / "refs" / "tags"
+    refs.mkdir(parents=True)
+
+    ao.forget("tags")
+
+    assert refs.is_dir()

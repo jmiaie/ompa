@@ -110,16 +110,10 @@ def subject_regex(subject: str | list[str]) -> re.Pattern:
 
 
 def _matchable_path(path: str, root: Path | None = None, resolve: bool = False) -> str:
-    """A path in the form forget() matches a subject against.
+    """A path relative to the vault when it lies inside ``root``, with ``/`` separators.
 
-    Relative to the vault when it lies inside ``root``, with ``/`` separators
-    and without the file extension of a note or metadata file.  Up to 1.3.0
-    forget matched the whole path, so a word in the folder that holds the vault
-    ("/home/kai/vault/...") or the ".md" extension counted as a mention:
-    forget("Kai") on that vault deleted every fact derived from a note and
-    redacted nearly every audit entry, and forget("MD") renamed every note to
-    "name.REDACTED".  ``resolve`` also places a relative or symlinked path
-    under ``root`` (index keys may be spelled either way).
+    ``resolve`` also places a relative or symlinked spelling under ``root``
+    (index keys and fact sources may be spelled either way).
     """
     s = str(path)
     if root is not None:
@@ -129,12 +123,32 @@ def _matchable_path(path: str, root: Path | None = None, resolve: bool = False) 
         elif resolve:
             with contextlib.suppress(ValueError, OSError):
                 s = str(Path(s).resolve().relative_to(root))
-    s = s.replace(os.sep, "/")
-    head, sep, name = s.rpartition("/")
+    return s.replace(os.sep, "/")
+
+
+def _extension_start(name: str) -> int:
+    """Where a note's or metadata file's extension begins in ``name`` (its length if none)."""
     stem, dot, suffix = name.rpartition(".")
     if dot and stem and "." + suffix.lower() in TEXT_SUFFIXES:
-        name = stem
-    return head + sep + name
+        return len(stem)
+    return len(name)
+
+
+def _path_hit(rx: re.Pattern, path: str, root: Path | None = None, resolve: bool = False) -> bool:
+    """Does forget's subject appear in ``path``, as forget() matches paths?
+
+    The path is taken relative to the vault, and a match that lies wholly in
+    the file extension does not count.  Up to 1.3.0 forget matched the whole
+    path, so a word in the folder that holds the vault ("/home/kai/vault/...")
+    or the ".md" extension counted as a mention: forget("Kai") on that vault
+    deleted every fact derived from a note and redacted nearly every audit
+    entry, and forget("MD") renamed every note to "name.REDACTED".  A match
+    that runs into the extension still counts ("dana@acme.md").
+    """
+    s = _matchable_path(path, root, resolve)
+    head = s.rpartition("/")[0]
+    cut = len(head) + bool(head) + _extension_start(s.rpartition("/")[2])
+    return any(m.start() < cut for m in rx.finditer(s))
 
 
 def _body_mentions(rx: re.Pattern, root: Path | None):
@@ -149,7 +163,8 @@ def _body_mentions(rx: re.Pattern, root: Path | None):
 
     def found(value: Any, top: bool) -> bool:
         if isinstance(value, str):
-            return bool(rx.search(_matchable_path(value, root)))
+            # only an absolute path is resolved: free text never meets the working directory
+            return _path_hit(rx, value, root, resolve=os.path.isabs(value))
         if isinstance(value, dict):
             return any((not top and found(k, False)) or found(v, False) for k, v in value.items())
         if isinstance(value, list):
@@ -366,7 +381,7 @@ class Policies:
                 return h
             if h["kind"] == "subject":
                 rx = _hold_regex(v)
-                if rx is None or rx.search(_matchable_path(rel_path)) or rx.search(text):
+                if rx is None or _path_hit(rx, rel_path) or rx.search(text):
                     return h
         return None
 
@@ -630,7 +645,7 @@ def purge_index_paths(
 
     def hit(path: str) -> bool:
         return _resolved(path) in targets or (
-            rx is not None and bool(rx.search(_matchable_path(path, root, resolve=True)))
+            rx is not None and _path_hit(rx, path, root, resolve=True)
         )
 
     if keyword is not None and getattr(keyword, "_conn", None) is not None:
@@ -651,11 +666,20 @@ def purge_index_paths(
     return n
 
 
+def _tool_dir(d: Path, vault: Path) -> bool:
+    """A folder inside ``.git`` or ``.palace``: never removed by forget(), even when empty."""
+    return bool({".git", ".palace"} & set(d.relative_to(vault).parts))
+
+
 def _redact_path(rel: str, rx: re.Pattern) -> str:
-    """``rel`` with the subject replaced in each folder and in the file name; the extension stays."""
+    """``rel`` with the subject replaced in each folder and in the file name.
+
+    A match that lies wholly in the extension is left, so the note stays a note.
+    """
     *folders, name = rel.split("/")
-    stem, suffix = os.path.splitext(name)
-    return "/".join([*(rx.sub("REDACTED", f) for f in folders), rx.sub("REDACTED", stem) + suffix])
+    cut = _extension_start(name)
+    name = rx.sub(lambda m: "REDACTED" if m.start() < cut else m.group(0), name)
+    return "/".join([*(rx.sub("REDACTED", f) for f in folders), name])
 
 
 def _free_path(path: Path) -> Path:
@@ -681,7 +705,7 @@ def plan_forget(gov: VaultGovernance, subject: str) -> dict:
             if rx.fullmatch(p.stem):
                 delete.append(p)
                 continue
-            if rx.search(_matchable_path(rel)):
+            if _path_hit(rx, rel):
                 rename.append(p)
             elif rx.search(text):
                 redact.append(p)
@@ -759,7 +783,7 @@ def forget_vault(
     # remove now-empty directories whose names carried the subject
     for dirpath, _dirs, _files in sorted(os.walk(vault), key=lambda t: -len(t[0])):
         d = Path(dirpath)
-        if d != vault and rx.search(d.name) and not any(d.iterdir()):
+        if d != vault and rx.search(d.name) and not any(d.iterdir()) and not _tool_dir(d, vault):
             d.rmdir()
 
     # 2. search indexes (keyword: FTS5; semantic: vectors + excerpts)
@@ -799,7 +823,7 @@ def forget_vault(
             for r in rows
             if rx.search(r["subject"])
             or rx.search(r["object"])
-            or rx.search(_matchable_path(r["source_file"] or "", vault))
+            or _path_hit(rx, r["source_file"] or "", vault, resolve=True)
         ]
         removed_strs = {_resolved(p) for p in removed}
         have = set(ids)
@@ -820,7 +844,7 @@ def forget_vault(
         with audit.transaction():
             seqs = audit.find(_body_mentions(rx, vault))
             audit.redact(seqs)
-            stale_keys = [k for k in audit.index_all("note") if rx.search(_matchable_path(k))]
+            stale_keys = [k for k in audit.index_all("note") if _path_hit(rx, k)]
             audit.index_delete("note", stale_keys)
             tomb = audit.append(
                 "forget",
