@@ -1,0 +1,151 @@
+"""A vault opened by a relative path is indexed once, under the same keys as any other.
+
+Up to 1.3.0, ``rebuild_index`` walked the vault from the path as the caller gave
+it, while ``write()`` and search used the resolved path.  On a vault opened as
+"." or "./vault" the rebuild stored relative keys, the next search added every
+note again under its absolute path, and each note came back twice.
+"""
+
+import hashlib
+import os
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from ompa import Ompa
+from ompa.cli import app
+from ompa.keyword import KeywordIndex, fts5_available
+from ompa.vault import Note
+
+pytestmark = pytest.mark.skipif(not fts5_available(), reason="SQLite without FTS5")
+
+
+class HashEmb:
+    """Deterministic bag-of-words embedding (no model download)."""
+
+    def encode(self, text):
+        out = [0.0] * 64
+        for w in text.lower().split():
+            out[int(hashlib.md5(w.encode()).hexdigest(), 16) % 64] += 1.0  # nosec B324
+        return out
+
+
+def _note(root: Path, rel: str, body: str) -> Path:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Note(path=path, frontmatter={}, content=body).save()
+    return path
+
+
+def _open(path, **kw) -> Ompa:
+    # interval 0: every search checks the vault, as a new process would
+    return Ompa(vault_path=path, enable_semantic=False, index_refresh_interval=0, **kw)
+
+
+def _keys(ao: Ompa) -> list[str]:
+    with ao.keyword._lock:
+        return sorted(r[0] for r in ao.keyword._conn.execute("SELECT path FROM files"))
+
+
+@pytest.fixture
+def vault(tmp_path, monkeypatch):
+    root = tmp_path / "vault"
+    _note(root, "work/active/zebra.md", "The zebra crossing rules were agreed in March.")
+    _note(root, "brain/pasta.md", "An unrelated note about pasta.")
+    monkeypatch.chdir(tmp_path)
+    return root
+
+
+@pytest.mark.parametrize("spelling", [".", "vault", "./vault"])
+def test_rebuild_index_then_search_returns_each_note_once(vault, monkeypatch, spelling):
+    if spelling == ".":
+        monkeypatch.chdir(vault)
+    ao = _open(spelling)
+    assert ao.rebuild_index() >= 2
+
+    found = _open(spelling).search("zebra crossing", limit=10)
+
+    assert [Path(r.path).name for r in found] == ["zebra.md"]
+    assert len(ao.keyword) == len(_keys(ao)) == len(set(map(os.path.realpath, _keys(ao))))
+
+
+def test_rebuild_index_uses_the_keys_write_and_search_use(vault):
+    ao = _open("vault")
+    ao.write("Giraffe feeding times moved to noon.", file_path="work/active/giraffe.md")
+    after_write = _keys(ao)
+
+    ao.rebuild_index()
+    ao.search("giraffe")
+
+    assert _keys(ao) == after_write
+    assert all(os.path.isabs(k) for k in after_write)
+
+
+def test_cli_rebuild_index_inside_the_vault_does_not_double_results(vault, monkeypatch):
+    monkeypatch.chdir(vault)  # `ompa rebuild-index` with its default vault path "."
+    runner = CliRunner()
+    assert runner.invoke(app, ["rebuild-index"]).exit_code == 0
+
+    found = _open(".").search("zebra crossing", limit=10)
+
+    assert [Path(r.path).name for r in found] == ["zebra.md"]
+
+
+def test_post_tool_on_a_relatively_opened_vault_indexes_the_note_once(vault):
+    ao = _open("vault")
+    ao.search("zebra")  # index is loaded and current
+    _note(vault, "work/active/okapi.md", "The okapi enclosure opens in May.")
+
+    ao.post_tool("write", {"file_path": "work/active/okapi.md"})
+
+    assert [Path(r.path).name for r in _open("vault").search("okapi enclosure", limit=10)] == [
+        "okapi.md"
+    ]
+    assert all(os.path.isabs(k) for k in _keys(ao))
+
+
+def test_a_search_repairs_an_index_doubled_by_1_3_0(vault):
+    """The state 1.3.0 left behind: relative keys from a rebuild, absolute ones beside them."""
+    ao = _open("vault")
+    ao.keyword.index_vault(Path("vault"))  # what rebuild_index did
+    ao.keyword.refresh(vault.resolve())  # what the next search did
+    assert len(ao.keyword) == 4  # two notes, twice each
+
+    found = _open("vault").search("zebra crossing", limit=10)
+
+    assert [Path(r.path).name for r in found] == ["zebra.md"]
+    assert len(ao.keyword) == 2
+
+
+def test_refresh_from_a_relative_root_keeps_relative_keys(vault):
+    """Used directly with a relative root, the index still keys notes as it is asked to."""
+    index = KeywordIndex(vault / ".palace" / "keyword_index.sqlite3")
+    index.index_vault(Path("vault"))
+
+    assert index.refresh(Path("vault")) == {"added": 0, "updated": 0, "removed": 0}
+    assert len(index) == 2
+
+
+def test_semantic_index_of_a_relatively_opened_vault_holds_each_note_once(vault):
+    ao = Ompa(vault_path="vault", embedding_backend=HashEmb(), index_refresh_interval=0)
+    ao.rebuild_index()
+    ao.search("zebra crossing")
+
+    paths = list(ao.semantic.file_mtimes)
+    assert len(paths) == 2 and all(os.path.isabs(p) for p in paths)
+    assert len({m["path"] for m in ao.semantic._store.meta}) == 2
+
+
+def test_a_search_repairs_a_semantic_index_doubled_by_1_3_0(vault):
+    ao = Ompa(vault_path="vault", embedding_backend=HashEmb(), index_refresh_interval=0)
+    semantic = ao.semantic
+    semantic.clear()
+    semantic.index_vault(Path("vault"))  # what 1.3.0 did on first use and on rebuild
+    semantic.refresh(vault.resolve())  # what the next search did
+    assert len(semantic.file_mtimes) == 4
+
+    ao.search("zebra crossing")
+
+    assert len(semantic.file_mtimes) == 2
+    assert len({m["path"] for m in semantic._store.meta}) == 2
