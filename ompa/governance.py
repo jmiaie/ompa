@@ -109,6 +109,63 @@ def subject_regex(subject: str | list[str]) -> re.Pattern:
     return re.compile(r"(?<![^\W_])(?:" + "|".join(alts) + r")(?![^\W_])", re.IGNORECASE)
 
 
+def _matchable_path(path: str, root: Path | None = None, resolve: bool = False) -> str:
+    """A path in the form forget() matches a subject against.
+
+    Relative to the vault when it lies inside ``root``, with ``/`` separators
+    and without the file extension of a note or metadata file.  Up to 1.3.0
+    forget matched the whole path, so a word in the folder that holds the vault
+    ("/home/kai/vault/...") or the ".md" extension counted as a mention:
+    forget("Kai") on that vault deleted every fact derived from a note and
+    redacted nearly every audit entry, and forget("MD") renamed every note to
+    "name.REDACTED".  ``resolve`` also places a relative or symlinked path
+    under ``root`` (index keys may be spelled either way).
+    """
+    s = str(path)
+    if root is not None:
+        prefix = str(root) + os.sep
+        if s.startswith(prefix):
+            s = s[len(prefix) :]
+        elif resolve:
+            with contextlib.suppress(ValueError, OSError):
+                s = str(Path(s).resolve().relative_to(root))
+    s = s.replace(os.sep, "/")
+    head, sep, name = s.rpartition("/")
+    stem, dot, suffix = name.rpartition(".")
+    if dot and stem and "." + suffix.lower() in TEXT_SUFFIXES:
+        name = stem
+    return head + sep + name
+
+
+def _body_mentions(rx: re.Pattern, root: Path | None):
+    """Predicate for audit bodies: does the subject appear in a value?
+
+    Bodies are canonical JSON.  Their top-level keys are OMPA's own field
+    names ("source", "confidence", "_salt"), so they are not searched; paths
+    among the values are matched in :func:`_matchable_path` form.  Up to 1.3.0
+    the raw JSON text was searched, so the vault's folder or a field name
+    matched nearly every entry.
+    """
+
+    def found(value: Any, top: bool) -> bool:
+        if isinstance(value, str):
+            return bool(rx.search(_matchable_path(value, root)))
+        if isinstance(value, dict):
+            return any((not top and found(k, False)) or found(v, False) for k, v in value.items())
+        if isinstance(value, list):
+            return any(found(v, False) for v in value)
+        return False
+
+    def predicate(text: str) -> bool:
+        try:
+            body = json.loads(text)
+        except ValueError:
+            return bool(rx.search(text))
+        return found(body, True)
+
+    return predicate
+
+
 def parse_time(t: str | datetime) -> str:
     """Normalise a time to the audit log's UTC ``...Z`` microsecond format.
 
@@ -309,7 +366,7 @@ class Policies:
                 return h
             if h["kind"] == "subject":
                 rx = _hold_regex(v)
-                if rx is None or rx.search(rel_path) or rx.search(text):
+                if rx is None or rx.search(_matchable_path(rel_path)) or rx.search(text):
                     return h
         return None
 
@@ -560,16 +617,21 @@ def _resolved(p) -> str:
         return str(p)
 
 
-def purge_index_paths(keyword, sem, targets: set[str], rx: re.Pattern | None = None) -> int:
+def purge_index_paths(
+    keyword, sem, targets: set[str], rx: re.Pattern | None = None, root: Path | None = None
+) -> int:
     """Drop index entries whose path resolves into ``targets`` (or matches ``rx``).
 
     Index keys may be relative or absolute depending on how the vault path was
     given, so entries are matched by resolved path, never by string equality.
+    ``rx`` is matched against the path inside the vault ``root``.
     """
     n = 0
 
     def hit(path: str) -> bool:
-        return _resolved(path) in targets or (rx is not None and bool(rx.search(path)))
+        return _resolved(path) in targets or (
+            rx is not None and bool(rx.search(_matchable_path(path, root, resolve=True)))
+        )
 
     if keyword is not None and getattr(keyword, "_conn", None) is not None:
         with keyword._lock:
@@ -590,7 +652,10 @@ def purge_index_paths(keyword, sem, targets: set[str], rx: re.Pattern | None = N
 
 
 def _redact_path(rel: str, rx: re.Pattern) -> str:
-    return "/".join(rx.sub("REDACTED", part) for part in rel.split("/"))
+    """``rel`` with the subject replaced in each folder and in the file name; the extension stays."""
+    *folders, name = rel.split("/")
+    stem, suffix = os.path.splitext(name)
+    return "/".join([*(rx.sub("REDACTED", f) for f in folders), rx.sub("REDACTED", stem) + suffix])
 
 
 def _free_path(path: Path) -> Path:
@@ -616,7 +681,7 @@ def plan_forget(gov: VaultGovernance, subject: str) -> dict:
             if rx.fullmatch(p.stem):
                 delete.append(p)
                 continue
-            if rx.search(rel):
+            if rx.search(_matchable_path(rel)):
                 rename.append(p)
             elif rx.search(text):
                 redact.append(p)
@@ -712,7 +777,7 @@ def forget_vault(
             for m in list(sem._store.meta):
                 if rx.search(m.get("text", "")):
                     targets.add(_resolved(m["path"]))
-    purge_index_paths(keyword, sem, targets, rx)
+    purge_index_paths(keyword, sem, targets, rx, vault)
     if keyword is not None:
         for p in reindex:
             keyword.update_file(p)
@@ -734,7 +799,7 @@ def forget_vault(
             for r in rows
             if rx.search(r["subject"])
             or rx.search(r["object"])
-            or rx.search(r["source_file"] or "")
+            or rx.search(_matchable_path(r["source_file"] or "", vault))
         ]
         removed_strs = {_resolved(p) for p in removed}
         have = set(ids)
@@ -753,9 +818,9 @@ def forget_vault(
     if gov.audit is not None:
         audit = gov.audit
         with audit.transaction():
-            seqs = audit.find(rx.search)
+            seqs = audit.find(_body_mentions(rx, vault))
             audit.redact(seqs)
-            stale_keys = [k for k in audit.index_all("note") if rx.search(k)]
+            stale_keys = [k for k in audit.index_all("note") if rx.search(_matchable_path(k))]
             audit.index_delete("note", stale_keys)
             tomb = audit.append(
                 "forget",
