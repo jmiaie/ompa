@@ -151,3 +151,150 @@ def test_an_imported_note_from_a_subjects_note_is_still_redacted(tmp_path):
     assert not note.exists()  # the note named after the subject goes
     for p in personal.rglob("*.md"):
         assert "zorblatt" not in p.read_text(encoding="utf-8").lower()
+
+
+# --- review findings: what must still be erased ---------------------------------
+
+
+def test_a_number_in_json_is_still_redacted(tmp_path):
+    ao = _open(tmp_path / "vault")
+    root = ao.vault.vault_path
+    (root / "brain" / "hr.json").write_text('{"employee_id": 40213, "rate": 1.10}\n')
+    (root / "brain" / "ids.jsonl").write_text('{"id": 40213}\n{"id": 7}\n')
+
+    [receipt] = ao.forget("40213")
+
+    assert receipt["scrub"] == 2
+    assert json.loads((root / "brain" / "hr.json").read_text())["employee_id"] == REDACTION
+    lines = (root / "brain" / "ids.jsonl").read_text().splitlines()
+    assert [json.loads(x)["id"] for x in lines] == [REDACTION, 7]
+
+
+@pytest.mark.parametrize("name", ["Hall", "Title", "Rooms", "Name"])
+def test_a_wing_or_room_that_equals_a_field_name_is_still_redacted(tmp_path, name):
+    ao = _open(tmp_path / "vault")
+    ao.palace.create_wing(name, keywords=["x"])
+    ao.palace.create_room(name, name.lower())
+    ao.palace.create_wing("Orion")
+
+    ao.forget(name)
+
+    data = _palace(ao)
+    assert set(data["wings"]) == {REDACTION, "Orion"}
+    assert list(data["wings"][REDACTION]["rooms"]) == [REDACTION]
+    assert set(data["wings"]["Orion"]) == {"name", "type", "keywords", "rooms"}
+
+
+def test_a_field_name_is_kept_only_as_a_top_level_frontmatter_key(tmp_path):
+    ao = _open(tmp_path / "vault")
+    path = ao.vault.vault_path / "org/people/team.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "---\ntitle: Team with Hall\nhall: lead\npeople:\n  Hall: designer\n"
+        "notes: |\n  title: Hall joined\nlinks:\n- title: Hall bio\n---\n\nTitle of Hall's talk.\n",
+        encoding="utf-8",
+    )
+
+    ao.forget("Hall")
+    ao.forget("title")
+
+    text = path.read_text(encoding="utf-8")
+    assert "hall" not in text.lower()
+    assert text.startswith("---\ntitle: Team with [REDACTED]\n[REDACTED]: lead\n")
+    assert "  [REDACTED]: designer" in text and "  [REDACTED]: [REDACTED] joined" in text
+    assert "- [REDACTED]: [REDACTED] bio" in text and "\n[REDACTED] of [REDACTED]'s talk." in text
+
+
+def test_a_json_file_with_a_duplicate_key_is_redacted_as_text(tmp_path):
+    ao = _open(tmp_path / "vault")
+    path = ao.vault.vault_path / "brain" / "dup.json"
+    path.write_text('{"a": "Zorblatt", "a": "keep-me", "x": "first"}\n')
+
+    [receipt] = ao.forget("Zorblatt")
+
+    assert receipt["scrub"] == 1
+    text = path.read_text()
+    assert "Zorblatt" not in text and '"keep-me"' in text and '"first"' in text
+
+
+def test_a_deeply_nested_json_file_does_not_block_forget(tmp_path):
+    ao = _open(tmp_path / "vault")
+    _seed_note = ao.vault.vault_path / "org/people/zorblatt.md"
+    ao.write("Background.", file_path="org/people/zorblatt.md")
+    deep = "[" * 5000 + '"Zorblatt"' + "]" * 5000
+    (ao.vault.vault_path / "brain" / "deep.json").write_text(deep)
+
+    [receipt] = ao.forget("Zorblatt")
+
+    assert receipt["delete"] == 1 and not _seed_note.exists()
+    assert "Zorblatt" not in (ao.vault.vault_path / "brain" / "deep.json").read_text()
+
+
+def test_a_body_mention_of_the_vault_folder_is_redacted(tmp_path):
+    ao = _open(tmp_path / "kai" / "vault")
+    root = ao.vault.vault_path
+    ao.write(f"Backups of {root}/ go to the NAS.", file_path="brain/backup.md")
+
+    [receipt] = ao.forget("Kai")
+
+    assert receipt["redact"] == 1
+    assert "kai" not in (root / "brain/backup.md").read_text(encoding="utf-8").split("---")[-1]
+
+
+def test_a_relative_drawer_path_keeps_its_extension(tmp_path):
+    ao = _open(tmp_path / "vault")
+    ao.palace.create_wing("Orion")
+    ao.palace.create_room("Orion", "auth")
+    ao.palace.link_drawer("Orion", "auth", "work/active/md-notes.md")
+
+    ao.forget("md")
+
+    drawers = _palace(ao)["wings"]["Orion"]["rooms"]["auth"]["drawers"]
+    assert [d if isinstance(d, str) else d.get("path") for d in drawers] == [
+        "work/active/[REDACTED]-notes.md"
+    ]
+
+
+def test_an_existing_key_is_not_renamed_by_a_collision(tmp_path):
+    ao = _open(tmp_path / "vault")
+    path = ao.vault.vault_path / "brain" / "keys.json"
+    path.write_text(json.dumps({"[REDACTED]": 1, "Kai": 2, "[REDACTED] 2": 3}, indent=2))
+
+    ao.forget("Kai")
+
+    assert json.loads(path.read_text()) == {"[REDACTED]": 1, "[REDACTED] 3": 2, "[REDACTED] 2": 3}
+
+
+def test_a_field_name_subject_keeps_notes_in_search(tmp_path):
+    class HashEmb:
+        def encode(self, text):
+            out = [0.0] * 32
+            for w in text.lower().split():
+                out[sum(map(ord, w)) % 32] += 1.0
+            return out
+
+    ao = Ompa(
+        vault_path=tmp_path / "vault", embedding_backend=HashEmb(), audit=True, principal="dpo",
+        index_refresh_interval=3600,
+    )  # fmt: skip
+    ao.write("Launch plan for Orion.", file_path="work/active/orion.md", tags=["launch"])
+    ao.search("orion")
+    indexed, embedded = len(ao.keyword), len(ao.semantic.file_mtimes)
+    assert indexed and embedded
+
+    ao.forget("tags")  # every excerpt holds "tags:"
+
+    assert len(ao.keyword) == indexed
+    assert len(ao.semantic.file_mtimes) == embedded
+
+
+def test_non_ascii_text_and_indentation_are_kept_when_json_is_rewritten(tmp_path):
+    ao = _open(tmp_path / "vault")
+    path = ao.vault.vault_path / "brain" / "people.json"
+    path.write_text('{\n\t"café": "Zorblatt",\n\t"note": "☕ ok"\n}\n', encoding="utf-8")
+
+    ao.forget("Zorblatt")
+
+    assert path.read_text(encoding="utf-8") == (
+        '{\n\t"café": "[REDACTED]",\n\t"note": "☕ ok"\n}\n'
+    )
