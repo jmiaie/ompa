@@ -141,8 +141,9 @@ Every tool in `tools/list` carries MCP `annotations`. Annotations were added to 
 
 - `readOnlyHint: true` for every tool that needs `read` permission (`TOOL_PERMS` in `ompa/mcp_server.py`) except `ao_session_start`, which fills an empty knowledge graph from the vault's notes. The read-only tools never change a note or a fact. They may build or refresh the search index, and `ao_audit_export` records the export in the audit chain.
 - `destructiveHint: true` for the write tools that can replace or remove existing data: `ao_write` (it rewrites a note when `file_path` names an existing one), `ao_export` and `ao_import` (they replace a note of the same name in the other vault), `ao_kg_add` (with `supersede: true` it closes the subject's other current values; `ao_kg_query` with `include_superseded` still shows them), `ao_sync` (rebuilding the palace resets the rooms of each wing it finds), and `ao_forget`. `ao_session_start`, `ao_kg_populate`, `ao_palace_tunnel`, `ao_wrap_up` and `ao_init` carry `destructiveHint: false`.
+- `idempotentHint: false` for `ao_write`, `ao_export`, `ao_import`, `ao_kg_add` and `ao_forget`. The same arguments are not a no-op: a write replaces the note, an export or import replaces the copy in the other vault, `ao_kg_add` with `valid_from` omitted starts the fact today (a later call opens another interval), and `ao_forget` erases. Every other tool, including `ao_sync`, converges: calling it again leaves notes and current facts as the first call left them.
 - `openWorldHint: false` for every tool. The MCP tools work on the local vault only; `ao_sync` over MCP rebuilds local indexes and does not push to a remote.
-- `title`: a short display name.
+- `title`: a short display name, longer than the tool's name.
 
 ## Usage in Claude Desktop
 
