@@ -143,3 +143,9 @@ def test_sweep_removes_idle_sandboxes_and_makes_room_only_from_idle_ones(app, mo
 def test_page_builds_with_private_endpoints(app):
     config = app.app.get_config_file()
     assert {d.get("api_visibility") for d in config["dependencies"]} == {"private"}
+
+
+def test_page_is_not_server_side_rendered():
+    # On a Space, Gradio's server-side rendering gave a blank page; see space/DEPLOY.md.
+    source = (Path(__file__).resolve().parent.parent / "space" / "app.py").read_text(encoding="utf-8")
+    assert "app.launch(ssr_mode=False)" in source
