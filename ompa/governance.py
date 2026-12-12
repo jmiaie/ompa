@@ -29,6 +29,7 @@ from typing import Any
 
 from .audit import AuditLog, sha256_hex, utc_now
 from .knowledge_graph import AccessDeniedError, KnowledgeGraph
+from .palace import HALL_TYPES
 
 logger = logging.getLogger(__name__)
 
@@ -691,10 +692,250 @@ def _free_path(path: Path) -> Path:
     return candidate
 
 
-def plan_forget(gov: VaultGovernance, subject: str) -> dict:
-    """What forget() would touch in one vault (no changes)."""
+# Field names that forget() leaves in place, with their values redacted.  Up
+# to 1.3.0 forget replaced every match in a file's raw text: forget("tags")
+# turned every note's "tags:" into "[REDACTED]:", which dropped its tags, and
+# forget("rooms") renamed palace.json's "rooms" field, which emptied every
+# wing.  A name is kept only where OMPA or Obsidian writes it as a field: a
+# top-level frontmatter key, or a field at its place in palace.json or a
+# session log.  The same word anywhere else (a wing named "Hall", a nested
+# frontmatter key, a value) is data and is redacted.
+_FRONTMATTER_FIELDS = frozenset(
+    {
+        "date", "tags", "vault", "wing", "room", "description", "imported_from",
+        "title", "aliases", "alias", "cssclasses", "type", "source", "created", "updated",
+    }
+)  # fmt: skip
+
+# JSON schemas: a dict maps each field name to the schema of its value; MAP
+# marks a dict whose keys are names (data) and LIST a list, each with the
+# schema of their items; None means no known structure below.
+_MAP, _LIST = "map", "list"
+_ROOM = {"name": None, "drawers": None, "halls": {h: None for h in HALL_TYPES}}
+_WING = {"name": None, "type": None, "keywords": None, "rooms": (_MAP, _ROOM)}
+_TUNNEL = {k: None for k in ("id", "wing_a", "wing_b", "room", "hall_a", "hall_b")}
+_PALACE = {"wings": (_MAP, _WING), "tunnels": (_LIST, _TUNNEL)}
+_SESSION_LOG = {
+    k: None for k in ("session_id", "timestamp", "agent", "transcript_length", "transcript_excerpt")
+}
+
+# In frontmatter the marker is a bare word: "[REDACTED]" is YAML flow syntax, and
+# "owner: [REDACTED] Quince" made the whole frontmatter (tags included) unreadable.
+_YAML_MARKER = "REDACTED"
+# a top-level key: not indented, not a list item, not quoted or flow style
+_TOP_KEY = re.compile(r"^([^\s:#'\"\[{\-][^:\n]*?)(\s*:)(?=\s|$)(.*)$")
+_BLOCK_SCALAR = re.compile(r"^\s*[|>][+-]?\d*\s*(#.*)?$")
+_TEXT_EXTENSION_PATH = re.compile(r"[^\s]*[/\\][^\s]*\.[A-Za-z]+")
+
+
+def _root_prefixes(roots) -> list[str]:
+    """Each vault root as text may hold it: as given and resolved, with a trailing separator."""
+    out: set[str] = set()
+    for r in roots:
+        for spelling in (Path(r), Path(r).resolve()):
+            out.add(str(spelling).rstrip(os.sep) + os.sep)
+    return sorted(out, key=len, reverse=True)
+
+
+def _sub_text(
+    rx: re.Pattern,
+    text: str,
+    prefixes: list[str] = (),
+    whole_path: bool = False,
+    marker: str = REDACTION,
+) -> str:
+    """``text`` with the subject redacted, except inside the folder that holds a vault.
+
+    Used for a value (a frontmatter value, a JSON string): a value that is a
+    path into a vault (a drawer path, ``imported_from``) starts with the folder
+    that holds the vault, which names where the vault lives, not the subject.
+    The same folder anywhere else in the text is redacted.  With
+    ``whole_path``, a value that is a file path also keeps its file extension.
+    """
+    keep: list[tuple[int, int]] = []
+    lead = len(text) - len(text.lstrip(" \t-'\""))
+    for prefix in prefixes:
+        if text.startswith(prefix, lead):
+            keep.append((lead, lead + len(prefix)))
+            break
+    bare = text.strip("'\" \t")
+    if whole_path and bare and _TEXT_EXTENSION_PATH.fullmatch(bare):
+        end = text.rfind(bare) + len(bare)
+        name_at = max(bare.rfind("/"), bare.rfind("\\")) + 1
+        cut = end - len(bare) + name_at + _extension_start(bare[name_at:])
+        keep.append((cut, end))
+    if not keep:
+        return rx.sub(marker, text)
+    return rx.sub(
+        lambda m: m.group(0) if any(a <= m.start() < b for a, b in keep) else marker, text
+    )
+
+
+def _frontmatter_span(text: str) -> tuple[int, int] | None:
+    """Start and end of the frontmatter lines (between the two ``---`` lines), if any."""
+    if not text.startswith("---"):
+        return None
+    lines = text.split("\n")
+    if lines[0].rstrip("\r \t") != "---":
+        return None
+    offset = len(lines[0]) + 1
+    for line in lines[1:]:
+        if line.rstrip("\r \t") == "---":
+            return len(lines[0]) + 1, offset
+        offset += len(line) + 1
+    return None
+
+
+def _redact_note_text(text: str, rx: re.Pattern, prefixes: list[str]) -> str:
+    """A note with the subject redacted: top-level frontmatter field names stay."""
+    span = _frontmatter_span(text)
+    if span is None:
+        return rx.sub(REDACTION, text)
+    start, end = span
+    lines, in_block = [], False
+    for line in text[start:end].split("\n"):
+        k = _TOP_KEY.match(line)
+        if k is None:
+            # an indented line: a list item, a nested key or block-scalar text
+            lines.append(
+                rx.sub(_YAML_MARKER, line)
+                if in_block
+                else _sub_text(rx, line, prefixes, marker=_YAML_MARKER)
+            )
+            continue
+        key, colon, value = k.groups()
+        in_block = bool(_BLOCK_SCALAR.match(value))
+        if key not in _FRONTMATTER_FIELDS:
+            key = rx.sub(_YAML_MARKER, key)
+        value = _sub_text(rx, value, prefixes, whole_path=True, marker=_YAML_MARKER)
+        lines.append(key + colon + value)
+    return text[:start] + "\n".join(lines) + rx.sub(REDACTION, text[end:])
+
+
+class _Int(int):
+    text: str
+
+
+class _Float(float):
+    text: str
+
+
+def _number(kind):
+    def parse(text: str):
+        n = kind(text)
+        n.text = text
+        return n
+
+    return parse
+
+
+def _no_duplicate_keys(pairs):
+    keys = [k for k, _ in pairs]
+    if len(set(keys)) != len(keys):
+        # json.loads keeps only the last of them, so a subject in another would be missed
+        raise ValueError("duplicate key")
+    return dict(pairs)
+
+
+def _loads(text: str):
+    return json.loads(
+        text,
+        parse_int=_number(_Int),
+        parse_float=_number(_Float),
+        object_pairs_hook=_no_duplicate_keys,
+    )
+
+
+def _redact_json(obj: Any, rx: re.Pattern, prefixes: list[str], schema: Any = None) -> Any:
+    if isinstance(obj, str):
+        return _sub_text(rx, obj, prefixes, whole_path=True)
+    if isinstance(obj, _Int | _Float):
+        return REDACTION if rx.search(obj.text) else obj
+    if isinstance(obj, list):
+        item = schema[1] if isinstance(schema, tuple) and schema[0] == _LIST else None
+        return [_redact_json(v, rx, prefixes, item) for v in obj]
+    if not isinstance(obj, dict):
+        return obj
+    names = isinstance(schema, tuple) and schema[0] == _MAP  # keys are names: data
+    fields = schema if isinstance(schema, dict) else {}
+    new_keys = {}
+    for k in obj:
+        if not names and k in fields:
+            new_keys[k] = k
+        else:
+            new_keys[k] = rx.sub(REDACTION, k)
+    # two keys that redact alike stay two entries; keys left as they were keep their names
+    taken = {k for k, n in new_keys.items() if k == n}
+    out = {}
+    for k, v in obj.items():
+        n = new_keys[k]
+        if n != k:
+            base, i = n, 2
+            while n in taken:
+                n, i = f"{base} {i}", i + 1
+            taken.add(n)
+        child = schema[1] if names else fields.get(k) if k in fields else None
+        out[n] = _redact_json(v, rx, prefixes, child)
+    return out
+
+
+def _json_dumps(obj: Any, like: str) -> str:
+    """``obj`` as JSON, written in the style of ``like`` (indentation, escaping)."""
+    ascii_only = like.isascii()
+    lines = like.splitlines()
+    if len(lines) < 2:
+        spaced = '": ' in like or ', "' in like
+        seps = (", ", ": ") if spaced else (",", ":")
+        return json.dumps(obj, ensure_ascii=ascii_only, separators=seps)
+    second = lines[1]
+    indent = second[: len(second) - len(second.lstrip())] or 2
+    return json.dumps(obj, indent=indent, ensure_ascii=ascii_only)
+
+
+def _redact_json_text(text: str, rx: re.Pattern, prefixes: list[str], schema: Any) -> str:
+    """A JSON value as text with the subject redacted, or raw text redaction if it is not JSON."""
+    try:
+        data = _loads(text)
+        new = _redact_json(data, rx, prefixes, schema)
+    except (ValueError, RecursionError):
+        return rx.sub(REDACTION, text)
+    if new == data:
+        return text
+    trailing = text[len(text.rstrip()) :]
+    return _json_dumps(new, text.strip()) + trailing
+
+
+def _redact_file_text(path: Path, rel: str, text: str, rx: re.Pattern, prefixes: list[str]) -> str:
+    """What forget() writes for a note, a JSON or JSONL file, or other text."""
+    suffix = path.suffix.lower()
+    if suffix == ".md":
+        return _redact_note_text(text, rx, prefixes)
+    if suffix == ".json":
+        schema = (
+            _PALACE
+            if rel == ".palace/palace.json"
+            else _SESSION_LOG
+            if rel.startswith("thinking/session-logs/")
+            else None
+        )
+        return _redact_json_text(text, rx, prefixes, schema)
+    if suffix == ".jsonl":
+        return "".join(
+            _redact_json_text(line, rx, prefixes, None) if line.strip() else line
+            for line in text.splitlines(keepends=True)
+        )
+    return rx.sub(REDACTION, text)
+
+
+def plan_forget(gov: VaultGovernance, subject: str, roots=()) -> dict:
+    """What forget() would touch in one vault (no changes).
+
+    ``roots`` are the vault folders (this one and, in dual-vault mode, the
+    other) whose own paths are not mentions of the subject.
+    """
     rx = subject_regex(subject)
-    delete, redact, rename, scrub = [], [], [], []
+    prefixes = _root_prefixes([gov.vault_path, *roots])
+    delete, redact, rename, scrub, unchanged = [], [], [], [], set()
     for p in _iter_text_files(gov.vault_path):
         rel = gov.rel(p)
         try:
@@ -707,9 +948,11 @@ def plan_forget(gov: VaultGovernance, subject: str) -> dict:
                 continue
             if _path_hit(rx, rel):
                 rename.append(p)
-            elif rx.search(text):
+            elif _redact_file_text(p, rel, text, rx, prefixes) != text:
                 redact.append(p)
-        elif rx.search(text):
+            else:
+                unchanged.add(_resolved(p))
+        elif _redact_file_text(p, rel, text, rx, prefixes) != text:
             scrub.append(p)
     protected = [
         n
@@ -718,6 +961,9 @@ def plan_forget(gov: VaultGovernance, subject: str) -> dict:
     ]
     return {
         "rx": rx,
+        "prefixes": prefixes,
+        # notes read and left as they were: safe to put back in the search indexes
+        "unchanged": unchanged,
         "delete": delete,
         "redact": redact,
         "rename": rename,
@@ -731,8 +977,9 @@ def forget_vault(
 ) -> dict:
     """Erase ``subject`` from one vault.  See :meth:`ompa.Ompa.forget`."""
     gov.require("admin", "forget")
-    plan = plan_forget(gov, subject)
-    rx = plan["rx"]
+    roots = [v.vault_path for v in (ao.vault, getattr(ao, "personal_vault", None)) if v is not None]
+    plan = plan_forget(gov, subject, roots)
+    rx, prefixes = plan["rx"], plan["prefixes"]
     nonce = secrets.token_hex(16)
     primary = _subjects(subject)[0]
     commitment = sha256_hex(nonce + "\0" + primary.casefold())
@@ -767,7 +1014,8 @@ def forget_vault(
         removed.append(key(p))
         p.unlink()
     for p in plan["redact"] + plan["scrub"]:
-        p.write_text(rx.sub(REDACTION, p.read_text(encoding="utf-8")), encoding="utf-8")
+        text = p.read_text(encoding="utf-8")
+        p.write_text(_redact_file_text(p, gov.rel(p), text, rx, prefixes), encoding="utf-8")
         if p in plan["redact"]:
             reindex.append(key(p))
     for p in plan["rename"]:
@@ -775,7 +1023,7 @@ def forget_vault(
         # "Ada Lovelace review.md"); the second must not replace the first.
         new = _free_path(vault / _redact_path(gov.rel(p), rx))
         new.parent.mkdir(parents=True, exist_ok=True)
-        text = rx.sub(REDACTION, p.read_text(encoding="utf-8"))
+        text = _redact_file_text(p, gov.rel(p), p.read_text(encoding="utf-8"), rx, prefixes)
         removed.append(key(p))
         p.unlink()
         new.write_text(text, encoding="utf-8")
@@ -802,13 +1050,19 @@ def forget_vault(
                 if rx.search(m.get("text", "")):
                     targets.add(_resolved(m["path"]))
     purge_index_paths(keyword, sem, targets, rx, vault)
+    # A note forget read and left as it was (its excerpt matched only a field
+    # name such as "tags:") goes back into the indexes now, rather than missing
+    # from search until the next refresh.  Nothing forget did not read (a
+    # symlinked note, a stale key from another folder) is put back.
+    rewritten = {_resolved(p) for p in reindex}
+    to_index = reindex + [key(Path(t)) for t in sorted((targets - rewritten) & plan["unchanged"])]
     if keyword is not None:
-        for p in reindex:
+        for p in to_index:
             keyword.update_file(p)
         keyword.compact()
     if sem is not None:
         if getattr(ao, semantic_attr, None) is not None and sem._model is not None:
-            for p in reindex:
+            for p in to_index:
                 sem.index_file(p)
         sem.save_index()
 
