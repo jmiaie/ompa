@@ -42,8 +42,8 @@ Selecting `lite` without the extra raises an `ImportError` that names the
 extra to install. Which packages are installed is checked without importing
 them, and fastembed itself is imported only at the first search that needs
 it, so a keyword-only install starts as fast as before. Release 1.3.0 used
-the lite backend only when it was selected; from the next release `"auto"`
-picks it too (see the changelog).
+the lite backend only when it was selected; from 1.4.0 `"auto"` picks
+it too (see the changelog).
 
 `ao_search` and `ao_retrieve` report which search ran in a `search` field
 (`hybrid` or `keyword`). When it was keyword only, `search_hint` says why:
