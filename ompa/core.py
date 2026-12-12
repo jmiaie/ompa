@@ -26,8 +26,15 @@ from .hooks import HookManager, HookResult
 from .keyword import KeywordIndex
 from .knowledge_graph import KnowledgeGraph
 from .palace import Palace
-from .provenance import cite
-from .semantic import LEGACY_FILE, META_FILE, SearchResult, SemanticIndex, scan_vault
+from .provenance import body_excerpt, cite
+from .semantic import (
+    LEGACY_FILE,
+    META_FILE,
+    SearchResult,
+    SemanticIndex,
+    min_similarity_setting,
+    scan_vault,
+)
 from .temporal import (
     NoteDateCache,
     anchor_window,
@@ -73,6 +80,38 @@ def _same_place(path: Any) -> str:
     return os.path.realpath(path)
 
 
+def _merged_type(a: str, b: str) -> str:
+    """Match type of one note found twice: "hybrid" when found both ways."""
+    prefix = "personal:" if a.startswith("personal:") else ""
+    a, b = a.removeprefix("personal:"), b.removeprefix("personal:")
+    if a == b or "name" in (a, b):
+        return prefix + a
+    return prefix + "hybrid"
+
+
+def _one_per_note(results: list[SearchResult]) -> list[SearchResult]:
+    """Each note once: its best-scoring result, with the match types merged.
+
+    The index can hold a note under two spellings of its path (1.3.0 did
+    after ``rebuild-index`` on a relative vault path; see the changelog),
+    and the same note then filled two of three result slots (2026-12-11
+    smoke test, L-O17 and L-O18).  Paths are compared resolved.
+    """
+    best: dict[str, SearchResult] = {}
+    order: list[str] = []
+    for r in results:
+        key = _same_place(r.path)
+        held = best.get(key)
+        if held is None:
+            best[key] = r
+            order.append(key)
+            continue
+        keep, other = (r, held) if r.score > held.score else (held, r)
+        keep.match_type = _merged_type(keep.match_type, other.match_type)
+        best[key] = keep
+    return [best[key] for key in order]
+
+
 def _valid_iso(value: str) -> bool:
     from datetime import date as _date
 
@@ -81,6 +120,12 @@ def _valid_iso(value: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+# Bounds of Ompa.retrieve / ao_retrieve.
+RETRIEVE_MAX_HITS = 5
+RETRIEVE_MAX_CHARS = 4000
+RETRIEVE_MAX_BUDGET = 12000
 
 
 class Ompa:
@@ -131,6 +176,7 @@ class Ompa:
         time_expand: bool = False,
         contextual_index: bool = False,
         semantic_backend: str | None = None,  # "auto" | "lite"; None reads $OMPA_SEMANTIC_BACKEND
+        semantic_min_similarity: float | None = None,  # None reads $OMPA_SEMANTIC_MIN_SIMILARITY
     ):
         """
         Embedding args:
@@ -138,10 +184,17 @@ class Ompa:
                 :class:`ompa.semantic.EmbeddingBackend`); overrides
                 ``semantic_backend``.
             semantic_backend: ``"auto"`` (default: sentence-transformers if
-                installed, else keyword-only) or ``"lite"`` (fastembed on ONNX
+                installed, else the lite backend if fastembed is installed,
+                else keyword-only) or ``"lite"`` (fastembed on ONNX
                 Runtime, no PyTorch; needs ``pip install "ompa[semantic-lite]"``).
                 ``None`` reads ``$OMPA_SEMANTIC_BACKEND``.  Ignored when
                 ``enable_semantic`` is False.
+            semantic_min_similarity: least cosine similarity a note needs to
+                be a semantic result.  Default: 0.15 for all-MiniLM-L6-v2 (the
+                default and lite backends; see
+                ``ompa.semantic.DEFAULT_MIN_SIMILARITY``), none for a custom
+                ``embedding_backend``.  ``None`` reads
+                ``$OMPA_SEMANTIC_MIN_SIMILARITY``; -1 turns it off.
 
         Index freshness args:
             index_refresh_interval: seconds between checks of the vault for
@@ -201,6 +254,8 @@ class Ompa:
 
             embedding_backend = resolve_backend(semantic_backend)
         self._embedding_backend = embedding_backend  # optional custom backend
+        # None: each index uses its model's default floor.
+        self._min_similarity = min_similarity_setting(semantic_min_similarity)
         self._session_started = False
         self._last_classification: Classification | None = None
 
@@ -266,6 +321,8 @@ class Ompa:
         # BM25 keyword index over note content (stdlib SQLite FTS5; always on)
         self._keyword: KeywordIndex | None = None
         self._personal_keyword: KeywordIndex | None = None
+        # What the last search() ran, per vault: see last_search_mode.
+        self._search_modes: set[str] = set()
 
     # -------------------------------------------------------------------------
     # Governance plumbing
@@ -288,6 +345,7 @@ class Ompa:
         kg.audit = gov.audit
         kg.guard = gov.kg_guard if gov.acl is not None else None
         kg.agent = self.principal
+        kg.hold_check = gov.check_hold_fact
 
     def _ctx(self, vault: str = "shared"):
         """(gov, kg, keyword, semantic attribute name, vault path) for a vault name."""
@@ -357,6 +415,7 @@ class Ompa:
                 and held.in_step_with_disk()
             ):
                 held.keyword_index = keyword
+                held.min_similarity = held.floor_for(self._min_similarity)
                 return held
             if cache.pop(key, None) is not None:
                 # It may have held changes that were never saved (a write
@@ -367,6 +426,7 @@ class Ompa:
             index_path=index_path,
             embedding_backend=self._embedding_backend,
             keyword_index=keyword,
+            min_similarity=self._min_similarity,
         )
         if not index.load_index():
             count = index.index_vault(_index_root(root))
@@ -680,6 +740,7 @@ class Ompa:
         Raises AccessDeniedError (logged to the audit chain) if the principal
         may not read a requested vault.
         """
+        self._search_modes = set()
         # Determine which vaults to search
         if not self.is_dual_vault:
             vaults = ["shared"]  # single vault acts as shared
@@ -714,6 +775,8 @@ class Ompa:
                 query_used, max(limit, self.temporal_depth), hybrid, wing, room, vaults
             )
             results = rerank_by_time(results, pool, windows, self._note_date, limit)
+        for r in results:
+            r.content_excerpt = body_excerpt(r.path, r.content_excerpt, r.chunk_index)
         if citations:
             for r in results:
                 self._attach_citation(r, query)
@@ -728,7 +791,32 @@ class Ompa:
         room: str | None,
         vaults: list[str],
     ) -> list[SearchResult]:
-        """Search each requested vault, merge by score, keep the top *limit*."""
+        """Search each requested vault, merge by score, keep the top *limit*.
+
+        Each note comes once (see :func:`_one_per_note`).  When that removed
+        results and fewer than *limit* remain, the vaults are asked once more
+        for as many extra results as were removed.
+        """
+        fetch = limit
+        for _ in range(2):
+            found = self._gather_once(query, fetch, hybrid, wing, room, vaults)
+            unique = _one_per_note(found)
+            if len(unique) >= limit or len(unique) == len(found):
+                break
+            fetch = limit + len(found) - len(unique)
+        unique.sort(key=lambda r: r.score, reverse=True)
+        return unique[:limit]
+
+    def _gather_once(
+        self,
+        query: str,
+        limit: int,
+        hybrid: bool,
+        wing: str | None,
+        room: str | None,
+        vaults: list[str],
+    ) -> list[SearchResult]:
+        """Results of each requested vault, *limit* per vault, not merged."""
         all_results = []
 
         # Search shared vault
@@ -755,10 +843,7 @@ class Ompa:
             for r in personal_results:
                 r.match_type = f"personal:{r.match_type}"
             all_results.extend(personal_results)
-
-        # Sort by score and limit
-        all_results.sort(key=lambda r: r.score, reverse=True)
-        return all_results[:limit]
+        return all_results
 
     def _anchor_windows(
         self,
@@ -804,10 +889,16 @@ class Ompa:
         ``budget_chars`` at most 12000 across the call. The slice is the note
         body with YAML frontmatter removed. Paths outside this instance's
         vaults are skipped.
+
+        When a requested value was outside those bounds, the result has a
+        ``note`` saying what was used instead (1.3.0 applied the caps
+        silently: a request for 10 hits returned 5 with no word why).
         """
-        limit = max(1, min(int(limit), 5))
-        max_chars = max(1, min(int(max_chars), 4000))
-        budget_chars = max(1, min(int(budget_chars), 12000))
+        asked = {"limit": limit, "max_chars": max_chars, "budget_chars": budget_chars}
+        limit = max(1, min(int(limit), RETRIEVE_MAX_HITS))
+        max_chars = max(1, min(int(max_chars), RETRIEVE_MAX_CHARS))
+        budget_chars = max(1, min(int(budget_chars), RETRIEVE_MAX_BUDGET))
+        used = {"limit": limit, "max_chars": max_chars, "budget_chars": budget_chars}
         hits = self.search(query, limit=limit, **search_kwargs)
         remaining = budget_chars
         out = []
@@ -829,12 +920,25 @@ class Ompa:
                     "citation": hit.citation,
                 }
             )
-        return {
+        result = {
             "query": query,
             "hits": out,
             "budget_chars": budget_chars,
             "read_chars": budget_chars - remaining,
         }
+        changed = [
+            f"{key} {asked[key]} was {'capped' if int(asked[key]) > used[key] else 'raised'} "
+            f"to {used[key]}"
+            for key in used
+            if int(asked[key]) != used[key]
+        ]
+        if changed:
+            result["note"] = (
+                "; ".join(changed)
+                + f" (the most is {RETRIEVE_MAX_HITS} hits, {RETRIEVE_MAX_CHARS} characters "
+                f"per hit, {RETRIEVE_MAX_BUDGET} in total)."
+            )
+        return result
 
     def _bounded_note(self, path: str, n: int) -> tuple[str | None, bool, str | None]:
         """``(body slice, truncated, frontmatter date)`` or ``(None, ...)`` if unreadable."""
@@ -917,9 +1021,13 @@ class Ompa:
 
         def ranked(n: int) -> list[SearchResult]:
             if semantic is not None and semantic.available and semantic.chunks:
-                return semantic.search(query, n, hybrid, max_limit=max(n, 100))
+                found = semantic.search(query, n, hybrid, max_limit=max(n, 100))
+                self._search_modes.add(semantic.last_mode)
+                return found
             if keyword is not None and keyword.available:
+                self._search_modes.add("keyword")
                 return keyword.search(query, n, max_limit=max(n, 100))
+            self._search_modes.add("name")
             return []
 
         # Match against the path inside the vault.  The absolute path was
@@ -1028,6 +1136,40 @@ class Ompa:
         db = _same_place(getattr(keyword, "db_path", ""))
         for key in [k for k in self._last_refresh if k[1] == db]:
             del self._last_refresh[key]
+
+    @property
+    def last_search_mode(self) -> str | None:
+        """Which search the last :meth:`search` (or :meth:`retrieve`) ran.
+
+        ``"hybrid"`` (semantic + keyword), ``"semantic"`` (``hybrid=False``),
+        ``"keyword"`` or ``"name"`` (note names only: SQLite without FTS5);
+        the most capable one when several vaults were searched.  None before
+        the first search.
+        """
+        for mode in ("hybrid", "semantic", "keyword", "name"):
+            if mode in self._search_modes:
+                return mode
+        return None
+
+    def semantic_unavailable_reason(self) -> str | None:
+        """Why semantic search is not available, or None when it is.
+
+        ``"disabled"`` (``enable_semantic=False``), ``"not_installed"`` (no
+        embedding package: neither ``ompa[semantic]`` nor
+        ``ompa[semantic-lite]``) or ``"model_failed"`` (installed, but the
+        model could not be loaded; the log says why).
+        """
+        if not self._enable_semantic:
+            return "disabled"
+        semantic = self._semantic if self._semantic is not None else self.semantic
+        if semantic is not None and semantic.available:
+            return None
+        if self._embedding_backend is None:
+            from .semantic_lite import installed
+
+            if not installed("sentence_transformers"):
+                return "not_installed"
+        return "model_failed"
 
     def qsearch(self, query: str, limit: int = 5) -> list[SearchResult]:
         """QMD-style semantic search. Convenience method."""
@@ -1259,9 +1401,7 @@ class Ompa:
             root = target_vault.vault_path
             if is_excluded(root / folder / "note.md", root):
                 folder = self.UNFILED_FOLDER
-            # Sanitize content for filename
-            words = re.sub(r"[^\w\s]", "", content[:40]).split()
-            name = "-".join(words[:5]) if words else "note"
+            name = self._auto_note_name(content)
             file_path = self._unused_note_path(target_vault.vault_path, folder, name, content)
 
         # Write the note
@@ -1354,6 +1494,35 @@ class Ompa:
             "path": str(full_path),
             "classified_as": target.value,
         }
+
+    # An auto-generated note name has at most this many words and characters.
+    AUTO_NAME_WORDS = 5
+    AUTO_NAME_CHARS = 40
+
+    @classmethod
+    def _auto_note_name(cls, content: str) -> str:
+        """File name (no extension) for a note written without ``file_path``.
+
+        The note's first words, joined by hyphens, punctuation removed: at most
+        ``AUTO_NAME_WORDS`` whole words and ``AUTO_NAME_CHARS`` characters, and
+        never ending on a stopword.  1.3.0 cut the content at 40 characters
+        first, so a name could end mid-word or on "the"
+        (``Preference-smoke-test-20261211-the``, 2026-12-11 smoke test, O2).
+        A name made only of stopwords keeps them; an empty one is ``note``.
+        Uniqueness is handled by :meth:`_unused_note_path`.
+        """
+        from .keyword import STOPWORDS
+
+        words = re.sub(r"[^\w\s]", "", content[:400]).split()
+        picked: list[str] = []
+        for word in words[: cls.AUTO_NAME_WORDS]:
+            if picked and len("-".join([*picked, word])) > cls.AUTO_NAME_CHARS:
+                break
+            picked.append(word[: cls.AUTO_NAME_CHARS])
+        trimmed = list(picked)
+        while trimmed and trimmed[-1].lower() in STOPWORDS:
+            trimmed.pop()
+        return "-".join(trimmed or picked) or "note"
 
     @staticmethod
     def _unused_note_path(vault_root: Path, folder: str, name: str, content: str) -> str:

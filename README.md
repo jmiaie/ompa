@@ -78,7 +78,7 @@ That prints the note path, `keyword`, and `line 7`. Without the semantic extra, 
 
 `ompa` is the CLI and `ompa-mcp` is the MCP server. Both names arrived in release 1.3.0. On 1.2.1 and earlier the same commands are `ao` and `ao-mcp`, which keep working. From 1.3.0, every one of these commands accepts `--version`.
 
-Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`. For the same model without PyTorch (203 MB installed instead of 5.6 GB), install `"ompa[semantic-lite]"` and pass `semantic_backend="lite"` or set `OMPA_SEMANTIC_BACKEND=lite`; see [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
+Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`. For the same model without PyTorch (203 MB installed instead of 5.6 GB), install `"ompa[semantic-lite]"`; it is used when `sentence-transformers` is not installed (pass `semantic_backend="lite"` or set `OMPA_SEMANTIC_BACKEND=lite` to choose it when both are); see [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
 
 On the full LongMemEval-S set (470 questions) this default install measures **R@5 0.970** out of the box (keyword, no ML dependencies), and **R@5 0.981** with `[semantic]` (hybrid BM25 + local MiniLM). `[semantic-lite]`, the same model without PyTorch, measures R@5 0.9787 in OMPA's own harness. Every mode makes **0 LLM calls**. Method and caveats: [Benchmarks](#benchmarks).
 
@@ -162,7 +162,7 @@ These forms were checked against each vendor's documentation on 2026-12-11. If a
 
 **Which folders the server opens.** Only `OMPA_VAULT_PATH` (the working directory when that is unset) and directories listed in `OMPA_VAULT_ROOTS`. A `vault_path` outside those is refused. Upgrading from a release that accepted any client path: [changelog](https://github.com/jmiaie/ompa/blob/main/CHANGELOG.md) and [MCP guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md).
 
-**Hybrid search over MCP, without PyTorch.** Use `uvx --from "ompa[semantic-lite]" ompa-mcp` (in a config file, `"args": ["--from", "ompa[semantic-lite]", "ompa-mcp"]`) and add `OMPA_SEMANTIC_BACKEND=lite` to the environment variables. The first search downloads an 87 MB model. This extra arrived in release 1.3.0. Details: [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
+**Hybrid search over MCP, without PyTorch.** Use `uvx --from "ompa[semantic-lite]" ompa-mcp` (in a config file, `"args": ["--from", "ompa[semantic-lite]", "ompa-mcp"]`). The first search downloads an 87 MB model. This extra arrived in release 1.3.0, which also needed `OMPA_SEMANTIC_BACKEND=lite` in the environment variables; from the next release the extra alone is enough (the variable still works). `ao_search` and `ao_retrieve` say which search ran in their `search` field. Details: [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
 
 **Without `uvx`.** After `pip install ompa`, the same server is `ompa-mcp`, `ao-mcp` or `python -m ompa.mcp_server`.
 
@@ -177,7 +177,8 @@ pip install ompa
 pip install "ompa[all]"
 
 # The same hybrid search without PyTorch (fastembed on ONNX Runtime).
-# Select it with Ompa(semantic_backend="lite") or OMPA_SEMANTIC_BACKEND=lite.
+# Used when sentence-transformers is not installed; choose it explicitly with
+# Ompa(semantic_backend="lite") or OMPA_SEMANTIC_BACKEND=lite.
 pip install "ompa[semantic-lite]"
 
 # Development
