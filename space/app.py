@@ -873,10 +873,9 @@ def build() -> gr.Blocks:
         session = gr.State(None, time_to_live=SESSION_TTL, delete_callback=_drop)
         # The agent tools.  They are the only public endpoints, so they are the MCP server's only tools.
         # Registered before the buttons so they get the plain endpoint names (remember, not remember_1).
+        # Gradio names each tool after the function's __name__, so tool_remember is listed as remember.
         for fn in MCP_TOOLS:
-            fn.__name__ = name = fn.__name__.removeprefix(
-                "tool_"
-            )  # Gradio names the tool after __name__
+            fn.__name__ = name = fn.__name__.removeprefix("tool_")
             gr.api(fn, api_name=name)
         gr.Markdown(INTRO)
         with gr.Tabs():
