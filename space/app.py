@@ -20,6 +20,12 @@ reach a sandbox. A tool refuses an id that does not name a live sandbox; it
 never creates or opens any other folder. MCP sandboxes share the limits, the
 sweep and the 150-sandbox cap with browser visitors.
 
+So that one caller cannot take every slot, a visitor (told apart by a salted
+hash of their IP address, never the address itself) holds at most 5
+sandboxes at once, browser and MCP together; starting a sixth removes that
+visitor's oldest. ``OMPA_DEMO_PER_VISITOR`` changes the number (0 turns the
+limit off).
+
 The steps are the functions of ``ompa.demo``, so this page and the terminal
 demo cannot drift apart. No model is called and nothing is sent anywhere.
 
@@ -29,7 +35,9 @@ Run it locally:  pip install "gradio[mcp]==6.33.0" -r requirements.txt && python
 from __future__ import annotations
 
 import functools
+import hashlib
 import inspect
+import ipaddress
 import json
 import os
 import re
@@ -51,10 +59,16 @@ SESSION_TTL = 30 * 60  # seconds a sandbox lives after its last use
 SWEEP_EVERY = 5 * 60  # seconds between sweeps
 MAX_SANDBOXES = 150  # beyond this an idle sandbox makes room; if none is idle, new visitors wait
 BUSY_GRACE = 5 * 60  # a sandbox used this recently is never removed to make room
+PER_VISITOR = int(
+    os.environ.get("OMPA_DEMO_PER_VISITOR", "5")
+)  # live sandboxes per visitor; 0 = no limit
 MAX_WRITES = 20  # notes, facts and erasures one sandbox may make
 MAX_TEXT = 600  # characters per note or query
 _ID = "sandbox-"
-_lock = threading.Lock()
+_lock = threading.Lock()  # creating, sweeping and deleting sandboxes
+_SALT = os.urandom(16)  # per process, so the visitor keys below mean nothing outside it
+_owners: dict[str, str] = {}  # sandbox folder name -> visitor key
+_caller = threading.local()  # the visitor key of the page call running on this thread
 
 BUSY = "The demo is full right now: every sandbox is in use. Please try again in a few minutes."
 LIMIT = f"This sandbox has reached its limit of {MAX_WRITES} changes. Use Reset (on the last tab) to start over."
@@ -70,29 +84,85 @@ class Busy(Exception):
 # ---------------------------------------------------------------------------
 
 
+def _owner(request) -> str | None:
+    """Who is calling: a salted hash of their IP address, or None when it cannot be told.
+
+    The address is the last public one in the chain of proxies: the hop Hugging Face's
+    proxy saw, which a caller cannot forge by sending its own X-Forwarded-For header.
+    Locally (no public address anywhere) there is no key, and the per-visitor limit is off.
+    """
+    if request is None:
+        return None
+    headers = getattr(request, "headers", None) or {}
+    hops = [h.strip() for h in str(headers.get("x-forwarded-for") or "").split(",") if h.strip()]
+    client = getattr(getattr(request, "client", None), "host", None)
+    for hop in reversed([*hops, *([client] if client else [])]):
+        try:
+            address = ipaddress.ip_address(hop)
+        except ValueError:
+            continue
+        if address.is_global:
+            return hashlib.sha256(_SALT + address.packed).hexdigest()[:16]
+    return None
+
+
+def _yes(value) -> bool:
+    """A yes/no option.  Only true (or the text "true") is yes, so a "false" sent as text is no."""
+    return value is True or (isinstance(value, str) and value.strip().lower() == "true")
+
+
 def _remove(path: Path) -> None:
     """Delete one sandbox folder.  Only ever a direct child of BASE made by this app."""
     path = Path(path)
     if path.parent == BASE and path.name.startswith(_ID) and not path.is_symlink():
         shutil.rmtree(path, ignore_errors=True)
+    _owners.pop(path.name, None)
+    _mcp_writes.pop(path.name[len(_ID) :], None)
+
+
+def _retire(path: Path, idle_for: float | None = None) -> bool:
+    """Remove a sandbox unless a tool call is running in it, or (with *idle_for*) it was
+    used in the last *idle_for* seconds.  The age is read again here, just before removing.
+    True if the sandbox is gone."""
+    lock = _box_locks.get(path.name[len(_ID) :])
+    if lock is not None and not lock.acquire(blocking=False):
+        return False
+    try:
+        if idle_for is not None:
+            try:
+                if time.time() - path.stat().st_mtime < idle_for:
+                    return False
+            except OSError:  # already gone
+                _remove(path)
+                return True
+        _remove(path)
+        return True
+    finally:
+        if lock is not None:
+            lock.release()
 
 
 def _boxes() -> list[Path]:
-    """Sandbox folders, least recently used first."""
+    """Sandbox folders, least recently used first.  A folder removed meanwhile is skipped."""
     if not BASE.exists():
         return []
-    found = [
-        p for p in BASE.iterdir() if p.is_dir() and not p.is_symlink() and p.name.startswith(_ID)
-    ]
-    return sorted(found, key=lambda p: p.stat().st_mtime)
+    found = []
+    for p in BASE.iterdir():
+        try:
+            if p.is_dir() and not p.is_symlink() and p.name.startswith(_ID):
+                found.append((p.stat().st_mtime, p))
+        except OSError:
+            continue
+    return [p for _, p in sorted(found, key=lambda pair: pair[0])]
 
 
 def _sweep(everything: bool = False) -> None:
     """Remove sandboxes not used for SESSION_TTL seconds (or all of them)."""
-    now = time.time()
     for p in _boxes():
-        if everything or now - p.stat().st_mtime > SESSION_TTL:
+        if everything:
             _remove(p)
+        else:
+            _retire(p, idle_for=SESSION_TTL)
 
 
 def _sweep_forever() -> None:
@@ -105,24 +175,40 @@ def _sweep_forever() -> None:
             pass
 
 
-def _new_sandbox() -> dict:
+def _new_sandbox(owner: str | None = None) -> dict:
+    """Make a sandbox for *owner* (by default, the visitor of the page call on this thread)."""
+    owner = owner or getattr(_caller, "owner", None)
     with _lock:
         BASE.mkdir(parents=True, exist_ok=True)
         _sweep()
         boxes = _boxes()
+        if owner and PER_VISITOR > 0:
+            # This visitor's oldest sandboxes make room for the new one.
+            mine = [p for p in boxes if _owners.get(p.name) == owner]
+            for p in mine:
+                if len(mine) < PER_VISITOR:
+                    break
+                if _retire(p):
+                    mine.remove(p)
+                    boxes.remove(p)
         if len(boxes) >= MAX_SANDBOXES:
-            if time.time() - boxes[0].stat().st_mtime < BUSY_GRACE:
+            for p in boxes:  # the least recently used one that has been idle long enough
+                if _retire(p, idle_for=BUSY_GRACE):
+                    break
+            else:
                 raise Busy
-            _remove(boxes[0])
         path = BASE / f"{_ID}{uuid.uuid4().hex}"
         demo.prepare(path)
         demo.seed(demo.open_vault(path))
+        if owner:
+            _owners[path.name] = owner
     return {"path": str(path), "writes": 0, "fresh": False}
 
 
 def _drop(session: dict | None) -> None:
     if session and session.get("path"):
-        _remove(Path(session["path"]))
+        with _lock:
+            _remove(Path(session["path"]))
 
 
 def _open(session: dict | None):
@@ -141,15 +227,29 @@ def handler(fn):
 
     @functools.wraps(fn)
     def run(session, *args):
+        # Gradio passes the request as the last argument (see the signature below).
+        request = args[-1] if args and isinstance(args[-1], gr.Request) else None
+        args = args[:-1] if request is not None else args
+        _caller.owner = _owner(request)
         try:
             session, text = fn(session, *args)
         except Busy:
             return session, BUSY
+        finally:
+            _caller.owner = None
         if session.get("fresh"):
             text = EXPIRED + text
         session["fresh"] = False
         return session, text
 
+    # Ask Gradio for the request, so a sandbox made on the way is counted to its visitor.
+    params = list(inspect.signature(fn).parameters.values())
+    params.append(
+        inspect.Parameter("request", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=gr.Request)
+    )
+    run.__signature__ = inspect.Signature(params)
+    run.__annotations__ = {**fn.__annotations__, "request": gr.Request}
+    del run.__wrapped__
     return run
 
 
@@ -212,10 +312,10 @@ def vault_view(session):
     return session, _vault_text(ao)
 
 
-def reset(session):
+def reset(session, request: gr.Request = None):
     _drop(session)
     try:
-        session = _new_sandbox()
+        session = _new_sandbox(_owner(request))
     except Busy:
         return None, BUSY, ""
     return (
@@ -329,7 +429,7 @@ def add_fact(session, subject, predicate, obj, valid_from, supersede):
     if not _spend(session):
         return session, LIMIT
     try:
-        ao.kg_add(subject, predicate, obj, valid_from=valid_from or None, supersede=bool(supersede))
+        ao.kg_add(subject, predicate, obj, valid_from=valid_from or None, supersede=_yes(supersede))
     except Exception as exc:
         return session, f"OMPA refused that fact: {_code(str(exc)[:200])}"
     fact = f"{subject} --{predicate}--> {obj}" + (f" from {valid_from}" if valid_from else "")
@@ -441,7 +541,8 @@ _box_locks: dict[str, threading.Lock] = {}  # one call at a time per sandbox
 
 NO_SANDBOX = (
     "No live sandbox has that id. Sandboxes are deleted about 30 minutes after their last use, "
-    "and all of them when the server restarts. Call start_sandbox for a new one."
+    "when the same caller starts more than 5, and all of them when the server restarts. "
+    "Call start_sandbox for a new one."
 )
 
 
@@ -499,22 +600,23 @@ def _left(sid: str) -> int:
     return MAX_WRITES - _mcp_writes.get(sid, 0)
 
 
-def tool_start_sandbox() -> str:
-    """Start a private, throwaway OMPA memory vault for this agent and return its sandbox_id. Call this first: every other tool needs the id. The vault starts with five sample memories about a made-up team (two decisions, an incident, a person and a customer's support case). Nobody else can see it. It is deleted about 30 minutes after its last use, or at once with delete_sandbox. It takes at most 20 changes and 600 characters per text. This is a public demo: do not store anything private.
+def tool_start_sandbox(request: gr.Request = None) -> str:
+    """Start a private, throwaway OMPA memory vault for this agent and return its sandbox_id. Call this first: every other tool needs the id. The vault starts with five sample memories about a made-up team (two decisions, an incident, a person and a customer's support case). Nobody else can see it. It is deleted about 30 minutes after its last use, or at once with delete_sandbox; one caller holds at most 5 sandboxes, and starting another removes that caller's oldest. It takes at most 20 changes and 600 characters per text. This is a public demo: do not store anything private.
 
     Returns:
         JSON with "sandbox_id", the sample notes, the limits and a few things to try.
     """
     try:
-        session = _new_sandbox()
+        session = _new_sandbox(_owner(request))
     except Busy:
         raise gr.Error(BUSY) from None
     path = Path(session["path"])
     sid = path.name[len(_ID) :]
-    for gone in [k for k in _mcp_writes if not (BASE / f"{_ID}{k}").is_dir()]:
-        _mcp_writes.pop(gone, None)
-        _box_locks.pop(gone, None)
-    _mcp_writes[sid] = 0
+    with _lock:  # tidy the tables of sandboxes that are gone; copy the keys before changing them
+        for gone in [k for k in list(_mcp_writes) if not (BASE / f"{_ID}{k}").is_dir()]:
+            _mcp_writes.pop(gone, None)
+            _box_locks.pop(gone, None)
+        _mcp_writes[sid] = 0
     notes = sorted(
         q.relative_to(path).as_posix() for q in path.rglob("*.md") if "/." not in q.as_posix()
     )
@@ -526,6 +628,7 @@ def tool_start_sandbox() -> str:
                 "deleted_after_idle_minutes": SESSION_TTL // 60,
                 "max_changes": MAX_WRITES,
                 "max_text_characters": MAX_TEXT,
+                "max_sandboxes_per_caller": PER_VISITOR or None,
             },
             "try": [
                 f'search_memory with question "{demo.QUESTION}" (the answer cites a file and line)',
@@ -614,7 +717,7 @@ def tool_add_fact(
     _mcp_spend(sid)
     try:
         ao.kg_add(
-            subject, predicate, value, valid_from=valid_from or None, supersede=bool(supersede)
+            subject, predicate, value, valid_from=valid_from or None, supersede=_yes(supersede)
         )
     except Exception as exc:
         raise gr.Error(f"OMPA refused that fact: {str(exc)[:200]}") from None
@@ -624,7 +727,7 @@ def tool_add_fact(
         "object": value,
         "valid_from": valid_from or None,
     }
-    return _json({"recorded": fact, "supersede": bool(supersede), "changes_left": _left(sid)})
+    return _json({"recorded": fact, "supersede": _yes(supersede), "changes_left": _left(sid)})
 
 
 @_in_sandbox
@@ -694,6 +797,7 @@ def tool_simulate_tamper(sid, ao, undo: bool = False) -> str:
     Returns:
         JSON saying whether anything changed, and the audit state after.
     """
+    undo = _yes(undo)
     changed = demo.restore(ao) if undo else demo.tamper(ao)
     st = demo.audit_state(ao)
     return _json(
@@ -728,7 +832,7 @@ def tool_forget(sid, ao, name: str, confirm: bool = False) -> str:
         plan = {k: plan.get(k, 0) for k in ("redact", "delete", "rename", "scrub")}
         if not any(plan.values()):
             return _json({"name": name, "matched": False, "changed": False, "plan": plan})
-        if not confirm:
+        if not _yes(confirm):
             return _json({"name": name, "matched": True, "dry_run": True, "plan": plan})
         _mcp_spend(sid)
         g = demo.forget_person(ao, name)
@@ -872,6 +976,8 @@ def build() -> gr.Blocks:
     with gr.Blocks(title="OMPA demo", analytics_enabled=False) as page:
         session = gr.State(None, time_to_live=SESSION_TTL, delete_callback=_drop)
         # The agent tools.  They are the only public endpoints, so they are the MCP server's only tools.
+        # The buttons' endpoints are private (not listed), but a client that copies what the page
+        # sends can still call them, as with any Gradio page; they get the same limits.
         # Registered before the buttons so they get the plain endpoint names (remember, not remember_1).
         # Gradio names each tool after the function's __name__, so tool_remember is listed as remember.
         for fn in MCP_TOOLS:

@@ -18,6 +18,7 @@ OMPA is a memory store, so a shared vault would let one visitor read what anothe
 - A visitor who comes back to an expired sandbox gets a fresh one and a line saying so.
 - Limits per sandbox: 20 changes (notes, facts and erasures) and 600 characters per note or query. A name to forget needs at least three letters or digits.
 - At most 150 sandboxes exist at once. When that many exist, a new visitor takes the place of one that has been idle for 5 minutes or more. If none has, the new visitor sees "The demo is full right now" and no one's sandbox is removed. So a flood of visitors can lock new visitors out for a few minutes; it cannot reset someone who is using the page.
+- One visitor holds at most 5 sandboxes at once, browser and MCP together. Starting a sixth removes that visitor's own oldest one, so one caller cannot take every slot. A visitor is told apart by a salted hash of the last public IP address in the `X-Forwarded-For` chain, which is the address Hugging Face's proxy saw; a caller cannot change it by sending a header of its own. The address itself is never stored or written anywhere, and the salt is new at every start. People behind one shared address (an office, a school) share the 5. Without a public address (a local run) the limit is off. `OMPA_DEMO_PER_VISITOR` in the Space's settings changes the number; 0 turns it off. Many callers on many addresses can still fill the cap.
 - Text a visitor typed is shown back with Markdown and HTML characters escaped, so it cannot add links, images or markup to the page.
 - The buttons are not offered as API endpoints (`api_visibility="private"`). At most 32 requests wait in the queue, and two run at a time per handler.
 - The page still says not to type anything private. It is a public server, and a banner is not a control.
@@ -34,7 +35,7 @@ OMPA is a memory store, so a shared vault would let one visitor read what anothe
 
 Why: the maintainer asked on 2026-12-12 for a way to let any agent try OMPA without installing it. Two ways were weighed: turning on Gradio's built-in MCP server in the existing free Space, or running the full server over HTTP on a host of its own with a sign-in key. The first was chosen because it is free and needs no new host. OMPA writes, so each agent must get its own throwaway vault. Gradio runs its MCP server without sessions, so the browser's `gr.State` cannot keep agents apart; instead `start_sandbox` returns a random 128-bit id that the agent passes to every other tool, and a tool never opens a folder that id does not name. MCP sandboxes share the browser's limits, sweep and cap, so the free Space cannot be filled by agents any faster than by browsers. The page's buttons stay private.
 
-Limits: the free Space sleeps when idle, so the first call after a quiet spell waits for it to wake, and waking deletes every sandbox. Calls go through the page's queue (32 waiting at most, 2 running at a time per tool). There is no sign-in and no per-caller rate limit, so one agent calling `start_sandbox` in a loop can fill the cap for about 5 minutes, the same as a flood of browser visitors.
+Limits: the free Space sleeps when idle, so the first call after a quiet spell waits for it to wake, and waking deletes every sandbox. Calls go through the page's queue (32 waiting at most, 2 running at a time per tool). There is no sign-in. One caller holds at most 5 sandboxes (see above), so one agent calling `start_sandbox` in a loop only replaces its own.
 
 ## Steps
 
@@ -81,6 +82,17 @@ Change `sdk_version` in `README.md` and the version in the `space` job of `.gith
 - A free Space sleeps after a period without visitors and takes a short while to wake. Sandboxes do not survive that, by design.
 
 ## What was and was not tested
+
+### Per-visitor limit and other fixes after review (2026-12-12)
+
+Why: an independent review of the sandbox code before merging found no way to reach another visitor's data, but found that one caller could take all 150 slots in about 5 seconds (by calling `start_sandbox` in a loop, or a page button's endpoint directly), so the page told everyone else it was full. The maintainer asked for a fix on 2026-12-12. Changes:
+
+- The per-visitor limit above. Removing a visitor's own oldest sandbox was chosen over refusing a sixth, so a visitor who reloads the page or restarts an agent is never locked out by their own earlier sandboxes.
+- Yes/no options are read strictly. MCP checks types, but a plain HTTP call could send the text "false", which Python treats as true: `forget` with `confirm` "false" erased instead of doing a dry run. Now only `true` (or the text "true") is yes, for `confirm`, `undo` and `supersede`.
+- The cleanup no longer removes a sandbox while a tool call runs in it, and reads its age again just before removing it. Listing sandboxes skips a folder removed meanwhile, and the tables of change counts are tidied under the lock.
+- The page's buttons are private, so they are not listed and are not MCP tools. A client that copies what the page sends can still call them, as with any Gradio page; they make sandboxes under the same limits.
+
+Tested on a development machine: `tests/test_space.py` (18 passed, including the limit, a forged header, the yes/no options and the cleanup); the 30 MCP checks; and 7 checks over MCP and plain HTTP with `X-Forwarded-For` set: one address keeps only its newest 5, a forged first entry counts to the real address, another address is untouched, a local call has no limit, `confirm` "false" is a dry run, `undo` "false" edits, and 8 direct calls to a button's endpoint hold at most 5 sandboxes.
 
 Tested on a development machine on 2026-12-11 with Gradio 6.33.0: the page starts; every handler returns the expected results; and two clients connected to the running server got separate sandboxes (a note written by one was not found by the other). On the Space on 2026-12-11: the build ran, the page loaded in a desktop browser and the sample search returned the decision note with its line and a matching audit check. On the public Space on 2026-12-12, without a sign-in: a note added on tab 1 was found by a search; tabs 2, 3 and 4 gave the results that `docs/guides/demo.md` describes; a second visit after an erasure got a fresh sandbox in which the erased name was still present; and at 500 pixels wide the page reflowed and the tabs that did not fit moved behind a button at the end of the tab row. Not tested: two visitors at the same moment on the Space itself, a real phone, behavior under many simultaneous visitors, and whether the free tier's memory and disk hold 150 sandboxes at once (each is a few small files and an SQLite database).
 

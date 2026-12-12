@@ -180,7 +180,10 @@ def test_mcp_tool_schema_shows_sandbox_id_not_internals(app):
 
     params = list(inspect.signature(app.tool_remember).parameters)
     assert params == ["sandbox_id", "text"]
-    assert list(inspect.signature(app.tool_start_sandbox).parameters) == []
+    # start_sandbox asks Gradio for the request (to count sandboxes per caller); Gradio leaves a
+    # gr.Request parameter out of the tool's input schema.
+    assert list(inspect.signature(app.tool_start_sandbox).parameters) == ["request"]
+    assert app.tool_start_sandbox.__annotations__["request"] in ("gr.Request", app.gr.Request)
 
 
 def test_mcp_sandboxes_are_separate_and_named_only_by_their_id(app):
@@ -225,3 +228,68 @@ def test_mcp_tools_run_the_four_examples_and_keep_the_budget(app):
         app.tool_remember(s, f"note {i}")
     with pytest.raises(app.gr.Error, match="changes"):
         app.tool_remember(s, "one too many")
+
+
+def _request(forwarded=None, client="10.0.0.1"):
+    import gradio as gr
+
+    headers = {"x-forwarded-for": forwarded} if forwarded else {}
+    return gr.Request(headers=headers, client={"host": client})
+
+
+def test_visitor_key_is_the_last_public_address_and_never_the_address_itself(app):
+    key = app._owner(_request("8.8.8.8"))
+    assert key and "8.8.8.8" not in key
+    # A caller can put anything first; the hop the proxy added last decides.
+    assert app._owner(_request("5.5.5.5, 8.8.8.8")) == key
+    assert app._owner(_request("8.8.8.8, 10.1.2.3")) == key  # an internal hop after it is skipped
+    assert app._owner(_request("1.1.1.1")) != key
+    assert app._owner(_request(None, client="127.0.0.1")) is None  # local: no key, no limit
+    assert app._owner(_request("not-an-address")) is None
+    assert app._owner(None) is None
+
+
+def test_yes_no_options_only_take_true_as_yes(app):
+    assert app._yes(True) and app._yes("true") and app._yes(" TRUE ")
+    for value in (False, "false", "False", "no", "0", 1, None, "", "yes please"):
+        assert not app._yes(value)
+
+
+def test_one_visitor_holds_at_most_five_sandboxes_and_others_are_untouched(app):
+    import json
+
+    mine = [app._new_sandbox("visitor-a")["path"] for _ in range(app.PER_VISITOR + 2)]
+    other = app._new_sandbox("visitor-b")["path"]
+    live = [app.Path(p).is_dir() for p in mine]
+    assert live == [False, False] + [True] * app.PER_VISITOR
+    assert app.Path(other).is_dir()
+    # The same holds for agents: a forged first X-Forwarded-For entry does not help.
+    ids = [
+        json.loads(app.tool_start_sandbox(_request("9.9.9.9, 8.8.4.4")))["sandbox_id"]
+        for _ in range(app.PER_VISITOR + 1)
+    ]
+    assert not (app.BASE / f"sandbox-{ids[0]}").is_dir()
+    assert all((app.BASE / f"sandbox-{i}").is_dir() for i in ids[1:])
+
+
+def test_page_handlers_count_their_sandbox_to_the_visitor(app):
+    paths = []
+    for _ in range(app.PER_VISITOR + 1):
+        session, _text = app.vault_view(None, _request("4.4.4.4"))
+        paths.append(session["path"])
+    assert [app.Path(p).is_dir() for p in paths] == [False] + [True] * app.PER_VISITOR
+
+
+def test_cleanup_skips_a_sandbox_while_a_tool_runs_in_it(app):
+    import json
+    import os
+
+    sid = json.loads(app.tool_start_sandbox())["sandbox_id"]
+    path = app.BASE / f"sandbox-{sid}"
+    old = path.stat().st_mtime - app.SESSION_TTL - 60
+    os.utime(path, (old, old))
+    with app._box_locks.setdefault(sid, app.threading.Lock()):
+        app._sweep()
+        assert path.is_dir()  # in use: left alone
+    app._sweep()
+    assert not path.is_dir() and sid not in app._mcp_writes
