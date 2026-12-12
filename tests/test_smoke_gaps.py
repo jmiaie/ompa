@@ -474,3 +474,43 @@ def test_kg_suggestions_rank_whole_words_first_and_skip_noise(tmp_path):
     assert kg.names_containing("falcon") == ["Project Falcon", "Falconry club", "Peregrinefalcon"]
     assert kg.names_containing("a") == []  # one letter: word starts only
     assert kg.names_containing("ka") == ["Kai"]
+
+
+# --------------------------------------------------------------------------
+# Review follow-ups on #59 (Copilot review, 2026-12-12)
+# --------------------------------------------------------------------------
+
+
+def test_shared_semantic_index_keeps_each_instances_floor(tmp_path):
+    """Two Ompa instances sharing ``semantic_cache`` and a backend each search
+    with their own floor; opening the second must not change the first's."""
+    backend = _AxisBackend()
+    cache: dict = {}
+    strict = _smoke_vault(
+        tmp_path, embedding_backend=backend, semantic_cache=cache, semantic_min_similarity=0.9
+    )
+    assert strict.semantic is not None
+    loose = Ompa(
+        vault_path=str(tmp_path / "v"),
+        embedding_backend=backend,
+        semantic_cache=cache,
+        semantic_min_similarity=-1,
+    )
+    assert loose.semantic is strict.semantic  # one shared index
+    # "coffee deploy" sits between the two axes: cosine about 0.7 with each note.
+    assert strict.search("coffee deploy", hybrid=False) == []
+    assert len(loose.search("coffee deploy", hybrid=False)) == 2
+    assert strict.search("coffee deploy", hybrid=False) == []  # still its own floor
+
+
+def test_frontmatter_only_chunk_keeps_its_own_text(tmp_path):
+    from ompa.provenance import body_excerpt
+    from ompa.semantic import CHUNK_WORDS
+
+    note = tmp_path / "long.md"
+    header = "\n".join(f"key{i}: value{i}" for i in range(CHUNK_WORDS))  # > CHUNK_WORDS words
+    note.write_text(f"---\n{header}\n---\n\nBody words that the chunk does not cover.\n")
+    excerpt = "key0: value0 key1: value1"
+    # Chunk 0 lies wholly inside the frontmatter: its excerpt is left as it is,
+    # never replaced by body text that its citation does not point to.
+    assert body_excerpt(note, excerpt, chunk_index=0) == excerpt

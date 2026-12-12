@@ -733,13 +733,15 @@ class SemanticIndex:
 
     # ------------------------------------------------------------------ search
 
-    def _semantic_ranked(self, query: str, limit: int) -> list[SearchResult]:
+    def _semantic_ranked(
+        self, query: str, limit: int, min_similarity: float | None = None
+    ) -> list[SearchResult]:
         """Top ``limit`` notes by best-chunk cosine similarity (one result per note).
 
         Notes under ``min_similarity`` are left out, so an unrelated query can
         return fewer than ``limit`` notes, or none.
         """
-        floor = self.min_similarity
+        floor = self.min_similarity if min_similarity is None else min_similarity
         q = _normalized(self.model.encode(query))
         with self._lock:
             n = len(self._store)
@@ -790,6 +792,7 @@ class SemanticIndex:
         limit: int = 5,
         hybrid: bool = True,
         max_limit: int = 100,
+        min_similarity: float | None = None,
     ) -> list[SearchResult]:
         """
         Search the vault.
@@ -800,6 +803,11 @@ class SemanticIndex:
                 that filters the ranking afterwards raises it)
             hybrid: fuse semantic + BM25 keyword rankings (reciprocal rank fusion)
                 if a keyword index is attached; semantic only if False
+            min_similarity: the cosine floor for this call (already resolved,
+                see :meth:`floor_for`); None uses the index's own.  An index
+                shared between Ompa instances through ``semantic_cache`` is
+                searched with each instance's floor, so one instance's setting
+                never changes another's.
 
         Returns:
             List of SearchResult, best first
@@ -816,14 +824,14 @@ class SemanticIndex:
 
         try:
             if not (hybrid and self.keyword_index is not None):
-                found = self._semantic_ranked(query, limit)
+                found = self._semantic_ranked(query, limit, min_similarity)
                 self.last_mode = "semantic"
                 return found
             depth = max(limit, 20)
             # Rank ``depth`` notes on both sides, but build keyword excerpts only
             # for the fused results that have none (the keyword-only hits).
             fused = fuse_rrf(
-                self._semantic_ranked(query, depth),
+                self._semantic_ranked(query, depth, min_similarity),
                 self.keyword_index.search(query, depth, excerpts=False, max_limit=max(depth, 100)),
                 limit,
             )

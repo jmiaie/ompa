@@ -415,7 +415,8 @@ class Ompa:
                 and held.in_step_with_disk()
             ):
                 held.keyword_index = keyword
-                held.min_similarity = held.floor_for(self._min_similarity)
+                # The floor is not set on the shared index: each instance
+                # passes its own to search() (see ranked() in _search_vault).
                 return held
             if cache.pop(key, None) is not None:
                 # It may have held changes that were never saved (a write
@@ -1021,7 +1022,13 @@ class Ompa:
 
         def ranked(n: int) -> list[SearchResult]:
             if semantic is not None and semantic.available and semantic.chunks:
-                found = semantic.search(query, n, hybrid, max_limit=max(n, 100))
+                found = semantic.search(
+                    query,
+                    n,
+                    hybrid,
+                    max_limit=max(n, 100),
+                    min_similarity=semantic.floor_for(self._min_similarity),
+                )
                 self._search_modes.add(semantic.last_mode)
                 return found
             if keyword is not None and keyword.available:

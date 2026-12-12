@@ -100,6 +100,11 @@ def body_excerpt(path: str | Path, excerpt: str, chunk_index: int | None = None)
         fm_words = len(text[:body_off].split())
         if chunk_index >= fm_words:
             return excerpt
+        if chunk_index + CHUNK_WORDS <= fm_words:
+            # The whole chunk is frontmatter (a long YAML header).  Its
+            # citation points into the frontmatter, so show that text: a
+            # negative slice bound below would pick unrelated body words.
+            return excerpt
         words = text[body_off:].split()[: chunk_index + CHUNK_WORDS - fm_words]
         joined = " ".join(words)
         return joined[:300] + "..." if len(joined) > 300 else joined
