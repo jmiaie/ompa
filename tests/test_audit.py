@@ -355,7 +355,13 @@ def test_mutations_are_logged(tmp_path):
     actions = [e.action for e in ao.gov.audit.entries()]
     for a in ("note.write", "note.edit", "fact.add", "fact.merge", "fact.invalidate"):
         assert a in actions
-    assert actions[-1] == "note.delete" and "fact.delete" in actions
+    # delete_note moves the note to the trash and closes the facts derived from it
+    # (fact.invalidate); until the trash existed it deleted them (fact.delete).
+    assert actions[-1] == "note.delete"
+    assert any(
+        e.action == "fact.invalidate" and e.body.get("reason") == "source note deleted"
+        for e in ao.gov.audit.entries()
+    )
     assert {e.actor for e in ao.gov.audit.entries() if e.seq > 1} == {"alice"}
     assert ao.audit_verify()["ok"]
 
