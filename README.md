@@ -272,7 +272,7 @@ Every feature in detail, the CLI reference, the framework table and a comparison
 
 ## MCP server (25 tools)
 
-The server registers 25 tools. By default it lists the 8 tools of the `core` profile; start it with `--profile full` (or set `OMPA_MCP_PROFILE=full`) for all of them. Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`), so clients can auto-approve read-only tools. The table of every tool is in [docs/features.md](https://github.com/jmiaie/ompa/blob/main/docs/features.md#mcp-server-25-tools); profiles, the vault path rules and client setup are in the [MCP guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md#tool-profiles).
+The server registers 25 tools. By default it lists the 8 tools of the `core` profile; start it with `--profile full` (or set `OMPA_MCP_PROFILE=full`) for all of them. Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`), so clients can auto-approve read-only tools. The table of every tool is in [docs/features.md](https://github.com/jmiaie/ompa/blob/main/docs/features.md#mcp-server-25-tools); profiles, the vault path rules and client setup are in the [MCP guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md#tool-profiles).
 
 ## CLI
 
