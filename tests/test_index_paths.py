@@ -110,8 +110,9 @@ def test_post_tool_on_a_relatively_opened_vault_indexes_the_note_once(vault):
 def test_a_search_repairs_an_index_doubled_by_1_3_0(vault):
     """The state 1.3.0 left behind: relative keys from a rebuild, absolute ones beside them."""
     ao = _open("vault")
-    ao.keyword.index_vault(Path("vault"))  # what rebuild_index did
-    ao.keyword.refresh(vault.resolve())  # what the next search did
+    ao.keyword.index_vault(Path("vault"))  # what rebuild_index did: relative keys
+    for note in vault.rglob("*.md"):  # what the next search did: absolute keys too
+        ao.keyword.update_file(note.resolve())
     assert len(ao.keyword) == 4  # two notes, twice each
 
     found = _open("vault").search("zebra crossing", limit=10)
@@ -144,7 +145,8 @@ def test_a_search_repairs_a_semantic_index_doubled_by_1_3_0(vault):
     semantic = ao.semantic
     semantic.clear()
     semantic.index_vault(Path("vault"))  # what 1.3.0 did on first use and on rebuild
-    semantic.refresh(vault.resolve())  # what the next search did
+    for note in vault.rglob("*.md"):  # what the next search did
+        semantic.update_file(note.resolve(), save=False)
     assert len(semantic.file_mtimes) == 4
 
     ao.search("zebra crossing")
