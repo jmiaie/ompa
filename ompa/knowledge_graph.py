@@ -339,13 +339,31 @@ class KnowledgeGraph:
     def names_containing(self, text: str, limit: int = 5) -> list[str]:
         """Up to ``limit`` entity names that contain ``text`` (letter case ignored).
 
-        Shorter names first: "Falcon" before "Project Falcon staging".
+        Best first: names where ``text`` is a whole word ("Project Falcon"
+        for "falcon"), then names where a word starts with it, then any other
+        containing name; shorter names first within each.  A query of one or
+        two characters only matches at the start of a word, because as a bare
+        substring it is in almost every name ("a" in "brain").
         """
         want = text.casefold().strip()
         if not want:
             return []
-        found = self._names_with_facts(lambda n: want in n.casefold())
-        return sorted(found, key=lambda n: (len(n), n))[: max(0, limit)]
+        word = re.compile(r"(?<!\w)" + re.escape(want) + r"(?!\w)")
+        start = re.compile(r"(?<!\w)" + re.escape(want))
+
+        def rank(name: str) -> int | None:
+            folded = name.casefold()
+            if word.search(folded):
+                return 0
+            if start.search(folded):
+                return 1
+            if len(want) >= 3 and want in folded:
+                return 2
+            return None
+
+        found = self._names_with_facts(lambda n: rank(n) is not None)
+        found.sort(key=lambda n: (rank(n), len(n), n))
+        return found[: max(0, limit)]
 
     def query_relation(self, subject: str, predicate: str) -> list[Triple]:
         """Query all triples matching a specific subject+predicate."""

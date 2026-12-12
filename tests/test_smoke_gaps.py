@@ -465,3 +465,12 @@ def test_lite_alone_gives_hybrid_search(tmp_path, monkeypatch):
     for tool in ("ao_search", "ao_retrieve"):
         got = handle_call_tool(tool, {"vault_path": vault, "query": "deploy window"})
         assert got["search"] == "hybrid" and "search_hint" not in got
+
+
+def test_kg_suggestions_rank_whole_words_first_and_skip_noise(tmp_path):
+    kg = _kg(tmp_path)
+    for name in ("Falconry club", "Project Falcon", "Peregrinefalcon", "brain", "Kai"):
+        kg.add_triple(name, "p", "o")
+    assert kg.names_containing("falcon") == ["Project Falcon", "Falconry club", "Peregrinefalcon"]
+    assert kg.names_containing("a") == []  # one letter: word starts only
+    assert kg.names_containing("ka") == ["Kai"]
