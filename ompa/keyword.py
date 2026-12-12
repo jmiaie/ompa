@@ -14,6 +14,7 @@ changed notes and drops deleted ones.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import sqlite3
 import threading
@@ -254,8 +255,14 @@ class KeywordIndex:
                 if self._write_note(conn, Path(path_str)):
                     stats["updated" if prev is not None else "added"] += 1
             prefix = str(vault_path)
+            # OMPA indexes a note under its absolute path.  Up to 1.3.0,
+            # rebuild_index on a vault opened by a relative path left relative
+            # keys behind: a second copy of each note.  They are dropped here.
+            absolute_root = vault_path.is_absolute()
             for path_str in known:
-                if path_str.startswith(prefix) and path_str not in snapshot:
+                if path_str in snapshot:
+                    continue
+                if path_str.startswith(prefix) or (absolute_root and not os.path.isabs(path_str)):
                     self._delete_note(conn, path_str)
                     stats["removed"] += 1
             conn.commit()

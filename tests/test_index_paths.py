@@ -72,14 +72,16 @@ def test_rebuild_index_then_search_returns_each_note_once(vault, monkeypatch, sp
 
 def test_rebuild_index_uses_the_keys_write_and_search_use(vault):
     ao = _open("vault")
+    ao.search("zebra")  # the index now holds the two notes already in the vault
     ao.write("Giraffe feeding times moved to noon.", file_path="work/active/giraffe.md")
     after_write = _keys(ao)
+    assert len(after_write) == 3 and all(os.path.isabs(k) for k in after_write)
 
     ao.rebuild_index()
-    ao.search("giraffe")
-
     assert _keys(ao) == after_write
-    assert all(os.path.isabs(k) for k in after_write)
+
+    ao.search("giraffe")
+    assert _keys(ao) == after_write
 
 
 def test_cli_rebuild_index_inside_the_vault_does_not_double_results(vault, monkeypatch):

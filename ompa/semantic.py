@@ -504,9 +504,14 @@ class SemanticIndex:
             self._index_paths(changed)
 
         vault_prefix = str(vault_path)
+        # Relative keys are second copies left by 1.3.0 (see KeywordIndex.refresh).
+        absolute_root = vault_path.is_absolute()
         with self._lock:
             for path_str in [
-                p for p in self.file_mtimes if p.startswith(vault_prefix) and p not in snapshot
+                p
+                for p in self.file_mtimes
+                if p not in snapshot
+                and (p.startswith(vault_prefix) or (absolute_root and not os.path.isabs(p)))
             ]:
                 self._store.remove_path(path_str)
                 del self.file_mtimes[path_str]
