@@ -80,7 +80,10 @@ def _subjects(subject: str | list[str], what: str = "forget() subject(s)") -> li
     metadata file, redacted every audit entry and deleted unrelated facts.
     """
     items = [subject] if isinstance(subject, str) else list(subject)
-    items = [str(x).strip() for x in items if str(x).strip()]
+    if not all(isinstance(x, str) for x in items):
+        # str(None) is "None": an alias of null erased every "none" in the vault
+        raise TypeError(f"{what} must be text")
+    items = [x.strip() for x in items if x.strip()]
     if not items:
         raise ValueError(f"{what} must be at least 2 characters")
     if not all(re.search(r"[^\W_]", x) for x in items):
@@ -320,16 +323,27 @@ class Policies:
 
 
 def _hold_regex(value: str) -> re.Pattern | None:
-    """Matcher for a stored subject hold, or None if its value names nothing.
+    """Matcher for a stored subject hold, or None: the hold then covers everything.
 
-    ``add_hold`` refuses such a value now, but a policies file written by 1.3.0
-    or earlier may hold one.  A hold that cannot be matched covers everything,
-    so the refusal names the hold and an admin can release it.
+    A stored hold matches as it did when it was placed.  ``add_hold`` refuses
+    a subject that names nothing now, but a policies file written by 1.3.0 or
+    earlier may hold one: "!!!" or "a-" still match literally, as they did.
+    A value with no word at all ("---") or under 2 characters cannot be
+    matched as a word; 1.3.0 matched the first almost everywhere and failed
+    with an unrelated error on the second.  Such a hold covers every note and
+    fact, so nothing it may have been meant to protect is lost, and the
+    refusal names it so that an admin can release it.
     """
-    try:
-        return subject_regex(value)
-    except ValueError:
+    value = str(value).strip()
+    words = [re.escape(w) for w in re.split(_SEPARATORS, value) if w]
+    if len(value) < 2 or not words:
+        logger.warning(
+            "legal hold on subject %r names nothing that can be matched: it covers every "
+            "note and fact until it is released",
+            value,
+        )
         return None
+    return re.compile(r"(?<![^\W_])(?:" + _SEPARATORS.join(words) + r")(?![^\W_])", re.IGNORECASE)
 
 
 def _note_tags(text: str) -> list[str]:

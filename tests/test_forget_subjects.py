@@ -191,19 +191,67 @@ def test_a_hold_on_a_subject_with_no_words_is_refused(tmp_path):
     assert ao.add_legal_hold("---", kind="tag")["value"] == "---"  # tags and paths are literal
 
 
-@pytest.mark.parametrize("value", ["---", "x"])
-def test_a_stored_hold_that_names_nothing_blocks_and_can_be_released(tmp_path, value):
-    """A policies file from 1.3.0 may hold one: it must fail closed, by name."""
-    ao = _vault(tmp_path)
+def _store_hold(ao: Ompa, value: str) -> Ompa:
     hold = {"id": "h-old", "kind": "subject", "value": value, "reason": "", "created": ""}
     ao.gov.policies.holds.append(hold)
     ao.gov.policies.save()
-    ao = Ompa(vault_path=ao.vault.vault_path, enable_semantic=False, audit=True, principal="dpo")
+    return Ompa(vault_path=ao.vault.vault_path, enable_semantic=False, audit=True, principal="dpo")
+
+
+@pytest.mark.parametrize("value", ["---", "x"])
+def test_a_stored_hold_that_names_nothing_blocks_and_can_be_released(tmp_path, value):
+    """A policies file from 1.3.0 may hold one: it must fail closed, by name."""
+    ao = _store_hold(_vault(tmp_path), value)
 
     with pytest.raises(LegalHoldError, match="h-old"):
         ao.write("changed", file_path=NOTE)
     with pytest.raises(LegalHoldError, match="h-old"):
         ao.forget("Zorblatt Quince")
+    with pytest.raises(LegalHoldError, match="h-old"):
+        ao.forget("Nobody Mentioned")  # no note to check: the subject itself is held
 
     assert ao.remove_policy("h-old")["value"] == value
     assert ao.forget("Zorblatt Quince")[0]["redact"] == 1
+
+
+def test_a_stored_hold_that_1_3_0_matched_literally_still_does(tmp_path):
+    ao = _vault(tmp_path)
+    ao.write("Launch!!! moved to May !!! see budget", file_path="work/active/launch.md")
+    ao = _store_hold(ao, "!!!")
+
+    with pytest.raises(LegalHoldError, match="h-old"):
+        ao.write("changed", file_path="work/active/launch.md")
+    ao.write("changed", file_path=NOTE)  # a note without "!!!" is not held
+    assert ao.forget("Zorblatt Quince")[0]["redact"] == 1
+
+
+@pytest.mark.parametrize("alias", [None, True, 42, b"--", ["Kai"]])
+def test_a_subject_or_alias_that_is_not_text_is_refused(tmp_path, alias):
+    ao = _vault(tmp_path)
+    before = _state(ao)
+
+    with pytest.raises(TypeError, match="must be text"):
+        ao.forget(["Zorblatt Quince", alias])
+    reply = mcp_server.handle_call_tool(
+        "ao_forget",
+        {
+            "vault_path": str(ao.vault.vault_path),
+            "principal": "dpo",
+            "subject": "Zorblatt Quince",
+            "aliases": [alias] if not isinstance(alias, bytes) else [None],
+            "dry_run": False,
+        },
+    )
+
+    assert reply["error"] == "TypeError"
+    assert _state(ao) == before
+
+
+def test_cli_hold_add_refuses_a_subject_that_names_nothing(tmp_path):
+    ao = _vault(tmp_path)
+    options = ["--vault-path", str(ao.vault.vault_path), "--principal", "dpo"]
+
+    result = CliRunner().invoke(app, ["hold", "add", *options, "--", "---"])
+
+    assert result.exit_code == 2 and "Traceback" not in result.output
+    assert ao.policies()["holds"] == []
