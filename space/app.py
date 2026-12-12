@@ -282,12 +282,18 @@ def _quote(text: str) -> str:
 
 
 def _bad_date(value: str) -> bool:
+    """True unless *value* is empty or a calendar date written YYYY-MM-DD.  The fact graph
+    compares dates as text, so other forms that Python reads as dates (2026-W25-1, 20260615)
+    are refused rather than stored in a form that sorts wrong."""
     if not value:
         return False
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return True
     try:
-        return not (value.isascii() and len(value) == 10 and date.fromisoformat(value))
+        date.fromisoformat(value)
     except ValueError:
         return True
+    return False
 
 
 # ---------------------------------------------------------------------------

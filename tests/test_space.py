@@ -321,3 +321,24 @@ def test_forget_erases_a_name_known_only_from_facts(app):
     ao.kg_add("Ivo Marsh", "owns", "Billing")
     session, text = app.forget(session, "Ivo Marsh", True)
     assert "Erased" in text and "Facts about it: 0 (before: 1)" in text
+
+
+def test_dates_must_be_written_yyyy_mm_dd(app):
+    import json
+
+    import gradio as gr
+
+    for good in ("", "2026-06-15", "2024-02-29"):
+        assert not app._bad_date(good)
+    # Python reads the first two as dates too, but the fact graph compares dates as text.
+    for bad in ("2026-W25-1", "20260615", "2026-6-15", "2026-02-30", "2026-06-1５", "15/06/2026"):
+        assert app._bad_date(bad), bad
+    sid = json.loads(app.tool_start_sandbox())["sandbox_id"]
+    for call in (
+        lambda: app.tool_add_fact(sid, "Search", "owned_by", "Ana", valid_from="2026-W25-1"),
+        lambda: app.tool_query_facts(sid, "Search", as_of="2026-W25-1"),
+    ):
+        with pytest.raises(gr.Error):
+            call()
+    session, text = app.ask_fact(None, "Search", "2026-W25-1")
+    assert "YYYY-MM-DD" in text
