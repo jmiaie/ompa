@@ -6,7 +6,7 @@ Measured 2026-12-11 with `ompa` 1.3.0 from PyPI. The test script, every transcri
 
 ## Short version
 
-- **Start the server from inside the vault folder.** On 1.3.0 the tool list advertises `"."` as the `vault_path` default. Every model tested here, including the 7B one, sent that path back on many calls, and the `mcpo` bridge always does. With the README's command the server refuses those calls with `Invalid vault_path`. A fix is on `main` for the next release. Details in [Known issue](#known-issue-in-130-the-vault_path-default).
+- **On 1.3.0, start the server from inside the vault folder.** On 1.3.0 the tool list advertises `"."` as the `vault_path` default. Every model tested here, including the 7B one, sent that path back on many calls, and the `mcpo` bridge always does. With the README's command the server refuses those calls with `Invalid vault_path`. Release 1.3.1 fixes it. Details in [Known issue](#known-issue-in-130-the-vault_path-default).
 - **Model size.** With that setup, Qwen2.5 3B passed 21 of 24 tasks, Llama 3.2 3B 18 of 24 and Qwen2.5 1.5B 17 of 24. The one 7B model tried (Qwen2.5 7B) passed 7 of 8; that is 8 runs with one seed, so it does not show that 7B is better than 3B here.
 - **Context.** A first request with the 8 core tools is about 1,750 prompt tokens with Qwen2.5 and about 2,140 with Llama 3.2. Use a context length of 8,192 or more.
 - **How you ask matters with small models.** "Remember this" rarely wrote a note; say "write a note: ...". If Locus is loaded too, name OMPA in the request.
@@ -29,13 +29,13 @@ To check a setup, ask for the vault status. An `Invalid vault_path` reply means 
 
 The workaround does not help when a model invents some other path. `"shared"`, `"vault"` and `"/path/to/vault"` were each seen; the server refuses them.
 
-This page describes 1.3.0 as released. **Fixed on `main`, not yet in a release:** the core tool list no longer lists `vault_path`, and no tool advertises `"."` as its default. The argument is still accepted, and `--profile full` still lists it. No folder setup is needed with the fix. How each model did with it is in [After the fix](#after-the-fix-next-release).
+This page describes 1.3.0 as released. **Fixed in 1.3.1:** the core tool list no longer lists `vault_path`, and no tool advertises `"."` as its default. The argument is still accepted, and `--profile full` still lists it. No folder setup is needed with the fix. How each model did with it is in [After the fix](#after-the-fix-131). If `uvx` already downloaded 1.3.0, run the server once as `uvx --from ompa@latest ompa-mcp`, or pin it with `uvx --from ompa==1.3.1 ompa-mcp`; plain `uvx --from ompa` can keep using the copy it has.
 
-## After the fix (next release)
+## After the fix (1.3.1)
 
 The same test was run again on `main` after the fix, with the README's command and no folder setup, on 2026-12-11 and 12. The method, every transcript and the test builds are in [`benchmarks/published/2026-12-12-after-the-fix/`](https://github.com/jmiaie/ompa/blob/main/benchmarks/published/2026-12-12-after-the-fix/README.md). Passed runs:
 
-| Model | 1.3.0 with the folder workaround | next release |
+| Model | 1.3.0 with the folder workaround | 1.3.1 (fix on `main`) |
 |---|---|---|
 | Qwen2.5 7B | 7/8 | 7/8 |
 | Qwen2.5 3B | 43/48 | 38/48 |
@@ -45,7 +45,7 @@ The same test was run again on `main` after the fix, with the README's command a
 Rows with 48 runs used six seeds, rows with 24 runs three, and the 7B row one. Differences of 2 or 3 passes in 48 runs are about what changing the seed alone moves.
 
 - **Use the default.** Start the server with the README's command; no folder setup is needed. No model sent `vault_path` in any of the 160 runs with the fix that loaded OMPA.
-- **Qwen2.5 3B and "Remember this".** Most of its gap is the task "Remember this for later: ...": on the next release it stored a fact with `ao_kg_add` in every failed run instead of writing a note. Say "write a note: ..." instead.
+- **Qwen2.5 3B and "Remember this".** Most of its gap is the task "Remember this for later: ...": with the fix it stored a fact with `ao_kg_add` in every failed run instead of writing a note. Say "write a note: ..." instead.
 - **Test builds that list `vault_path` again** got 40 of 48 (the server's own vault as the default) and 42 of 48 (the 1.3.0 list, with the folder workaround) with Qwen2.5 3B. Neither is in a release; the details are in the benchmark folder.
 
 ### Why there is no switch for the old tool list
