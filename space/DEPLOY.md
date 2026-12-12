@@ -59,7 +59,7 @@ Change `sdk_version` in `README.md` and the version in the `space` job of `.gith
 
 ## Keeping it working
 
-- `requirements.txt` pins a release (`ompa==1.3.1`, the first one with `ompa.demo`). The first deployment, on 2026-12-11, installed OMPA from the `main` branch because that release was not out yet; the Space keeps running that copy until this folder's `requirements.txt` is uploaded to it. Upload it only after the pinned release is on PyPI. `tests/test_demo.py` fails if a file here goes back to installing from GitHub.
+- `requirements.txt` pins a release (`ompa==1.3.1`, the first one with `ompa.demo`). The first deployment, on 2026-12-11, installed OMPA from the `main` branch because that release was not out yet; the Space may keep running that copy until this folder's `requirements.txt` is uploaded to it. Upload it only after the pinned release is on PyPI. `tests/test_demo.py` fails if `README.md`, `app.py` or `requirements.txt` here goes back to installing from GitHub.
 - `sdk_version` in `README.md` pins Gradio (6.33.0, the version this was tested with). Raise it on purpose, not by accident.
 - `python_version` is set to 3.12; Spaces default to 3.10, which OMPA also supports.
 - The steps are the functions of `ompa.demo`, which `tests/test_demo.py` checks in CI. `tests/test_space.py` checks this page's handlers, including that two sessions get separate sandboxes, that visitor text is shown inert and that the sweep never removes a sandbox in use. It needs Gradio, so the main test jobs skip it and the `space` job in CI runs it.

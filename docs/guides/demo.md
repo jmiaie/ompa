@@ -22,7 +22,7 @@ uvx ompa@latest demo
 
 `@latest` makes `uvx` fetch the newest release. Plain `uvx ompa demo` reuses a copy of OMPA that `uvx` downloaded earlier, and a copy older than 1.3.1 answers `No such command 'demo'`.
 
-The examples change the vault, so a second run needs `--reset`, which rebuilds the folder and deletes the notes in it, including any you added. The demo refuses a folder it did not create, and it refuses to rebuild a folder that holds anything besides the vault.
+The examples change the vault, so a second run needs `--reset`, which rebuilds the folder and deletes everything the vault holds, including notes you added and the audit log. Keep the demo folder for trying things out, not as a vault an agent keeps using. The demo refuses a folder it did not create, and it refuses to rebuild a folder that holds anything besides the vault.
 
 ## The sample memories
 
@@ -121,4 +121,4 @@ When you are done, delete the `ompa-demo` folder. Running `ompa demo --reset` al
 
 Each example is a function in `ompa/demo.py` (`recall`, `facts_over_time`, `tamper_check`, `forget_person`) that returns data. The terminal demo prints that data, and `tests/test_demo.py` checks it on every run, including that the erased name is in no file of the vault afterwards and that every command the demo prints runs.
 
-The install lines in this page, the README, `docs/api/cli.md` and `space/` name the released package (`uvx ompa@latest demo`, and `ompa==<version>` in `space/requirements.txt`). `tests/test_demo.py` fails if one of them goes back to installing from GitHub.
+The install lines in this page, the README and `space/` name the released package (`uvx ompa@latest demo`, and `ompa==<version>` in `space/requirements.txt`). `tests/test_demo.py` fails if one of them, or `docs/api/cli.md`, goes back to installing from GitHub.
