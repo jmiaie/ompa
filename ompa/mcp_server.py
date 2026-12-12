@@ -672,8 +672,9 @@ TOOLS = {
     },
     "ao_search": {
         "description": (
-            "Rank vault notes for a query and return each hit's path, excerpt, score, 1-based "
-            "rank, match type, and citation. Use it to see what matches. To read note text use "
+            "Rank vault notes for a query and return each hit's path, excerpt (note body, "
+            "without YAML frontmatter), score, 1-based rank, match type, and citation. Each "
+            "note appears once. Use it to see what matches. To read note text use "
             "ao_retrieve; for a named entity's stored facts use ao_kg_query. No hits adds hint "
             "(the vault is empty, or nothing matched). Keyword search always runs; semantic "
             "ranking is included when an embedding backend is installed."

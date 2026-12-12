@@ -67,6 +67,62 @@ def _chunk_span(text: str, chunk_index: int) -> tuple[int, int] | None:
     return (start, end) if start is not None else None
 
 
+def _body_start(text: str, body_off: int) -> int:
+    """Offset of the first non-blank character of the body (``body_off`` if none)."""
+    i = body_off
+    while i < len(text) and text[i] in " \t\r\n":
+        i += 1
+    return i if i < len(text) else body_off
+
+
+def body_excerpt(path: str | Path, excerpt: str, chunk_index: int | None = None) -> str:
+    """``excerpt`` without the note's YAML frontmatter.
+
+    Search excerpts come from the indexed text, which includes the
+    frontmatter: a keyword snippet of a short note was the whole file, fence
+    and tags included (2026-12-11 smoke test, O6), and a semantic chunk starts
+    with the frontmatter's words.  ``ao_retrieve`` already returned the body
+    only; this gives search the same.  The excerpt is unchanged when the note
+    has no frontmatter, when it does not overlap it, or when it cannot be
+    found in the file (for example a contextual-index prefix, see below).
+    """
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return excerpt
+    _, body_off = _frontmatter_fields(text)
+    if body_off == 0 or not excerpt:
+        return excerpt
+    start = _body_start(text, body_off)
+    if chunk_index is not None:
+        # A semantic chunk: words chunk_index .. chunk_index + CHUNK_WORDS of
+        # the whole file, joined by spaces (see semantic._chunk_texts).
+        fm_words = len(text[:body_off].split())
+        if chunk_index >= fm_words:
+            return excerpt
+        words = text[body_off:].split()[: chunk_index + CHUNK_WORDS - fm_words]
+        joined = " ".join(words)
+        return joined[:300] + "..." if len(joined) > 300 else joined
+    lead, trail = excerpt.startswith("..."), excerpt.endswith("...")
+    core = excerpt[3 if lead else 0 : len(excerpt) - 3 if trail else None]
+    i = text.find(core) if core.strip() else -1
+    if i >= 0:
+        end = i + len(core)
+        if i >= body_off:
+            return excerpt
+        if end <= start:  # the match was in the frontmatter only (a tag, the date)
+            body = text[start:]
+            return body[:300] + "..." if len(body) > 300 else body
+        return text[start:end] + ("..." if trail else "")
+    # Not found as one piece (a contextual-index prefix comes first): keep
+    # what follows the body's first words if the frontmatter fence precedes them.
+    probe = text[start : start + 40].split("\n", 1)[0]
+    j = excerpt.find(probe) if probe else -1
+    if j > 0 and "---" in excerpt[:j]:
+        return excerpt[j:]
+    return excerpt
+
+
 def _query_span(text: str, body_off: int, excerpt: str | None, query: str | None):
     """Char span of the line with the most query words (else the excerpt's line)."""
     words = {w.lower() for w in re.findall(r"\w+", query or "") if len(w) > 2}
@@ -115,6 +171,10 @@ def cite(
     text = raw.decode("utf-8", errors="replace")
     fields, body_off = _frontmatter_fields(text)
     span = _chunk_span(text, chunk_index) if chunk_index is not None else None
+    if span is not None and body_off and span[0] < body_off < span[1]:
+        # The excerpt shown is the body part of the chunk (body_excerpt), so
+        # the span starts where the body does.
+        span = (_body_start(text, body_off), span[1])
     if span is None:
         span = _query_span(text, body_off, excerpt, query)
     sha = hashlib.sha256(raw).hexdigest()

@@ -26,7 +26,7 @@ from .hooks import HookManager, HookResult
 from .keyword import KeywordIndex
 from .knowledge_graph import KnowledgeGraph
 from .palace import Palace
-from .provenance import cite
+from .provenance import body_excerpt, cite
 from .semantic import (
     LEGACY_FILE,
     META_FILE,
@@ -78,6 +78,38 @@ def _same_place(path: Any) -> str:
     if not isinstance(path, str | os.PathLike) or not str(path):
         return str(path)
     return os.path.realpath(path)
+
+
+def _merged_type(a: str, b: str) -> str:
+    """Match type of one note found twice: "hybrid" when found both ways."""
+    prefix = "personal:" if a.startswith("personal:") else ""
+    a, b = a.removeprefix("personal:"), b.removeprefix("personal:")
+    if a == b or "name" in (a, b):
+        return prefix + a
+    return prefix + "hybrid"
+
+
+def _one_per_note(results: list[SearchResult]) -> list[SearchResult]:
+    """Each note once: its best-scoring result, with the match types merged.
+
+    The index can hold a note under two spellings of its path (1.3.0 did
+    after ``rebuild-index`` on a relative vault path; see the changelog),
+    and the same note then filled two of three result slots (2026-12-11
+    smoke test, L-O17 and L-O18).  Paths are compared resolved.
+    """
+    best: dict[str, SearchResult] = {}
+    order: list[str] = []
+    for r in results:
+        key = _same_place(r.path)
+        held = best.get(key)
+        if held is None:
+            best[key] = r
+            order.append(key)
+            continue
+        keep, other = (r, held) if r.score > held.score else (held, r)
+        keep.match_type = _merged_type(keep.match_type, other.match_type)
+        best[key] = keep
+    return [best[key] for key in order]
 
 
 def _valid_iso(value: str) -> bool:
@@ -739,6 +771,8 @@ class Ompa:
                 query_used, max(limit, self.temporal_depth), hybrid, wing, room, vaults
             )
             results = rerank_by_time(results, pool, windows, self._note_date, limit)
+        for r in results:
+            r.content_excerpt = body_excerpt(r.path, r.content_excerpt, r.chunk_index)
         if citations:
             for r in results:
                 self._attach_citation(r, query)
@@ -753,7 +787,32 @@ class Ompa:
         room: str | None,
         vaults: list[str],
     ) -> list[SearchResult]:
-        """Search each requested vault, merge by score, keep the top *limit*."""
+        """Search each requested vault, merge by score, keep the top *limit*.
+
+        Each note comes once (see :func:`_one_per_note`).  When that removed
+        results and fewer than *limit* remain, the vaults are asked once more
+        for as many extra results as were removed.
+        """
+        fetch = limit
+        for _ in range(2):
+            found = self._gather_once(query, fetch, hybrid, wing, room, vaults)
+            unique = _one_per_note(found)
+            if len(unique) >= limit or len(unique) == len(found):
+                break
+            fetch = limit + len(found) - len(unique)
+        unique.sort(key=lambda r: r.score, reverse=True)
+        return unique[:limit]
+
+    def _gather_once(
+        self,
+        query: str,
+        limit: int,
+        hybrid: bool,
+        wing: str | None,
+        room: str | None,
+        vaults: list[str],
+    ) -> list[SearchResult]:
+        """Results of each requested vault, *limit* per vault, not merged."""
         all_results = []
 
         # Search shared vault
@@ -780,10 +839,7 @@ class Ompa:
             for r in personal_results:
                 r.match_type = f"personal:{r.match_type}"
             all_results.extend(personal_results)
-
-        # Sort by score and limit
-        all_results.sort(key=lambda r: r.score, reverse=True)
-        return all_results[:limit]
+        return all_results
 
     def _anchor_windows(
         self,

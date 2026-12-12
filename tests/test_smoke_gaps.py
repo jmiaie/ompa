@@ -330,3 +330,84 @@ def test_retrieve_notes_a_capped_limit_or_budget(tmp_path):
     assert "budget_chars 50000 was capped to 12000" in big["note"]
     assert "raised to 1" in ao.retrieve("smoke test", limit=0)["note"]
     assert "note" not in ao.retrieve("smoke test", limit=3, max_chars=100)
+
+
+# --------------------------------------------------------------------------
+# 5. Each note once in search and retrieve (L-O17, L-O18 on 1.3.0)
+# --------------------------------------------------------------------------
+
+
+def test_one_result_per_note_with_merged_type(tmp_path, monkeypatch):
+    from ompa.semantic import SearchResult
+
+    vault = tmp_path / "v"
+    ao = Ompa(vault_path=str(vault), enable_semantic=False)
+    for name in ("a", "b", "c"):
+        ao.write(f"note {name}", file_path=f"work/{name}.md")
+    link = tmp_path / "link"
+    link.symlink_to(vault, target_is_directory=True)
+    a, alt_a = str(vault / "work" / "a.md"), str(link / "work" / "a.md")
+    b, c = str(vault / "work" / "b.md"), str(vault / "work" / "c.md")
+    asked = []
+
+    def fake(query, limit, *args):
+        asked.append(limit)
+        ranked = [
+            SearchResult(a, "x", 0.03, "keyword"),
+            SearchResult(alt_a, "x", 0.016, "semantic"),  # the same note, other spelling
+            SearchResult(b, "y", 0.015, "keyword"),
+            SearchResult(c, "z", 0.010, "keyword"),
+        ]
+        return ranked[:limit]
+
+    monkeypatch.setattr(ao, "_gather_once", fake)
+    got = ao.search("note", limit=3)
+    assert [(r.path, r.match_type) for r in got] == [(a, "hybrid"), (b, "keyword"), (c, "keyword")]
+    assert asked == [3, 4]  # asked again for the slot the duplicate took
+    hits = ao.retrieve("note", limit=3)["hits"]
+    assert [h["path"] for h in hits] == [a, b, c]
+
+
+# --------------------------------------------------------------------------
+# 6. Search excerpts leave out the YAML frontmatter (O6)
+# --------------------------------------------------------------------------
+
+
+def _check_body_excerpt_and_citation(result):
+    from pathlib import Path
+
+    assert "---" not in result["excerpt"] and "tags:" not in result["excerpt"]
+    raw = Path(result["path"]).read_bytes()
+    c = result["citation"]
+    cited = raw[c["byte_start"] : c["byte_end"]].decode()
+    line = raw.decode().splitlines()[c["line_start"] - 1]
+    assert result["excerpt"].rstrip(".")[:20] in cited
+    assert line and not line.startswith(("---", "date:", "tags:", "-"))
+
+
+def test_search_excerpts_leave_out_frontmatter(tmp_path):
+    vault = str(tmp_path / "v")
+    ao = _smoke_vault(tmp_path, enable_semantic=False)
+    got = handle_call_tool("ao_search", {"vault_path": vault, "query": "tester coffee breakfast"})
+    top = got["results"][0]
+    assert top["excerpt"].startswith("Preference (smoke test")
+    _check_body_excerpt_and_citation(top)
+    # a match in the frontmatter only (a tag) shows the start of the body
+    ao.write("Body text about nothing in particular.", file_path="work/t.md", tags=["zebra"])
+    tag_hit = handle_call_tool("ao_search", {"vault_path": vault, "query": "zebra"})["results"]
+    assert tag_hit[0]["excerpt"] == "Body text about nothing in particular."
+    # ao_retrieve returns the same body text
+    text = handle_call_tool(
+        "ao_retrieve", {"vault_path": vault, "query": "tester coffee breakfast"}
+    )["hits"][0]["text"]
+    assert text.startswith(top["excerpt"].rstrip("."))
+
+
+def test_semantic_excerpts_and_citations_leave_out_frontmatter(tmp_path):
+    ao = _smoke_vault(tmp_path, embedding_backend=_AxisBackend(), semantic_min_similarity=0.5)
+    r = ao.search("breakfast drink", limit=1, hybrid=False)[0]
+    assert r.match_type == "semantic" and r.chunk_index == 0
+    assert r.content_excerpt.startswith("Preference (smoke test")
+    _check_body_excerpt_and_citation(
+        {"path": r.path, "excerpt": r.content_excerpt, "citation": r.citation}
+    )
