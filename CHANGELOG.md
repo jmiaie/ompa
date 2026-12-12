@@ -9,6 +9,19 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [1.4.0] - 2026-12-12
+
+Minor release. It fixes the gaps the 2026-12-11 end-to-end MCP smoke test found (knowledge-graph dates, supersede on the same day, searches about things the vault never mentions, entity names that differ in letter case, note names, capped `ao_retrieve` requests, frontmatter in excerpts, duplicate results), turns on hybrid search when `ompa[semantic-lite]` is installed, and makes the browser demo on Hugging Face an MCP server too. Code and vaults from 1.3.1 keep working. Why 1.4.0 and not 1.3.2: under Semantic Versioning a patch release holds only fixes that change nothing a caller relies on, and this release also adds reply fields (`search`, `search_hint`, `note`, `matched_names`, `suggestions`, `replaced_same_day`) and changes three defaults that a caller can see, listed first under Upgrade notes. None of them removes or renames a stable API in `STABILITY.md`, so it is a minor release, not 2.0.0.
+
+### Upgrade notes
+
+- **Installing `ompa[semantic-lite]` now turns on hybrid search by itself.** In 1.3.x it changed nothing unless `OMPA_SEMANTIC_BACKEND=lite` was set. If the extra is installed and sentence-transformers is not, the first search after the upgrade builds the semantic index and, the first time, downloads the 87 MB model. To stay keyword-only, uninstall the extra. `ao_search` and `ao_retrieve` now say which search ran in a `search` field.
+- **Knowledge-graph dates must be written `YYYY-MM-DD`.** `ao_kg_add`, `ao_kg_query`, `ao_as_of`, `Ompa.kg_add` and `KnowledgeGraph.add_triple` / `query_entity` refuse any other form with an error that names the field. In 1.3.x such a date was stored as given and the fact then appeared in no query. Facts already stored are not changed.
+- **Searches can return fewer results than `limit`.** A note that shares only stopwords with the query is no longer returned, and with all-MiniLM-L6-v2 (the `[semantic]` and `[semantic-lite]` model) a note under cosine similarity 0.15 is not a semantic result. `OMPA_SEMANTIC_MIN_SIMILARITY=-1` turns the floor off. The published LongMemEval-S numbers were measured before this change and were not re-run for it.
+- **Replacing a fact on the same day it started removes the old value** instead of storing an interval that ends before it starts. The audit log keeps the original entry and logs the removal. `ao_kg_add` now lists under `superseded` only the values that call closed or removed.
+
 ### Added
 - **Delete a note safely, and restore it: `ao_delete`, `ao_restore` and `ao_trash` (full profile), `Ompa.delete_note` / `restore_note` / `list_trash` / `empty_trash`, and `ompa delete`, `ompa restore`, `ompa trash` and `ompa trash empty`.** Why: the 2026-12-11 MCP smoke test found no way to remove one note except `ao_forget`, an admin right-to-erasure tool that redacts a subject everywhere. The maintainer chose a plain delete that cannot lose data, because a delete tool in an agent's hands is a new way to lose it: a note with planted instructions could ask the agent to delete memories. Guide: `docs/guides/delete-and-trash.md`. The decisions, each with its reason:
   - *Full profile only.* The 8-tool `core` list is unchanged (a test checks it), because the small local models were only tested with it and should not see a delete tool; a `core` server refuses the three tools before they run.
