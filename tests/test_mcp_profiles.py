@@ -15,6 +15,7 @@ from ompa import mcp_server
 from ompa.mcp_server import (
     CORE_TOOLS,
     DESTRUCTIVE_TOOLS,
+    NOT_IDEMPOTENT,
     NOT_READ_ONLY,
     PROFILES,
     TOOL_PERMS,
@@ -96,13 +97,23 @@ def test_every_tool_has_a_permission():
 def test_annotations_agree_with_tool_perms():
     for name in TOOLS:
         ann = tool_annotations(name)
-        for key in ("readOnlyHint", "destructiveHint", "openWorldHint"):
+        assert set(ann) == {
+            "title",
+            "readOnlyHint",
+            "destructiveHint",
+            "idempotentHint",
+            "openWorldHint",
+        }
+        for key in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
             assert isinstance(ann[key], bool), (name, key)
         assert ann["title"]
+        assert ann["title"] != name
+        assert len(ann["title"]) > len(name)
         expected = TOOL_PERMS[name] == "read" and name not in NOT_READ_ONLY
         assert ann["readOnlyHint"] is expected, name
         if ann["readOnlyHint"]:
             assert ann["destructiveHint"] is False, name
+        assert ann["idempotentHint"] is (name not in NOT_IDEMPOTENT), name
         assert ann["openWorldHint"] is False, name
     assert tool_annotations("ao_forget")["destructiveHint"] is True
     assert {n for n in TOOLS if tool_annotations(n)["destructiveHint"]} == {
@@ -120,12 +131,67 @@ def test_annotations_agree_with_tool_perms():
         assert TOOL_PERMS[name] in {"write", "admin"}
 
 
+# Required property names are part of the tool contract.  Optional properties may
+# gain descriptions and constraints; these names stay required.
+REQUIRED_PROPERTIES = {
+    "ao_session_start": [],
+    "ao_classify": ["message"],
+    "ao_search": ["query"],
+    "ao_retrieve": ["query"],
+    "ao_kg_query": ["entity"],
+    "ao_kg_add": ["subject", "predicate", "object"],
+    "ao_kg_stats": [],
+    "ao_palace_wings": [],
+    "ao_palace_rooms": ["wing"],
+    "ao_palace_tunnel": ["wing_a", "wing_b"],
+    "ao_validate": ["file_path"],
+    "ao_wrap_up": [],
+    "ao_status": [],
+    "ao_orphans": [],
+    "ao_kg_populate": [],
+    "ao_sync": [],
+    "ao_write": ["content"],
+    "ao_export": ["note_path", "shared_vault_path", "personal_vault_path"],
+    "ao_import": ["note_path", "shared_vault_path", "personal_vault_path"],
+    "ao_audit_verify": [],
+    "ao_audit_head": [],
+    "ao_audit_export": [],
+    "ao_forget": ["subject"],
+    "ao_as_of": ["when", "entity"],
+    "ao_init": [],
+}
+
+
 def test_python_api_lists_every_tool_with_annotations_and_principal():
     tools = handle_list_tools()["tools"]
     assert [t["name"] for t in tools] == list(TOOLS)
     for t in tools:
         assert isinstance(t["annotations"]["readOnlyHint"], bool)
-        assert "principal" in t["inputSchema"]["properties"]
+        assert isinstance(t["annotations"]["idempotentHint"], bool)
+        props = t["inputSchema"]["properties"]
+        assert "principal" in props
+        for key, prop in props.items():
+            assert prop.get("type"), (t["name"], key)
+            assert isinstance(prop.get("description"), str) and prop["description"].strip(), (
+                t["name"],
+                key,
+            )
+
+
+def test_tool_descriptions_name_a_sibling_and_keep_required_parameters():
+    """Quality bar for tools/list: each description points at another tool, and
+    the required parameter names do not change."""
+    assert set(REQUIRED_PROPERTIES) == set(TOOLS)
+    for name, spec in TOOLS.items():
+        siblings = [other for other in TOOLS if other != name and other in spec["description"]]
+        assert siblings, name
+        assert spec["input_schema"].get("required", []) == REQUIRED_PROPERTIES[name]
+        for key, prop in spec["input_schema"]["properties"].items():
+            assert prop.get("type"), (name, key)
+            assert isinstance(prop.get("description"), str) and prop["description"].strip(), (
+                name,
+                key,
+            )
 
 
 def test_session_start_is_not_read_only_because_it_fills_an_empty_kg(tmp_path, monkeypatch):

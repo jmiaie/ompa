@@ -47,6 +47,13 @@ def test_server_json_env_vars_are_read_by_server(monkeypatch, tmp_path):
     assert mcp_server.default_vault_path() == str(tmp_path)
 
 
+def test_glama_json_names_the_maintainer():
+    data = json.loads((ROOT / "glama.json").read_text(encoding="utf-8"))
+    assert set(data) == {"$schema", "maintainers"}
+    assert data["$schema"] == "https://glama.ai/mcp/schemas/server.json"
+    assert data["maintainers"] == ["jmiaie"]
+
+
 def test_registry_name_and_readme_ownership_marker():
     data = _server_json()
     assert data["name"] == "io.github.jmiaie/ompa"
