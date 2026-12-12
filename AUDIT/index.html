@@ -2159,6 +2159,60 @@ blocked by a covering hold. Matching is whole-word and case-insensitive; spaces,
 <li>Runs <code>VACUUM</code> with <code>secure_delete</code> and truncates the WAL of every SQLite
    file, so no deleted bytes remain in the database files.</li>
 </ol>
+<p>It returns one receipt per vault. <code>forget(..., dry_run=True)</code> (the default for
+<code>ao_forget</code>) changes nothing and returns the same counts the real call would:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Counts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>delete</code></td>
+<td>notes named after the subject (deleted)</td>
+</tr>
+<tr>
+<td><code>redact</code></td>
+<td>notes kept at their path whose text is redacted</td>
+</tr>
+<tr>
+<td><code>rename</code></td>
+<td>notes whose path holds the subject, moved to a redacted path; their text is redacted too</td>
+</tr>
+<tr>
+<td><code>text_redacted</code></td>
+<td>every note whose text has the subject replaced: <code>redact</code> plus the renamed notes whose text mentioned it</td>
+</tr>
+<tr>
+<td><code>scrub</code></td>
+<td>other text files redacted (<code>palace.json</code>, session logs)</td>
+</tr>
+<tr>
+<td><code>facts_deleted</code>, <code>entities_deleted</code></td>
+<td>knowledge-graph rows deleted (facts re-derived from rewritten notes afterwards are not counted)</td>
+</tr>
+<tr>
+<td><code>redacted_entries</code></td>
+<td>audit entries whose bodies are removed (only with the audit log on)</td>
+</tr>
+<tr>
+<td><code>protected_matches</code></td>
+<td><code>acl.json</code>, <code>policies.json</code> or the head file when they mention the subject (never rewritten)</td>
+</tr>
+<tr>
+<td><code>dry_run</code></td>
+<td>whether the call was a dry run</td>
+</tr>
+</tbody>
+</table>
+<p><code>delete</code>, <code>redact</code> and <code>rename</code> never count the same note twice, so a note
+whose file name and text both hold the subject counts under <code>rename</code> and
+<code>text_redacted</code>, not under <code>redact</code>. Only a real run returns
+<code>tombstone_seq</code>, <code>tombstone_hash</code>, <code>subject_commitment</code> and <code>nonce</code>. The real
+run selects facts and audit entries again when it runs, so anything added
+after a dry run is erased too.</p>
 <p>The tests grep <strong>every byte of every file</strong> in the vault, including <code>.sqlite3</code>,
 <code>-wal</code>, FTS and vector files, for the subject (case-insensitive). They expect
 zero hits after <code>forget</code>.</p>
