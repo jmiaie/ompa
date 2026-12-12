@@ -185,7 +185,7 @@ def _new_sandbox(owner: str | None = None) -> dict:
         if owner and PER_VISITOR > 0:
             # This visitor's oldest sandboxes make room for the new one.
             mine = [p for p in boxes if _owners.get(p.name) == owner]
-            for p in mine:
+            for p in list(mine):
                 if len(mine) < PER_VISITOR:
                     break
                 if _retire(p):
