@@ -6,6 +6,7 @@ This folder is a complete Hugging Face Space: `README.md` (the Space card and it
 
 - A Hugging Face account. The free CPU tier (`cpu-basic`) is enough: no model is loaded, and search is keyword-only.
 - No secrets, no tokens, no persistent storage. Sandboxes live on the Space's temporary disk and are meant to disappear.
+- Gradio's `mcp` extra, which `requirements.txt` installs, for the MCP server.
 
 ## How visitors are kept apart
 
@@ -17,9 +18,24 @@ OMPA is a memory store, so a shared vault would let one visitor read what anothe
 - A visitor who comes back to an expired sandbox gets a fresh one and a line saying so.
 - Limits per sandbox: 20 changes (notes, facts and erasures) and 600 characters per note or query. A name to forget needs at least three letters or digits.
 - At most 150 sandboxes exist at once. When that many exist, a new visitor takes the place of one that has been idle for 5 minutes or more. If none has, the new visitor sees "The demo is full right now" and no one's sandbox is removed. So a flood of visitors can lock new visitors out for a few minutes; it cannot reset someone who is using the page.
+- One visitor holds at most 5 sandboxes at once, browser and MCP together. Starting a sixth removes that visitor's own oldest one, so one caller cannot take every slot. A visitor is told apart by a salted hash of the last public IP address in the `X-Forwarded-For` chain, which is the address Hugging Face's proxy saw; a caller cannot change it by sending a header of its own. (Hugging Face's proxy appends the visitor's address to `X-Forwarded-For` and is the only way to reach a Space; the proxy's own hops are internal `10.x` addresses, which are skipped. Gradio relies on the same behavior: gradio-app/gradio#14048.) The address itself is never stored or written anywhere, and the salt is new at every start. People behind one shared address (an office, a school) share the 5. Without a public address (a local run) the limit is off. `OMPA_DEMO_PER_VISITOR` in the Space's settings changes the number; 0 turns it off. Many callers on many addresses can still fill the cap.
 - Text a visitor typed is shown back with Markdown and HTML characters escaped, so it cannot add links, images or markup to the page.
 - The buttons are not offered as API endpoints (`api_visibility="private"`). At most 32 requests wait in the queue, and two run at a time per handler.
 - The page still says not to type anything private. It is a public server, and a banner is not a control.
+
+## How agents are kept apart (MCP)
+
+`app.launch(..., mcp_server=True)` makes the Space an MCP server at `https://jmiaie-ompa-demo.hf.space/gradio_api/mcp/` (streamable HTTP; Gradio also serves SSE at `/gradio_api/mcp/sse`). Gradio turns every public endpoint into a tool, so the page's buttons stay private and the only public endpoints are the ten functions given to `gr.api`: `start_sandbox`, `remember`, `search_memory`, `add_fact`, `query_facts`, `verify_audit`, `simulate_tamper`, `forget`, `read_vault` and `delete_sandbox`. On the Space Gradio prefixes their names with the Space name (`ompa_demo_start_sandbox` and so on). They return JSON and refuse bad input with an error the agent can read.
+
+- Gradio runs its MCP server without sessions, so `gr.State` is not kept between tool calls. `start_sandbox` therefore makes a sandbox in the same way as the page and returns its id, a random 128-bit hex value made on the server. Every other tool takes that id.
+- A tool accepts only an id of exactly 32 lowercase hex characters and opens only `BASE/sandbox-<id>` when that folder exists. It never creates a sandbox from an id, so an unknown or expired id is refused with a message to call `start_sandbox`. The id is the only key: anyone who holds it can use that sandbox, as with a browser tab.
+- MCP sandboxes use the same 30-minute sweep, the same 150-sandbox cap and the same limits as browser sandboxes (20 changes, 600 characters). The change count of an MCP sandbox is kept in memory; a restart deletes every sandbox anyway.
+- Calls on one sandbox run one at a time. `delete_sandbox` removes a sandbox at once.
+- No tool takes a file path. `remember` writes to `work/notes/agent-note-NN.md`, and `read_vault` reads only the notes under the sandbox's `work`, `org` and `brain` folders.
+
+Why: the maintainer asked on 2026-12-12 for a way to let any agent try OMPA without installing it. Two ways were weighed: turning on Gradio's built-in MCP server in the existing free Space, or running the full server over HTTP on a host of its own with a sign-in key. The first was chosen because it is free and needs no new host. OMPA writes, so each agent must get its own throwaway vault. Gradio runs its MCP server without sessions, so the browser's `gr.State` cannot keep agents apart; instead `start_sandbox` returns a random 128-bit id that the agent passes to every other tool, and a tool never opens a folder that id does not name. MCP sandboxes share the browser's limits, sweep and cap, so the free Space cannot be filled by agents any faster than by browsers. The page's buttons stay private.
+
+Limits: the free Space sleeps when idle, so the first call after a quiet spell waits for it to wake, and waking deletes every sandbox. Calls go through the page's queue (32 waiting at most, 2 running at a time per tool). There is no sign-in. One caller holds at most 5 sandboxes (see above), so one agent calling `start_sandbox` in a loop only replaces its own.
 
 ## Steps
 
@@ -33,8 +49,8 @@ OMPA is a memory store, so a shared vault would let one visitor read what anothe
 
 ```bash
 cd space
-pip install "gradio==6.33.0" -r requirements.txt   # or: pip install "gradio==6.33.0" -e ..  from a checkout
-python app.py                                      # http://127.0.0.1:7860
+pip install "gradio[mcp]==6.33.0" -r requirements.txt   # or: pip install "gradio[mcp]==6.33.0" -e ..  from a checkout
+python app.py                                      # http://127.0.0.1:7860, MCP at /gradio_api/mcp/
 pytest ../tests/test_space.py                      # the page's handlers, without a server
 ```
 
@@ -67,4 +83,18 @@ Change `sdk_version` in `README.md` and the version in the `space` job of `.gith
 
 ## What was and was not tested
 
+### Per-visitor limit and other fixes after review (2026-12-12)
+
+Why: an independent review of the sandbox code before merging found no way to reach another visitor's data, but found that one caller could take all 150 slots in about 5 seconds (by calling `start_sandbox` in a loop, or a page button's endpoint directly), so the page told everyone else it was full. The maintainer asked for a fix on 2026-12-12. Changes:
+
+- The per-visitor limit above. Removing a visitor's own oldest sandbox was chosen over refusing a sixth, so a visitor who reloads the page or restarts an agent is never locked out by their own earlier sandboxes.
+- Yes/no options are read strictly. MCP checks types, but a plain HTTP call could send the text "false", which Python treats as true: `forget` with `confirm` "false" erased instead of doing a dry run. Now only `true` (or the text "true") is yes, for `confirm`, `undo` and `supersede`.
+- The cleanup no longer removes a sandbox while a tool call runs in it, and reads its age again just before removing it. Listing sandboxes skips a folder removed meanwhile, and the tables of change counts are tidied under the lock.
+- Forget also counts the facts that name the subject. OMPA's dry run counts files only, so a name added only with `add_fact` used to read as "nothing matches" and its facts stayed. A code review on the PR found it.
+- The page's buttons are private, so they are not listed and are not MCP tools. A client that copies what the page sends can still call them, as with any Gradio page; they make sandboxes under the same limits.
+
+Tested on a development machine: `tests/test_space.py` (18 passed, including the limit, a forged header, the yes/no options and the cleanup); the 30 MCP checks; and 7 checks over MCP and plain HTTP with `X-Forwarded-For` set: one address keeps only its newest 5, a forged first entry counts to the real address, another address is untouched, a local call has no limit, `confirm` "false" is a dry run, `undo` "false" edits, and 8 direct calls to a button's endpoint hold at most 5 sandboxes. The Forget tab's two buttons were small lambdas that did not receive the request, so calling their endpoints directly made sandboxes counted to no one; they are now named functions that pass it on, and 8 direct calls each to the dry-run and Reset endpoints also held 5.
+
 Tested on a development machine on 2026-12-11 with Gradio 6.33.0: the page starts; every handler returns the expected results; and two clients connected to the running server got separate sandboxes (a note written by one was not found by the other). On the Space on 2026-12-11: the build ran, the page loaded in a desktop browser and the sample search returned the decision note with its line and a matching audit check. On the public Space on 2026-12-12, without a sign-in: a note added on tab 1 was found by a search; tabs 2, 3 and 4 gave the results that `docs/guides/demo.md` describes; a second visit after an erasure got a fresh sandbox in which the erased name was still present; and at 500 pixels wide the page reflowed and the tabs that did not fit moved behind a button at the end of the tab row. Not tested: two visitors at the same moment on the Space itself, a real phone, behavior under many simultaneous visitors, and whether the free tier's memory and disk hold 150 sandboxes at once (each is a few small files and an SQLite database).
+
+MCP server, 2026-12-12. On a development machine with Gradio 6.33.0 and `mcp` 1.30.0, two separate MCP client sessions (the `mcp` Python SDK over streamable HTTP) passed 30 of 30 checks: ten tools listed; each session got its own sandbox; a note one wrote was not found or visible in the other; ids that are malformed, unknown, padded or path-like were refused; the four examples ran through the tools; the 21st change was refused; a deleted sandbox's id was refused. Searches took about 0.07 s. On the public Space: the build ran, Hugging Face's MCP server listed `ompa_demo_remember` with `sandbox_id` and `text` from the live endpoint, and in a browser the sample search on tab 1 still returned the decision note at line 9 with a matching audit check. Not tested: tool calls against the live Space from an outside MCP client (the test machine could not reach `*.hf.space`), cold-start time, and many agents at once.

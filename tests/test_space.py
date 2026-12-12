@@ -140,12 +140,205 @@ def test_sweep_removes_idle_sandboxes_and_makes_room_only_from_idle_ones(app, mo
     assert app._boxes() == []
 
 
-def test_page_builds_with_private_endpoints(app):
+MCP_NAMES = {
+    "start_sandbox",
+    "remember",
+    "search_memory",
+    "add_fact",
+    "query_facts",
+    "verify_audit",
+    "simulate_tamper",
+    "forget",
+    "read_vault",
+    "delete_sandbox",
+}
+
+
+def test_buttons_are_private_and_only_the_agent_tools_are_public(app):
+    # Every public endpoint becomes an MCP tool, so the public set is exactly the ten sandbox tools.
     config = app.app.get_config_file()
-    assert {d.get("api_visibility") for d in config["dependencies"]} == {"private"}
+    deps = config["dependencies"]
+    public = {d.get("api_name") for d in deps if d.get("api_visibility") == "public"}
+    assert public == MCP_NAMES
+    assert {d.get("api_visibility") for d in deps if d.get("api_name") not in MCP_NAMES} == {
+        "private"
+    }
+    # The page's own handlers keep their names; the tools are separate functions.
+    assert app.remember is not app.tool_remember and app.forget is not app.tool_forget
 
 
-def test_page_is_not_server_side_rendered():
+def test_page_is_not_server_side_rendered_and_serves_mcp():
     # On a Space, Gradio's server-side rendering gave a blank page; see space/DEPLOY.md.
-    source = (Path(__file__).resolve().parent.parent / "space" / "app.py").read_text(encoding="utf-8")
-    assert "app.launch(ssr_mode=False)" in source
+    source = (Path(__file__).resolve().parent.parent / "space" / "app.py").read_text(
+        encoding="utf-8"
+    )
+    assert "app.launch(ssr_mode=False, mcp_server=True)" in source
+
+
+def test_mcp_tool_schema_shows_sandbox_id_not_internals(app):
+    import inspect
+
+    params = list(inspect.signature(app.tool_remember).parameters)
+    assert params == ["sandbox_id", "text"]
+    # start_sandbox asks Gradio for the request (to count sandboxes per caller); Gradio leaves a
+    # gr.Request parameter out of the tool's input schema.
+    assert list(inspect.signature(app.tool_start_sandbox).parameters) == ["request"]
+    assert app.tool_start_sandbox.__annotations__["request"] in ("gr.Request", app.gr.Request)
+
+
+def test_mcp_sandboxes_are_separate_and_named_only_by_their_id(app):
+    import json
+
+    a = json.loads(app.tool_start_sandbox())["sandbox_id"]
+    b = json.loads(app.tool_start_sandbox())["sandbox_id"]
+    assert a != b and len(a) == 32
+    app.tool_remember(a, "Agent A plans a tangerine launch.")
+    assert json.loads(app.tool_search_memory(b, "tangerine launch"))["hits"] == []
+    assert json.loads(app.tool_search_memory(a, "tangerine launch"))["hits"]
+    assert "tangerine" not in app.tool_read_vault(b)
+    for bad in ("", "0" * 32, "../../etc", "sandbox-" + a, a + "0", None):
+        with pytest.raises(app.gr.Error):
+            app.tool_read_vault(bad)
+    app.tool_delete_sandbox(b)
+    with pytest.raises(app.gr.Error, match="start_sandbox"):
+        app.tool_read_vault(b)
+
+
+def test_mcp_tools_run_the_four_examples_and_keep_the_budget(app):
+    import json
+
+    s = json.loads(app.tool_start_sandbox())["sandbox_id"]
+    hit = json.loads(app.tool_search_memory(s, app.demo.QUESTION))["hits"][0]
+    assert hit["path"] == app.demo.TAMPERED_NOTE and hit["matches_audit"] is True
+    app.tool_add_fact(s, "Checkout", "owned_by", "Sam Okafor", "2026-03-03")
+    app.tool_add_fact(s, "Checkout", "owned_by", "Leo Brandt", "2026-09-01", True)
+    june = json.loads(app.tool_query_facts(s, "Checkout", "2026-06-01"))["facts"]
+    assert [f["object"] for f in june] == ["Sam Okafor"]
+    with pytest.raises(app.gr.Error):
+        app.tool_query_facts(s, "Checkout", "June")
+    assert json.loads(app.tool_simulate_tamper(s))["sample_decision_matches_audit"] is False
+    assert json.loads(app.tool_verify_audit(s))["changed_outside_ompa"]
+    assert not json.loads(app.tool_simulate_tamper(s, True))["changed_outside_ompa"]
+    assert json.loads(app.tool_forget(s, app.demo.CUSTOMER))["dry_run"] is True
+    done = json.loads(app.tool_forget(s, app.demo.CUSTOMER, True))
+    assert done["erased"] and done["search_hits_after"] == 0 and done["chain_ok"]
+    with pytest.raises(app.gr.Error):
+        app.tool_forget(s, "---", True)
+    for i in range(app.MAX_WRITES - 3):
+        app.tool_remember(s, f"note {i}")
+    with pytest.raises(app.gr.Error, match="changes"):
+        app.tool_remember(s, "one too many")
+
+
+def _request(forwarded=None, client="10.0.0.1"):
+    import gradio as gr
+
+    headers = {"x-forwarded-for": forwarded} if forwarded else {}
+    return gr.Request(headers=headers, client={"host": client})
+
+
+def test_visitor_key_is_the_last_public_address_and_never_the_address_itself(app):
+    key = app._owner(_request("8.8.8.8"))
+    assert key and "8.8.8.8" not in key
+    # A caller can put anything first; the hop the proxy added last decides.
+    assert app._owner(_request("5.5.5.5, 8.8.8.8")) == key
+    assert app._owner(_request("8.8.8.8, 10.1.2.3")) == key  # an internal hop after it is skipped
+    assert app._owner(_request("1.1.1.1")) != key
+    assert app._owner(_request(None, client="127.0.0.1")) is None  # local: no key, no limit
+    assert app._owner(_request("not-an-address")) is None
+    assert app._owner(None) is None
+
+
+def test_yes_no_options_only_take_true_as_yes(app):
+    assert app._yes(True) and app._yes("true") and app._yes(" TRUE ")
+    for value in (False, "false", "False", "no", "0", 1, None, "", "yes please"):
+        assert not app._yes(value)
+
+
+def test_one_visitor_holds_at_most_five_sandboxes_and_others_are_untouched(app):
+    import json
+
+    mine = [app._new_sandbox("visitor-a")["path"] for _ in range(app.PER_VISITOR + 2)]
+    other = app._new_sandbox("visitor-b")["path"]
+    live = [app.Path(p).is_dir() for p in mine]
+    assert live == [False, False] + [True] * app.PER_VISITOR
+    assert app.Path(other).is_dir()
+    # The same holds for agents: a forged first X-Forwarded-For entry does not help.
+    ids = [
+        json.loads(app.tool_start_sandbox(_request("9.9.9.9, 8.8.4.4")))["sandbox_id"]
+        for _ in range(app.PER_VISITOR + 1)
+    ]
+    assert not (app.BASE / f"sandbox-{ids[0]}").is_dir()
+    assert all((app.BASE / f"sandbox-{i}").is_dir() for i in ids[1:])
+
+
+def test_page_handlers_count_their_sandbox_to_the_visitor(app):
+    paths = []
+    for _ in range(app.PER_VISITOR + 1):
+        session, _text = app.vault_view(None, _request("4.4.4.4"))
+        paths.append(session["path"])
+    assert [app.Path(p).is_dir() for p in paths] == [False] + [True] * app.PER_VISITOR
+    # The Forget tab's two buttons pass the request on as well.
+    session, text = app.forget_dry_run(None, "Jordan Avery", _request("4.4.4.4"))
+    assert "Dry run" in text
+    assert not app.Path(paths[1]).is_dir()  # the oldest of that visitor's sandboxes made room
+
+
+def test_cleanup_skips_a_sandbox_while_a_tool_runs_in_it(app):
+    import json
+    import os
+
+    sid = json.loads(app.tool_start_sandbox())["sandbox_id"]
+    path = app.BASE / f"sandbox-{sid}"
+    old = path.stat().st_mtime - app.SESSION_TTL - 60
+    os.utime(path, (old, old))
+    with app._box_locks.setdefault(sid, app.threading.Lock()):
+        app._sweep()
+        assert path.is_dir()  # in use: left alone
+    app._sweep()
+    assert not path.is_dir() and sid not in app._mcp_writes
+
+
+def test_forget_erases_a_name_known_only_from_facts(app):
+    import json
+
+    sid = json.loads(app.tool_start_sandbox())["sandbox_id"]
+    app.tool_add_fact(sid, "Zed Quill", "works_on", "Payments")
+    app.tool_add_fact(sid, "Payments", "led_by", "Zed Quill")
+    dry = json.loads(app.tool_forget(sid, "Zed Quill", False))
+    assert dry["matched"] and dry["dry_run"] and dry["plan"]["facts"] == 2
+    done = json.loads(app.tool_forget(sid, "Zed Quill", True))
+    assert (
+        done["erased"]
+        and done["facts_before"] == 2
+        and done["facts_after"] == 0
+        and done["chain_ok"]
+    )
+    assert json.loads(app.tool_query_facts(sid, "Zed Quill"))["facts"] == []
+    # The page does the same.
+    session, _ = app.vault_view(None)
+    _, ao = app._open(session)
+    ao.kg_add("Ivo Marsh", "owns", "Billing")
+    session, text = app.forget(session, "Ivo Marsh", True)
+    assert "Erased" in text and "Facts about it: 0 (before: 1)" in text
+
+
+def test_dates_must_be_written_yyyy_mm_dd(app):
+    import json
+
+    import gradio as gr
+
+    for good in ("", "2026-06-15", "2024-02-29"):
+        assert not app._bad_date(good)
+    # Python reads the first two as dates too, but the fact graph compares dates as text.
+    for bad in ("2026-W25-1", "20260615", "2026-6-15", "2026-02-30", "2026-06-1５", "15/06/2026"):
+        assert app._bad_date(bad), bad
+    sid = json.loads(app.tool_start_sandbox())["sandbox_id"]
+    for call in (
+        lambda: app.tool_add_fact(sid, "Search", "owned_by", "Ana", valid_from="2026-W25-1"),
+        lambda: app.tool_query_facts(sid, "Search", as_of="2026-W25-1"),
+    ):
+        with pytest.raises(gr.Error):
+            call()
+    session, text = app.ask_fact(None, "Search", "2026-W25-1")
+    assert "YYYY-MM-DD" in text

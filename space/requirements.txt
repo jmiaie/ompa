@@ -1,3 +1,7 @@
 # The demo steps live in ompa.demo, which is part of OMPA from release 1.3.1.
 # Pinned to a release on purpose: raise the pin when a newer release should be shown.
 ompa==1.3.1
+
+# Gradio's MCP server (app.launch(mcp_server=True)) needs the mcp extra. The Space installs
+# Gradio itself from sdk_version in README.md; this line adds the extra at the same version.
+gradio[mcp]==6.33.0

@@ -220,3 +220,12 @@ def test_cli_demo_refuses_a_foreign_folder(tmp_path):
     result = CliRunner().invoke(app, ["demo", "--dir", str(tmp_path)])
     assert result.exit_code == 2
     assert sorted(p.name for p in tmp_path.iterdir()) == ["notes.md"]
+
+
+def test_forget_person_erases_a_subject_known_only_from_facts(vault):
+    vault.kg_add("Zed Quill", "works_on", "Payments")
+    g = demo.forget_person(vault, "Zed Quill")
+    assert g["matched"]
+    assert g["receipt"]["facts_deleted"] == 1
+    assert vault.kg_query("Zed Quill") == []
+    assert g["chain_ok"]
