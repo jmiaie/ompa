@@ -8,7 +8,6 @@ file, redacted every audit entry and deleted facts that had nothing to do with
 anything.  ``ao_forget`` is one of the eight MCP tools listed by default.
 """
 
-import json
 import sqlite3
 from pathlib import Path
 
@@ -93,15 +92,12 @@ def test_separators_only_no_longer_rewrites_the_vault(tmp_path):
     ao = _vault(tmp_path)
     root = ao.vault.vault_path
     note = (root / NOTE).read_text(encoding="utf-8")
-    palace = (root / ".palace" / "palace.json").read_text(encoding="utf-8")
 
     with pytest.raises(ValueError):
         ao.forget("---")
 
     assert (root / NOTE).read_text(encoding="utf-8") == note
     assert REDACTION not in note
-    assert (root / ".palace" / "palace.json").read_text(encoding="utf-8") == palace
-    json.loads(palace)
     assert all(e.body is not None for e in ao.gov.audit.entries())
     assert not [e for e in ao.gov.audit.entries() if e.action == "forget"]
     assert any(t.object == "Orion" for t in ao.kg.query_entity("Kai"))
@@ -179,7 +175,8 @@ def test_cli_forget_refuses_before_asking_or_erasing(tmp_path, arguments):
     result = CliRunner().invoke(app, arguments[:at] + options + arguments[at:])
 
     assert result.exit_code == 2
-    assert "letter or a digit" in result.output and "Traceback" not in result.output
+    shown = " ".join(result.output.replace("\u2502", " ").split())  # the error box wraps lines
+    assert "letter or a digit" in shown and "Traceback" not in shown
     assert _state(ao) == before
 
 

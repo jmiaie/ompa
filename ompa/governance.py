@@ -65,11 +65,28 @@ def _atomic_json(path: Path, data: Any, mode: int = 0o600) -> None:
     os.replace(tmp, path)
 
 
-def _subjects(subject: str | list[str]) -> list[str]:
+# What may stand between the words of a subject ("Ada Lovelace" = "ada-lovelace")
+_SEPARATORS = r"[\s_\-]+"
+
+
+def _subjects(subject: str | list[str], what: str = "forget() subject(s)") -> list[str]:
+    """The subject and its aliases, checked: each must name something.
+
+    A subject is matched as whole words, so each one needs a letter or a
+    digit, and two characters besides the separators.  Up to 1.3.0 "---" was
+    accepted: it has no words, the pattern built from it was empty, and an
+    empty pattern matches wherever two punctuation or space characters meet.
+    ``forget("---")`` wrote the redaction marker all through every note and
+    metadata file, redacted every audit entry and deleted unrelated facts.
+    """
     items = [subject] if isinstance(subject, str) else list(subject)
     items = [str(x).strip() for x in items if str(x).strip()]
-    if not items or any(len(x) < 2 for x in items):
-        raise ValueError("forget() subject(s) must be at least 2 characters")
+    if not items:
+        raise ValueError(f"{what} must be at least 2 characters")
+    if not all(re.search(r"[^\W_]", x) for x in items):
+        raise ValueError(f"{what} must contain a letter or a digit")
+    if any(len(re.sub(_SEPARATORS, "", x)) < 2 for x in items):
+        raise ValueError(f"{what} must be at least 2 characters, not counting spaces, - and _")
     return items
 
 
@@ -82,8 +99,10 @@ def subject_regex(subject: str | list[str]) -> re.Pattern:
     """
     alts = []
     for item in _subjects(subject):
-        words = [re.escape(w) for w in re.split(r"[\s_\-]+", item) if w]
-        alts.append(r"[\s_\-]+".join(words))
+        words = [re.escape(w) for w in re.split(_SEPARATORS, item) if w]
+        if not words:  # never compile an empty alternative: it matches everywhere
+            raise ValueError("forget() subject(s) must contain a letter or a digit")
+        alts.append(_SEPARATORS.join(words))
     return re.compile(r"(?<![^\W_])(?:" + "|".join(alts) + r")(?![^\W_])", re.IGNORECASE)
 
 
@@ -257,6 +276,8 @@ class Policies:
             raise ValueError("hold kind must be subject, path or tag")
         if not value:
             raise ValueError("hold value required")
+        if kind == "subject":
+            _subjects(value, "hold subject")
         hold = {
             "id": "h-" + secrets.token_hex(4),
             "kind": kind,
@@ -284,17 +305,30 @@ class Policies:
             if h["kind"] == "tag" and v.lower() in tags:
                 return h
             if h["kind"] == "subject":
-                rx = subject_regex(v)
-                if rx.search(rel_path) or rx.search(text):
+                rx = _hold_regex(v)
+                if rx is None or rx.search(rel_path) or rx.search(text):
                     return h
         return None
 
     def fact_held(self, *terms: str) -> dict | None:
         for h in self.holds:
             if h["kind"] == "subject":
-                rx = subject_regex(h["value"])
-                if any(t and rx.search(t) for t in terms):
+                rx = _hold_regex(h["value"])
+                if rx is None or any(t and rx.search(t) for t in terms):
                     return h
+        return None
+
+
+def _hold_regex(value: str) -> re.Pattern | None:
+    """Matcher for a stored subject hold, or None if its value names nothing.
+
+    ``add_hold`` refuses such a value now, but a policies file written by 1.3.0
+    or earlier may hold one.  A hold that cannot be matched covers everything,
+    so the refusal names the hold and an admin can release it.
+    """
+    try:
+        return subject_regex(value)
+    except ValueError:
         return None
 
 
