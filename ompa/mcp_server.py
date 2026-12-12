@@ -207,9 +207,37 @@ def ao_search(
             for i, r in enumerate(results, start=1)
         ]
     }
+    out.update(_search_info(ao))
     if not results:
         out["hint"] = _empty_result_hint(ao)
     return out
+
+
+KEYWORD_ONLY_HINT = (
+    "Keyword search only: no embedding backend is installed, so notes are matched by "
+    'their words, not their meaning. For hybrid search: pip install "ompa[semantic-lite]"'
+)
+MODEL_FAILED_HINT = (
+    "Keyword search only: semantic search is installed but its embedding model could "
+    "not be loaded (the server log on stderr says why)."
+)
+
+
+def _search_info(ao: _Ompa) -> dict:
+    """``search``: which search ran; ``search_hint`` when it was keyword only.
+
+    Found by the 2026-12-11 smoke test: with no embedding backend working,
+    search fell back to keyword only and nothing told the agent.
+    """
+    mode = ao.last_search_mode or "keyword"
+    info: dict = {"search": mode}
+    if mode in ("keyword", "name"):
+        why = ao.semantic_unavailable_reason()
+        if why == "not_installed":
+            info["search_hint"] = KEYWORD_ONLY_HINT
+        elif why == "model_failed":
+            info["search_hint"] = MODEL_FAILED_HINT
+    return info
 
 
 EMPTY_VAULT_HINT = (
@@ -400,6 +428,7 @@ def ao_retrieve(
         reference_date=reference_date,
         event_anchors=event_anchors,
     )
+    out.update(_search_info(ao))
     if not out["hits"]:
         out["hint"] = _empty_result_hint(ao)
     return out
@@ -677,7 +706,8 @@ TOOLS = {
             "note appears once. Use it to see what matches. To read note text use "
             "ao_retrieve; for a named entity's stored facts use ao_kg_query. No hits adds hint "
             "(the vault is empty, or nothing matched). Keyword search always runs; semantic "
-            "ranking is included when an embedding backend is installed."
+            "ranking is included when an embedding backend is installed. search says which "
+            "ran (hybrid or keyword); when keyword only, search_hint says why."
         ),
         "input_schema": {
             "type": "object",
@@ -705,7 +735,8 @@ TOOLS = {
             "reply must quote a note. For a ranked excerpt list use ao_search; for an entity's "
             "facts use ao_kg_query. No hits adds hint. truncated is true when text was cut to "
             "fit the character budget. A limit or character budget outside the bounds below "
-            "is capped, and note says so."
+            "is capped, and note says so. search says which search ran (hybrid or keyword); "
+            "when keyword only, search_hint says why."
         ),
         "input_schema": {
             "type": "object",

@@ -38,8 +38,9 @@ semantic = [
     "numpy>=1.24.0",
     "sentence-transformers>=2.2.0",
 ]
-# Same MiniLM model on ONNX Runtime via fastembed: no PyTorch. Select with
-# Ompa(semantic_backend="lite") or OMPA_SEMANTIC_BACKEND=lite.
+# Same MiniLM model on ONNX Runtime via fastembed: no PyTorch. Used by default
+# when sentence-transformers is not installed; Ompa(semantic_backend="lite") or
+# OMPA_SEMANTIC_BACKEND=lite chooses it explicitly.
 semantic-lite = [
     "fastembed>=0.9.0",
     "numpy>=1.24.0",

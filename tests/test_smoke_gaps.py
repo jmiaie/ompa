@@ -411,3 +411,57 @@ def test_semantic_excerpts_and_citations_leave_out_frontmatter(tmp_path):
     _check_body_excerpt_and_citation(
         {"path": r.path, "excerpt": r.content_excerpt, "citation": r.citation}
     )
+
+
+# --------------------------------------------------------------------------
+# 3. Search says which search ran; semantic-lite alone turns semantic on
+# --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def only_keyword(monkeypatch):
+    import sys
+
+    from ompa import semantic_lite
+
+    monkeypatch.setitem(sys.modules, "fastembed", None)
+    monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+    monkeypatch.setattr(semantic_lite, "_BACKENDS", {})
+    monkeypatch.delenv(semantic_lite.ENV_BACKEND, raising=False)
+
+
+def test_keyword_only_search_says_so(tmp_path, only_keyword):
+    vault = str(tmp_path / "v")
+    _smoke_vault(tmp_path, enable_semantic=False)
+    for tool in ("ao_search", "ao_retrieve"):
+        got = handle_call_tool(tool, {"vault_path": vault, "query": "deploy window"})
+        assert got["search"] == "keyword"
+        assert 'pip install "ompa[semantic-lite]"' in got["search_hint"]
+
+
+def test_lite_alone_gives_hybrid_search(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    from ompa import semantic_lite
+
+    class FakeTextEmbedding:  # no download: two axes, like _AxisBackend
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def query_embed(self, texts):
+            return (_AxisBackend().encode(t) for t in texts)
+
+        passage_embed = query_embed
+
+    fake = types.ModuleType("fastembed")
+    fake.TextEmbedding = FakeTextEmbedding
+    monkeypatch.setitem(sys.modules, "fastembed", fake)
+    monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+    monkeypatch.setattr(semantic_lite, "_BACKENDS", {})
+    monkeypatch.delenv(semantic_lite.ENV_BACKEND, raising=False)
+    vault = str(tmp_path / "v")
+    _smoke_vault(tmp_path, enable_semantic=False)
+    for tool in ("ao_search", "ao_retrieve"):
+        got = handle_call_tool(tool, {"vault_path": vault, "query": "deploy window"})
+        assert got["search"] == "hybrid" and "search_hint" not in got

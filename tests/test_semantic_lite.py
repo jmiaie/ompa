@@ -63,14 +63,45 @@ def no_fastembed(monkeypatch):
     monkeypatch.delenv(semantic_lite.ENV_BACKEND, raising=False)
 
 
+@pytest.fixture
+def no_sentence_transformers(monkeypatch):
+    monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+
+
+@pytest.fixture
+def fake_sentence_transformers(monkeypatch):
+    monkeypatch.setitem(
+        sys.modules, "sentence_transformers", types.ModuleType("sentence_transformers")
+    )
+
+
 class TestSelection:
-    def test_default_is_unchanged(self, monkeypatch, tmp_path):
-        monkeypatch.delenv(semantic_lite.ENV_BACKEND, raising=False)
+    def test_default_without_fastembed_is_unchanged(self, no_fastembed, tmp_path):
         ao = Ompa(vault_path=tmp_path)
         assert ao._embedding_backend is None
 
-    def test_auto_is_the_default(self, tmp_path):
+    def test_auto_is_the_default(self, no_fastembed, tmp_path):
         assert Ompa(vault_path=tmp_path, semantic_backend="auto")._embedding_backend is None
+
+    def test_auto_uses_lite_when_only_fastembed_is_installed(
+        self, fake_fastembed, no_sentence_transformers, tmp_path
+    ):
+        # 2026-12-11 smoke test: ompa[semantic-lite] alone stayed keyword-only.
+        for ao in (Ompa(vault_path=tmp_path), Ompa(vault_path=tmp_path, semantic_backend="auto")):
+            assert isinstance(ao._embedding_backend, semantic_lite.LiteEmbeddingBackend)
+        assert _FakeTextEmbedding.loads == 0  # nothing loads until the first search
+
+    def test_auto_prefers_sentence_transformers(
+        self, fake_fastembed, fake_sentence_transformers, tmp_path
+    ):
+        assert Ompa(vault_path=tmp_path)._embedding_backend is None
+        lite = Ompa(vault_path=tmp_path, semantic_backend="lite")._embedding_backend
+        assert isinstance(lite, semantic_lite.LiteEmbeddingBackend)  # explicit choice stays
+
+    def test_auto_with_neither_installed(self, no_fastembed, no_sentence_transformers, tmp_path):
+        ao = Ompa(vault_path=tmp_path)
+        assert ao._embedding_backend is None
+        assert ao.semantic_unavailable_reason() == "not_installed"
 
     def test_lite_selected(self, fake_fastembed, tmp_path):
         ao = Ompa(vault_path=tmp_path, semantic_backend="lite")
@@ -84,7 +115,9 @@ class TestSelection:
         ao = Ompa(vault_path=tmp_path)
         assert isinstance(ao._embedding_backend, semantic_lite.LiteEmbeddingBackend)
 
-    def test_argument_wins_over_env(self, fake_fastembed, monkeypatch, tmp_path):
+    def test_argument_wins_over_env(
+        self, fake_fastembed, fake_sentence_transformers, monkeypatch, tmp_path
+    ):
         monkeypatch.setenv(semantic_lite.ENV_BACKEND, "lite")
         assert Ompa(vault_path=tmp_path, semantic_backend="auto")._embedding_backend is None
 
@@ -166,6 +199,39 @@ class TestModelMismatch:
         lite = Ompa(vault_path=tmp_path, semantic_backend="lite")
         assert lite.search("payment provider", limit=1)
         assert '"model":"fastembed:' in meta_file.read_text()
+
+
+def test_auto_lite_does_not_import_fastembed_before_the_first_search(tmp_path):
+    pytest.importorskip("fastembed")
+    code = textwrap.dedent(
+        f"""
+        import sys
+        sys.modules["sentence_transformers"] = None  # as if not installed
+        from ompa import Ompa
+        from ompa.semantic_lite import LiteEmbeddingBackend
+        ao = Ompa(vault_path={str(tmp_path)!r})
+        assert isinstance(ao._embedding_backend, LiteEmbeddingBackend)
+        assert "fastembed" not in sys.modules, "fastembed imported"
+        """
+    )
+    env = {k: v for k, v in os.environ.items() if k != semantic_lite.ENV_BACKEND}
+    subprocess.run([sys.executable, "-c", code], check=True, env=env)
+
+
+def test_failed_model_load_falls_back_to_keyword_once(fake_fastembed, tmp_path):
+    class Broken(_FakeTextEmbedding):
+        def __init__(self, *args, **kwargs):
+            type(self).loads += 1
+            raise OSError("no network")
+
+    fake_fastembed.TextEmbedding = Broken
+    Broken.loads = 0
+    ao = Ompa(vault_path=tmp_path, semantic_backend="lite")
+    ao.write("a note about lanterns", file_path="work/n.md")
+    assert [r.match_type for r in ao.search("lanterns")] == ["keyword"]
+    assert ao.semantic_unavailable_reason() == "model_failed"
+    ao.search("lanterns")
+    assert Broken.loads == 1  # not retried on every search
 
 
 def test_default_import_does_not_pull_torch_or_fastembed():

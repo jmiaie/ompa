@@ -19,23 +19,42 @@ Measured 2026-12-11 with `uv pip install --no-cache` on Linux x86_64.
 pip install "ompa[semantic-lite]"
 ```
 
+Installing the extra is enough: the default backend, `"auto"`, uses it when
+sentence-transformers is not installed. To ask for it by name (for example
+when both extras are installed):
+
 ```python
 from ompa import Ompa
 
 ao = Ompa(vault_path="./workspace", semantic_backend="lite")
 ```
 
-For the CLI and the MCP server, set the environment variable instead:
+For the CLI and the MCP server, the environment variable does the same:
 
 ```bash
 OMPA_SEMANTIC_BACKEND=lite ompa-mcp
 ```
 
 `semantic_backend` accepts `"auto"` (the default: sentence-transformers if it
-is installed, otherwise keyword-only) and `"lite"`. An explicit argument wins
-over the environment variable. Selecting `lite` without the extra raises an
-`ImportError` that names the extra to install. Nothing changes unless you
-select it: with `OMPA_SEMANTIC_BACKEND` unset, OMPA does not import fastembed.
+is installed, else this backend if fastembed is installed, else keyword-only)
+and `"lite"`. An explicit argument wins over the environment variable.
+Selecting `lite` without the extra raises an `ImportError` that names the
+extra to install. Which packages are installed is checked without importing
+them, and fastembed itself is imported only at the first search that needs
+it, so a keyword-only install starts as fast as before. Release 1.3.0 used
+the lite backend only when it was selected; from the next release `"auto"`
+picks it too (see the changelog).
+
+`ao_search` and `ao_retrieve` report which search ran in a `search` field
+(`hybrid` or `keyword`). When it was keyword only, `search_hint` says why:
+no embedding package installed (with the install command), or a model that
+could not be loaded.
+
+A note whose best chunk is less similar to the query than 0.15 (cosine) is
+not a semantic result, so a question about something the vault never
+mentions returns nothing. The value was measured for this model; set
+`Ompa(semantic_min_similarity=...)` or `OMPA_SEMANTIC_MIN_SIMILARITY` to
+change it (-1 turns it off).
 
 ## Switching between backends
 

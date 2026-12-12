@@ -354,6 +354,7 @@ class SemanticIndex:
         # Accept a pre-built backend (e.g. NIMEmbeddingBackend) or load lazily
         self._model_given: EmbeddingBackend | None = embedding_backend
         self._model: EmbeddingBackend | None = embedding_backend
+        self.last_mode = "keyword"
         if embedding_backend is not None:
             self._initialized = True
 
@@ -378,10 +379,14 @@ class SemanticIndex:
 
     @property
     def available(self) -> bool:
-        """True if an embedding model is (or can be) loaded."""
+        """True if an embedding model is (or can be) loaded.
+
+        A backend that reports ``usable = False`` (the lite backend after its
+        model failed to load) counts as unavailable.
+        """
         if not self._initialized:
             self._init_model()
-        return self._model is not None
+        return self._model is not None and getattr(self._model, "usable", True)
 
     def _init_model(self) -> None:
         """Initialize the embedding model (called lazily)."""
@@ -800,6 +805,9 @@ class SemanticIndex:
             List of SearchResult, best first
         """
         limit = max(0, min(limit, max_limit))  # Cap to prevent DoS
+        # Which search ran: "hybrid", "semantic" or "keyword" (read by Ompa
+        # for the MCP tools' "search" field).
+        self.last_mode = "keyword"
         if limit == 0:
             return []
 
@@ -808,7 +816,9 @@ class SemanticIndex:
 
         try:
             if not (hybrid and self.keyword_index is not None):
-                return self._semantic_ranked(query, limit)
+                found = self._semantic_ranked(query, limit)
+                self.last_mode = "semantic"
+                return found
             depth = max(limit, 20)
             # Rank ``depth`` notes on both sides, but build keyword excerpts only
             # for the fused results that have none (the keyword-only hits).
@@ -818,9 +828,11 @@ class SemanticIndex:
                 limit,
             )
             self.keyword_index.fill_excerpts(query, fused)
+            self.last_mode = "hybrid"
             return fused
         except Exception as e:
             logger.warning("Search error: %s", e)
+            self.last_mode = "keyword"
             return self._keyword_search(query, limit)
 
     def _keyword_search(self, query: str, limit: int) -> list[SearchResult]:

@@ -184,7 +184,8 @@ class Ompa:
                 :class:`ompa.semantic.EmbeddingBackend`); overrides
                 ``semantic_backend``.
             semantic_backend: ``"auto"`` (default: sentence-transformers if
-                installed, else keyword-only) or ``"lite"`` (fastembed on ONNX
+                installed, else the lite backend if fastembed is installed,
+                else keyword-only) or ``"lite"`` (fastembed on ONNX
                 Runtime, no PyTorch; needs ``pip install "ompa[semantic-lite]"``).
                 ``None`` reads ``$OMPA_SEMANTIC_BACKEND``.  Ignored when
                 ``enable_semantic`` is False.
@@ -320,6 +321,8 @@ class Ompa:
         # BM25 keyword index over note content (stdlib SQLite FTS5; always on)
         self._keyword: KeywordIndex | None = None
         self._personal_keyword: KeywordIndex | None = None
+        # What the last search() ran, per vault: see last_search_mode.
+        self._search_modes: set[str] = set()
 
     # -------------------------------------------------------------------------
     # Governance plumbing
@@ -737,6 +740,7 @@ class Ompa:
         Raises AccessDeniedError (logged to the audit chain) if the principal
         may not read a requested vault.
         """
+        self._search_modes = set()
         # Determine which vaults to search
         if not self.is_dual_vault:
             vaults = ["shared"]  # single vault acts as shared
@@ -1017,9 +1021,13 @@ class Ompa:
 
         def ranked(n: int) -> list[SearchResult]:
             if semantic is not None and semantic.available and semantic.chunks:
-                return semantic.search(query, n, hybrid, max_limit=max(n, 100))
+                found = semantic.search(query, n, hybrid, max_limit=max(n, 100))
+                self._search_modes.add(semantic.last_mode)
+                return found
             if keyword is not None and keyword.available:
+                self._search_modes.add("keyword")
                 return keyword.search(query, n, max_limit=max(n, 100))
+            self._search_modes.add("name")
             return []
 
         # Match against the path inside the vault.  The absolute path was
@@ -1128,6 +1136,40 @@ class Ompa:
         db = _same_place(getattr(keyword, "db_path", ""))
         for key in [k for k in self._last_refresh if k[1] == db]:
             del self._last_refresh[key]
+
+    @property
+    def last_search_mode(self) -> str | None:
+        """Which search the last :meth:`search` (or :meth:`retrieve`) ran.
+
+        ``"hybrid"`` (semantic + keyword), ``"semantic"`` (``hybrid=False``),
+        ``"keyword"`` or ``"name"`` (note names only: SQLite without FTS5);
+        the most capable one when several vaults were searched.  None before
+        the first search.
+        """
+        for mode in ("hybrid", "semantic", "keyword", "name"):
+            if mode in self._search_modes:
+                return mode
+        return None
+
+    def semantic_unavailable_reason(self) -> str | None:
+        """Why semantic search is not available, or None when it is.
+
+        ``"disabled"`` (``enable_semantic=False``), ``"not_installed"`` (no
+        embedding package: neither ``ompa[semantic]`` nor
+        ``ompa[semantic-lite]``) or ``"model_failed"`` (installed, but the
+        model could not be loaded; the log says why).
+        """
+        if not self._enable_semantic:
+            return "disabled"
+        semantic = self._semantic if self._semantic is not None else self.semantic
+        if semantic is not None and semantic.available:
+            return None
+        if self._embedding_backend is None:
+            from .semantic_lite import installed
+
+            if not installed("sentence_transformers"):
+                return "not_installed"
+        return "model_failed"
 
     def qsearch(self, query: str, limit: int = 5) -> list[SearchResult]:
         """QMD-style semantic search. Convenience method."""
