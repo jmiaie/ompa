@@ -297,3 +297,27 @@ def test_cleanup_skips_a_sandbox_while_a_tool_runs_in_it(app):
         assert path.is_dir()  # in use: left alone
     app._sweep()
     assert not path.is_dir() and sid not in app._mcp_writes
+
+
+def test_forget_erases_a_name_known_only_from_facts(app):
+    import json
+
+    sid = json.loads(app.tool_start_sandbox())["sandbox_id"]
+    app.tool_add_fact(sid, "Zed Quill", "works_on", "Payments")
+    app.tool_add_fact(sid, "Payments", "led_by", "Zed Quill")
+    dry = json.loads(app.tool_forget(sid, "Zed Quill", False))
+    assert dry["matched"] and dry["dry_run"] and dry["plan"]["facts"] == 2
+    done = json.loads(app.tool_forget(sid, "Zed Quill", True))
+    assert (
+        done["erased"]
+        and done["facts_before"] == 2
+        and done["facts_after"] == 0
+        and done["chain_ok"]
+    )
+    assert json.loads(app.tool_query_facts(sid, "Zed Quill"))["facts"] == []
+    # The page does the same.
+    session, _ = app.vault_view(None)
+    _, ao = app._open(session)
+    ao.kg_add("Ivo Marsh", "owns", "Billing")
+    session, text = app.forget(session, "Ivo Marsh", True)
+    assert "Erased" in text and "Facts about it: 0 (before: 1)" in text

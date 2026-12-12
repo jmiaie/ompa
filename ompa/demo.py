@@ -398,7 +398,10 @@ def forget_person(ao, subject: str = CUSTOMER) -> dict[str, Any]:
     """Dry run, erase, then show what search, the note and the audit log say afterwards."""
     found_before = list(dict.fromkeys(h["path"] for h in recall(ao, subject)))
     plan = ao.forget(subject, dry_run=True)[0]
-    matched = any(plan.get(k, 0) for k in ("delete", "redact", "rename", "scrub"))
+    # The dry run counts files only; a subject known only from facts must still be erased.
+    matched = any(plan.get(k, 0) for k in ("delete", "redact", "rename", "scrub")) or bool(
+        ao.kg.timeline(subject)
+    )
     receipt = ao.forget(subject)[0] if matched else {}
     found_after = list(dict.fromkeys(h["path"] for h in recall(ao, subject)))
     notes_after = {

@@ -491,6 +491,40 @@ def do_restore(session):
 # ---------------------------------------------------------------------------
 
 
+_PLAN_KEYS = ("redact", "delete", "rename", "scrub")
+
+
+def _forget_plan(ao, name: str) -> dict:
+    """What forget would change.  OMPA's dry run counts files only, so the facts that name the
+    subject are counted from the graph too; otherwise a name known only from add_fact would
+    read as "nothing matches" and never be erased."""
+    plan = ao.forget(name, dry_run=True)[0]
+    plan = {k: plan.get(k, 0) for k in _PLAN_KEYS}
+    plan["facts"] = len(ao.kg.timeline(name))
+    return plan
+
+
+def _erase(ao, name: str, plan: dict) -> dict:
+    """Erase *name*.  demo.forget_person skips a name no note mentions, so for a name known
+    only from facts OMPA's forget is called directly (it removes the facts and writes a tombstone)."""
+    if any(plan[k] for k in _PLAN_KEYS):
+        g = demo.forget_person(ao, name)
+    else:
+        receipt = ao.forget(name)[0]
+        verify = ao.audit_verify()["shared"]
+        g = {
+            "found_before": [],
+            "found_after": [],
+            "notes_after": {},
+            "receipt": receipt,
+            "chain_ok": bool(verify["ok"]),
+            "entries": verify["entries"],
+        }
+    g["plan"] = plan
+    g["facts_after"] = len(ao.kg.timeline(name))
+    return g
+
+
 @handler
 def forget(session, name, really):
     session, ao = _open(session)
@@ -500,27 +534,27 @@ def forget(session, name, really):
         return session, "Type the name to forget: at least three letters or digits."
     shown = _code(name)
     try:
-        plan = ao.forget(name, dry_run=True)[0]
-        touched = sum(plan.get(k, 0) for k in ("redact", "delete", "rename", "scrub"))
-        if not touched:
+        plan = _forget_plan(ao, name)
+        if not any(plan.values()):
             return (
                 session,
                 f"Nothing in this vault matches {shown} as whole words. Nothing was changed.",
             )
         if not really:
             return session, (
-                f"Dry run for {shown}: would redact {plan['redact']} note(s), delete {plan['delete']} "
-                f"and rename {plan['rename']}. Nothing was changed."
+                f"Dry run for {shown}: would redact {plan['redact']} note(s), delete {plan['delete']}, "
+                f"rename {plan['rename']} and remove {plan['facts']} fact(s). Nothing was changed."
             )
         if not _spend(session):
             return session, LIMIT
-        g = demo.forget_person(ao, name)
+        g = _erase(ao, name, plan)
     except Exception as exc:
         return session, f"OMPA refused: {_code(str(exc)[:200])}"
     notes = "\n\n".join(f"`{p}` now reads:\n\n{_quote(t)}" for p, t in g["notes_after"].items())
     return session, (
         f"Erased {shown}. Search results for the name: {len(g['found_after'])} "
-        f"(before: {len(g['found_before'])}).\n\n{notes}\n\n"
+        f"(before: {len(g['found_before'])}). Facts about it: {g['facts_after']} "
+        f"(before: {plan['facts']}).\n\n{notes}\n\n"
         f"Audit log: tombstone at entry {g['receipt'].get('tombstone_seq')}, log intact: "
         f"{'yes' if g['chain_ok'] else 'NO'} ({g['entries']} entries). "
         "The tombstone records that an erasure happened, without holding the name."
@@ -836,14 +870,13 @@ def tool_forget(sid, ao, name: str, confirm: bool = False) -> str:
     if len(re.findall(r"[^\W_]", name)) < 3:
         raise gr.Error("name needs at least three letters or digits.")
     try:
-        plan = ao.forget(name, dry_run=True)[0]
-        plan = {k: plan.get(k, 0) for k in ("redact", "delete", "rename", "scrub")}
+        plan = _forget_plan(ao, name)
         if not any(plan.values()):
             return _json({"name": name, "matched": False, "changed": False, "plan": plan})
         if not _yes(confirm):
             return _json({"name": name, "matched": True, "dry_run": True, "plan": plan})
         _mcp_spend(sid)
-        g = demo.forget_person(ao, name)
+        g = _erase(ao, name, plan)
     except gr.Error:
         raise
     except Exception as exc:
@@ -855,6 +888,8 @@ def tool_forget(sid, ao, name: str, confirm: bool = False) -> str:
             "plan": g["plan"],
             "search_hits_before": len(g["found_before"]),
             "search_hits_after": len(g["found_after"]),
+            "facts_before": plan["facts"],
+            "facts_after": g["facts_after"],
             "notes_after": g["notes_after"],
             "tombstone_entry": g["receipt"].get("tombstone_seq"),
             "chain_ok": g["chain_ok"],
