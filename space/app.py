@@ -527,6 +527,14 @@ def forget(session, name, really):
     )
 
 
+def forget_dry_run(session, name, request: gr.Request = None):
+    return forget(session, name, False, *([request] if request is not None else []))
+
+
+def forget_for_real(session, name, request: gr.Request = None):
+    return forget(session, name, True, *([request] if request is not None else []))
+
+
 # ---------------------------------------------------------------------------
 # MCP tools.  Gradio lists each function given to gr.api as a tool, with the
 # docstring as its description, so the docstrings are written for an agent
@@ -1067,12 +1075,8 @@ def build() -> gr.Blocks:
         fact_ask.click(ask_fact, [session, entity, as_of], [session, fact_own], **quiet)
         tamper_btn.click(do_tamper, [session], [session, tamper_out], **quiet)
         restore_btn.click(do_restore, [session], [session, tamper_out], **quiet)
-        dry_btn.click(
-            lambda s, n: forget(s, n, False), [session, name], [session, forget_out], **quiet
-        )
-        forget_btn.click(
-            lambda s, n: forget(s, n, True), [session, name], [session, forget_out], **quiet
-        )
+        dry_btn.click(forget_dry_run, [session, name], [session, forget_out], **quiet)
+        forget_btn.click(forget_for_real, [session, name], [session, forget_out], **quiet)
         view_btn.click(vault_view, [session], [session, vault_out], **quiet)
         reset_btn.click(reset, [session], [session, reset_out, vault_out], **quiet)
     page.queue(max_size=32, default_concurrency_limit=2)

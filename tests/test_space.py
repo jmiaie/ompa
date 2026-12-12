@@ -278,6 +278,10 @@ def test_page_handlers_count_their_sandbox_to_the_visitor(app):
         session, _text = app.vault_view(None, _request("4.4.4.4"))
         paths.append(session["path"])
     assert [app.Path(p).is_dir() for p in paths] == [False] + [True] * app.PER_VISITOR
+    # The Forget tab's two buttons pass the request on as well.
+    session, text = app.forget_dry_run(None, "Jordan Avery", _request("4.4.4.4"))
+    assert "Dry run" in text
+    assert not app.Path(paths[1]).is_dir()  # the oldest of that visitor's sandboxes made room
 
 
 def test_cleanup_skips_a_sandbox_while_a_tool_runs_in_it(app):
