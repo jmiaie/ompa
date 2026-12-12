@@ -556,7 +556,9 @@ class VaultGovernance:
             return
         rel = self.rel(path)
         if action == "note.delete":
-            self.log(action, {"path": rel, "vault": self.name}, index=("note", rel, None))
+            body: dict[str, Any] = {"path": rel, "vault": self.name}
+            body.update(extra or {})
+            self.log(action, body, index=("note", rel, None))
             return
         raw = path.read_bytes()
         sha = hashlib.sha256(raw).hexdigest()
@@ -731,6 +733,13 @@ _PALACE = {"wings": (_MAP, _WING), "tunnels": (_LIST, _TUNNEL)}
 _SESSION_LOG = {
     k: None for k in ("session_id", "timestamp", "agent", "transcript_length", "transcript_excerpt")
 }
+# The record of a deleted note in the trash (ompa/trash.py)
+_TRASH_ENTRY = {
+    k: None
+    for k in (
+        "id", "vault", "deleted_at", "deleted_by", "sha256", "bytes", "drawers", "facts_retracted",
+    )
+}  # fmt: skip
 
 # In frontmatter the marker is a bare word: "[REDACTED]" is YAML flow syntax, and
 # "owner: [REDACTED] Quince" made the whole frontmatter (tags included) unreadable.
@@ -929,6 +938,8 @@ def _redact_file_text(path: Path, rel: str, text: str, rx: re.Pattern, prefixes:
             if rel == ".palace/palace.json"
             else _SESSION_LOG
             if rel.startswith("thinking/session-logs/")
+            else _TRASH_ENTRY
+            if rel.startswith(".palace/trash/") and rel.endswith("/trash.json")
             else None
         )
         return _redact_json_text(text, rx, prefixes, schema)

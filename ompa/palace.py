@@ -145,6 +145,25 @@ class Palace:
             return []
         return room_data.get("drawers", [])
 
+    def unlink_drawers(self, matches) -> list[list[str]]:
+        """Remove every drawer whose path ``matches(path)`` says is the note.
+
+        Rooms and wings are kept, with their halls.  Returns the ``[wing,
+        room]`` pairs a drawer was removed from, so that the same drawers can
+        be linked again when the note comes back (``Ompa.restore_note``).
+        """
+        removed: list[list[str]] = []
+        for wing_name, wing in self._data.get("wings", {}).items():
+            for room_name, room in wing.get("rooms", {}).items():
+                drawers = room.get("drawers", [])
+                kept = [d for d in drawers if not matches(d)]
+                if len(kept) != len(drawers):
+                    room["drawers"] = kept
+                    removed.append([wing_name, room_name])
+        if removed:
+            self._save()
+        return removed
+
     # Hall operations
 
     def add_hall(self, wing: str, room: str, hall_type: str, content: str) -> None:

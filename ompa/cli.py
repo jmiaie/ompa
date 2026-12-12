@@ -888,6 +888,89 @@ def forget(
     _dump(ao.forget(subjects, dry_run=dry_run))
 
 
+@app.command()
+def delete(
+    file_path: str = typer.Argument(..., help="Vault-relative path of the note to delete"),
+    vault_path: Path = Path("."),
+    vault: str | None = typer.Option(None, help="shared or personal (dual-vault only)"),
+    shared_vault: Path | None = typer.Option(None, help="Shared vault path (dual-vault)"),
+    personal_vault: Path | None = typer.Option(None, help="Personal vault path (dual-vault)"),
+    principal: str | None = typer.Option(None, help=_PRINCIPAL_HELP),
+):
+    """Move one note to the vault's trash (undo with `ompa restore TRASH_ID`)."""
+    ao = _gov_ompa(
+        vault_path, principal, shared_vault_path=shared_vault, personal_vault_path=personal_vault
+    )
+    result = ao.delete_note(file_path, vault=vault)
+    _dump(result)
+    if not result.get("success"):
+        raise typer.Exit(1)
+
+
+@app.command()
+def restore(
+    trash_id: str = typer.Argument(..., help="Trash id from `ompa delete` or `ompa trash`"),
+    vault_path: Path = Path("."),
+    vault: str | None = typer.Option(None, help="shared or personal (dual-vault only)"),
+    shared_vault: Path | None = typer.Option(None, help="Shared vault path (dual-vault)"),
+    personal_vault: Path | None = typer.Option(None, help="Personal vault path (dual-vault)"),
+    principal: str | None = typer.Option(None, help=_PRINCIPAL_HELP),
+):
+    """Put a deleted note back where it was."""
+    ao = _gov_ompa(
+        vault_path, principal, shared_vault_path=shared_vault, personal_vault_path=personal_vault
+    )
+    result = ao.restore_note(trash_id, vault=vault)
+    _dump(result)
+    if not result.get("success"):
+        raise typer.Exit(1)
+
+
+trash_app = typer.Typer(
+    help="Deleted notes: `ompa trash` lists them, `ompa trash empty` deletes them for good",
+    invoke_without_command=True,
+)
+app.add_typer(trash_app, name="trash")
+
+
+@trash_app.callback()
+def trash_list(
+    ctx: typer.Context,
+    vault_path: Path = Path("."),
+    shared_vault: Path | None = typer.Option(None, help="Shared vault path (dual-vault)"),
+    personal_vault: Path | None = typer.Option(None, help="Personal vault path (dual-vault)"),
+    principal: str | None = typer.Option(None, help=_PRINCIPAL_HELP),
+):
+    """List deleted notes, newest first."""
+    if ctx.invoked_subcommand is not None:
+        return
+    ao = _gov_ompa(
+        vault_path, principal, shared_vault_path=shared_vault, personal_vault_path=personal_vault
+    )
+    _dump(ao.list_trash())
+
+
+@trash_app.command("empty")
+def trash_empty(
+    trash_id: list[str] = typer.Argument(None, help="Entries to delete (default: every one)"),
+    vault_path: Path = Path("."),
+    shared_vault: Path | None = typer.Option(None, help="Shared vault path (dual-vault)"),
+    personal_vault: Path | None = typer.Option(None, help="Personal vault path (dual-vault)"),
+    dry_run: bool = typer.Option(False, help="Only report what would be deleted"),
+    yes: bool = typer.Option(False, "--yes", help="Skip the confirmation prompt"),
+    principal: str | None = typer.Option(None, help=_PRINCIPAL_HELP),
+):
+    """Delete trashed notes for good (admin; legal holds are kept)."""
+    ao = _gov_ompa(
+        vault_path, principal, shared_vault_path=shared_vault, personal_vault_path=personal_vault
+    )
+    ids = list(trash_id) if trash_id else None
+    if not dry_run and not yes:
+        _dump(ao.empty_trash(ids, dry_run=True))
+        typer.confirm("Delete these notes permanently?", abort=True)
+    _dump(ao.empty_trash(ids, dry_run=dry_run))
+
+
 retention_app = typer.Typer(help="Retention rules (TTL per vault, tag, folder or predicate)")
 app.add_typer(retention_app, name="retention")
 

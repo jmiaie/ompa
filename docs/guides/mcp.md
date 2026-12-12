@@ -1,6 +1,6 @@
 # MCP Server
 
-OMPA exposes all of its capabilities as an MCP (Model Context Protocol) server with 25 tools. This lets Claude Desktop, Cursor, Windsurf, and any MCP-compatible client access your vault directly — no code changes needed.
+OMPA exposes all of its capabilities as an MCP (Model Context Protocol) server with 28 tools. This lets Claude Desktop, Cursor, Windsurf, and any MCP-compatible client access your vault directly, with no code changes.
 
 ## Setup
 
@@ -97,7 +97,7 @@ did, for most plain statements, and those notes could not be found again.
 
 ## Available tools
 
-The server registers 25 tools; the default `core` profile lists 8 of them (see [Tool profiles](#tool-profiles)). Names and descriptions are in the [feature reference](../features.md#mcp-server-25-tools). Session end is `ao_wrap_up` (in the `full` profile). `ao_retrieve` searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). `ao_search` and `ao_retrieve` take `time_expand` (default false). Set `OMPA_TIME_EXPAND=1` or `OMPA_CONTEXTUAL_INDEX=1` on the server to opt in for every call.
+The server registers 28 tools; the default `core` profile lists 8 of them (see [Tool profiles](#tool-profiles)). Names and descriptions are in the [feature reference](../features.md#mcp-server-28-tools). Session end is `ao_wrap_up` (in the `full` profile). `ao_retrieve` searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). `ao_search` and `ao_retrieve` take `time_expand` (default false). Set `OMPA_TIME_EXPAND=1` or `OMPA_CONTEXTUAL_INDEX=1` on the server to opt in for every call.
 
 ## Tool profiles
 
@@ -106,9 +106,9 @@ The server lists one of two tool sets:
 | Profile | Tools | What it is for |
 |---------|-------|----------------|
 | `core` (default) | `ao_session_start`, `ao_search`, `ao_retrieve`, `ao_write`, `ao_kg_query`, `ao_kg_add`, `ao_status`, `ao_forget` | Memory your agent writes and cites: start a session, find and read notes, write a note, record and look up facts, check the vault, and erase on request |
-| `full` | All tools | Everything in `core`, plus the palace, audit, dual-vault, sync and maintenance tools |
+| `full` | All tools | Everything in `core`, plus the palace, audit, dual-vault, sync and maintenance tools, and deleting and restoring notes (`ao_delete`, `ao_restore`, `ao_trash`; see [Delete, restore and the trash](delete-and-trash.md)) |
 
-A smaller list means fewer tool descriptions in the model's context on every turn. Measured on 2026-12-11, the `tools/list` result as the server sends it was 6,723 bytes for `core` and 16,188 bytes for `full`.
+A smaller list means fewer tool descriptions in the model's context on every turn. Measured on 2026-12-11, the `tools/list` result as the server sends it was 6,723 bytes for `core` and 16,188 bytes for `full`. The three trash tools added later (`ao_delete`, `ao_restore`, `ao_trash`) make the `full` list about 5.9 KB longer (measured as the JSON of `handle_list_tools("full")`: 36,347 to 42,208 bytes) and leave `core` unchanged.
 
 Pick the profile with a flag or an environment variable. The flag wins:
 
@@ -140,8 +140,8 @@ A profile only changes which tools are listed and callable. It is not a permissi
 Every tool in `tools/list` carries MCP `annotations`. Annotations were added to MCP in protocol version 2025-03-26, and this server still reports 2024-11-05, so some clients may ignore them. Clients that read them can, for example, auto-approve read-only tools:
 
 - `readOnlyHint: true` for every tool that needs `read` permission (`TOOL_PERMS` in `ompa/mcp_server.py`) except `ao_session_start`, which fills an empty knowledge graph from the vault's notes. The read-only tools never change a note or a fact. They may build or refresh the search index, and `ao_audit_export` records the export in the audit chain.
-- `destructiveHint: true` for the write tools that can replace or remove existing data: `ao_write` (it rewrites a note when `file_path` names an existing one), `ao_export` and `ao_import` (they replace a note of the same name in the other vault), `ao_kg_add` (with `supersede: true` it closes the subject's other current values; `ao_kg_query` with `include_superseded` still shows them), `ao_sync` (rebuilding the palace resets the rooms of each wing it finds), and `ao_forget`. `ao_session_start`, `ao_kg_populate`, `ao_palace_tunnel`, `ao_wrap_up` and `ao_init` carry `destructiveHint: false`.
-- `idempotentHint: false` for `ao_write`, `ao_export`, `ao_import`, `ao_kg_add` and `ao_forget`. The same arguments are not a no-op: a write replaces the note, an export or import replaces the copy in the other vault, `ao_kg_add` with `valid_from` omitted starts the fact today (a later call opens another interval), and `ao_forget` erases. Every other tool, including `ao_sync`, converges: calling it again leaves notes and current facts as the first call left them.
+- `destructiveHint: true` for the write tools that can replace or remove existing data: `ao_write` (it rewrites a note when `file_path` names an existing one), `ao_export` and `ao_import` (they replace a note of the same name in the other vault), `ao_kg_add` (with `supersede: true` it closes the subject's other current values; `ao_kg_query` with `include_superseded` still shows them), `ao_sync` (rebuilding the palace resets the rooms of each wing it finds), `ao_forget`, and `ao_delete` (it takes a note out of the vault, into the trash). `ao_session_start`, `ao_kg_populate`, `ao_palace_tunnel`, `ao_wrap_up`, `ao_init` and `ao_restore` (it puts a note back only where nothing is in its way) carry `destructiveHint: false`.
+- `idempotentHint: false` for `ao_write`, `ao_export`, `ao_import`, `ao_kg_add` and `ao_forget`. The same arguments are not a no-op: a write replaces the note, an export or import replaces the copy in the other vault, `ao_kg_add` with `valid_from` omitted starts the fact today (a later call opens another interval), and `ao_forget` erases. Every other tool, including `ao_sync`, converges: calling it again leaves notes and current facts as the first call left them. A second `ao_delete` of the same path, or `ao_restore` of the same trash id, finds nothing and changes nothing.
 - `openWorldHint: false` for every tool. The MCP tools work on the local vault only; `ao_sync` over MCP rebuilds local indexes and does not push to a remote.
 - `title`: a short display name, longer than the tool's name.
 

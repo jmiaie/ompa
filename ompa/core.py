@@ -4,6 +4,7 @@ Core module integrating vault, palace, KG, hooks, classifier, and semantic searc
 Supports single-vault (legacy) and dual-vault (shared + personal) architecture.
 """
 
+import hashlib
 import logging
 import os
 import re
@@ -12,15 +13,22 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .audit import utc_now
 from .classifier import Classification, MessageClassifier
 from .config import DualVaultConfig, IsolationMode, VaultTarget
 from .governance import (
     AccessPolicy,
+    LegalHoldError,
     PointInTimeView,
     VaultGovernance,
+    _note_tags,
+    _path_hit,
+    _redact_path,
+    _resolved,
     apply_retention_vault,
     forget_vault,
     purge_index_paths,
+    subject_regex,
 )
 from .hooks import HookManager, HookResult
 from .keyword import KeywordIndex
@@ -43,6 +51,7 @@ from .temporal import (
     parse_time_query,
     rerank_by_time,
 )
+from .trash import TRASH_ID, Trash, move_no_clobber, note_path_problem
 from .vault import Note, Vault, _safe_resolve, is_excluded, walk_notes
 
 logger = logging.getLogger(__name__)
@@ -110,6 +119,17 @@ def _one_per_note(results: list[SearchResult]) -> list[SearchResult]:
         keep.match_type = _merged_type(keep.match_type, other.match_type)
         best[key] = keep
     return [best[key] for key in order]
+
+
+def _drawer_path(root: Path, drawer: str) -> str:
+    """A palace drawer's note path, resolved (drawers hold absolute or vault-relative paths)."""
+    path = Path(drawer)
+    if not path.is_absolute():
+        path = root / path
+    try:
+        return str(path.resolve())
+    except OSError:
+        return str(path)
 
 
 def _valid_iso(value: str) -> bool:
@@ -1701,39 +1721,395 @@ class Ompa:
     # Audit memory: deletion, erasure, policies, ACL, verification, as_of
     # -------------------------------------------------------------------------
 
-    def delete_note(self, file_path: str, vault: str = "shared") -> dict:
-        """Delete a note (and the facts derived from it), recorded in the audit chain.
+    # -------------------------------------------------------------------------
+    # Delete, restore and the trash (ompa/trash.py)
+    # -------------------------------------------------------------------------
 
-        Blocked (LegalHoldError) if the note is under legal hold.
+    def _trash(self, vault: str) -> Trash:
+        return Trash(self._ctx(vault)[4], vault)
+
+    def _palace_of(self, vault: str) -> Palace | None:
+        return self.palace if vault == "shared" else self.personal_palace
+
+    def _note_to_delete(self, file_path: str, vault: str | None) -> tuple[str, Path, str] | str:
+        """``(vault, resolved path, vault-relative path)`` of one note, or why not.
+
+        Refuses anything that is not exactly one existing note file: a glob, a
+        folder, a hidden path, a file that is not .md, a symbolic link, a path
+        outside the vault, a missing file.  With ``vault`` None in dual-vault
+        mode, the vault that has the note is used; a note in both is refused.
+        Write permission is checked on the vault before the note is looked up.
         """
-        gov, kg, keyword, sem_attr, root = self._ctx(vault)
-        full = _safe_resolve(root, file_path)
-        gov.require("write", "delete_note", full)
-        if not full.exists():
-            return {"success": False, "error": f"Note not found: {file_path}"}
+        if not isinstance(file_path, str) or not file_path.strip():
+            return "file_path must name one note"
+        raw = file_path.strip()
+        if any(c in raw for c in "*?[]"):
+            return f"{raw!r} looks like a pattern; name one note (no * ? [ ])"
+        if vault is not None and vault not in ("shared", "personal"):
+            return f"unknown vault {vault!r}: use 'shared' or 'personal'"
+        names = [vault] if vault is not None else self._govs()
+        if vault == "personal" and self.personal_gov is None:
+            return "no personal vault (not in dual-vault mode)"
+        found: list[tuple[str, Path, str]] = []
+        problem = f"Note not found: {raw}"
+        for name in names:
+            root = Path(self._ctx(name)[4]).resolve()
+            given = Path(raw)
+            if given.is_absolute():
+                try:
+                    rel = given.relative_to(root).as_posix()
+                except ValueError:
+                    try:
+                        rel = given.resolve().relative_to(root).as_posix()
+                    except (ValueError, OSError):
+                        problem = f"{raw!r} is outside the vault"
+                        continue
+            else:
+                rel = given.as_posix()
+            why = note_path_problem(rel)
+            if why is not None:
+                return why
+            try:
+                full = _safe_resolve(root, rel)
+            except ValueError:
+                problem = f"{raw!r} is outside the vault"
+                continue
+            # where the name leads must be a note too ("a.md" -> .palace/acl.json)
+            why = note_path_problem(full.relative_to(root).as_posix())
+            if why is not None:
+                return why
+            if (root / rel).is_symlink():
+                return f"{raw!r} is a symbolic link; only note files can be deleted"
+            if vault is not None or full.exists():
+                # Without a vault named, only a vault that has the path is
+                # checked: a writer of the personal vault alone may delete there.
+                self._ctx(name)[0].require("write", "delete_note", full)
+            if full.is_dir():
+                return f"{raw!r} is a folder; name one note"
+            if full.is_file():
+                found.append((name, full, full.relative_to(root).as_posix()))
+        if len(found) > 1:
+            return f"{raw!r} exists in both vaults; pass vault='shared' or vault='personal'"
+        if not found and vault is None:
+            # as before the trash: no "not found" for a principal who may not write
+            self.gov.require("write", "delete_note", raw)
+        return found[0] if found else problem
+
+    def delete_note(self, file_path: str, vault: str | None = None) -> dict:
+        """Move one note to the vault's trash; :meth:`restore_note` puts it back.
+
+        The file is moved unchanged into ``<vault>/.palace/trash/<trash_id>/``
+        under its vault-relative path.  It leaves the keyword and semantic
+        indexes and the palace drawers, and the knowledge-graph facts derived
+        from it (links, tags, folders, date) are closed (see
+        :meth:`KnowledgeGraph.retract_note`); facts added with ``kg_add``
+        stay.  With auditing on, the deletion is a ``note.delete`` entry with
+        the trash id and the note's SHA-256.
+
+        Needs ``write`` (an overwrite, which needs no more, already loses the
+        old content for good).  Raises :class:`LegalHoldError` if a legal hold
+        covers the note.  Returns ``{"success": False, "error": ...}`` for a
+        path that is not one existing note (see :meth:`_note_to_delete`).
+
+        ``vault``: "shared" or "personal" in dual-vault mode; None finds the
+        vault that holds the note.  Each vault has its own trash, so a
+        personal note never moves into the shared vault.
+        """
+        target = self._note_to_delete(file_path, vault)
+        if isinstance(target, str):
+            return {"success": False, "error": target}
+        name, full, rel = target
+        gov, kg, keyword, sem_attr, root = self._ctx(name)
         gov.check_hold_note(full, "delete")
-        target = str(full.resolve())
+        try:
+            raw = full.read_bytes()
+        except FileNotFoundError:  # deleted by another process since the check
+            return {"success": False, "error": f"Note not found: {rel}"}
+        sha = hashlib.sha256(raw).hexdigest()
+        trash = self._trash(name)
+        meta = {
+            "vault": name,
+            "deleted_at": utc_now(),
+            "deleted_by": self.principal,
+            "sha256": sha,
+            "bytes": len(raw),
+        }
+        if kg is not None:
+            # every fact recorded with this note as its source, closed below or
+            # not (kg_add): retention of the trashed note deletes these rows,
+            # and none added later for a new note at the same path
+            meta["fact_ids"] = self._facts_sourced_from(kg, full)
         with gov.txn():
-            full.unlink()
-            ids = []
-            if kg is not None:
-                with kg._conn() as conn:
-                    rows = conn.execute(
-                        "SELECT id, source_file FROM triples WHERE source_file IS NOT NULL"
-                    ).fetchall()
-                ids = [r[0] for r in rows if str(Path(r[1]).resolve()) == target]
-            n = kg.delete_ids(ids) if kg is not None else 0
-            if n:
-                gov.log("fact.delete", {"ids": ids, "source": gov.rel(full), "count": n})
-            gov.log_note("note.delete", full)
+            try:
+                entry = trash.put(full, rel, meta)
+            except FileNotFoundError:
+                # another process moved it to the trash first; put() left nothing
+                return {"success": False, "error": f"Note not found: {rel}"}
+            try:
+                retracted = kg.retract_note(full, root) if kg is not None else 0
+                gov.log_note("note.delete", full, {"trash_id": entry.id, "sha256": sha})
+            except BaseException:
+                move_no_clobber(entry.dir / rel, full)
+                trash.purge(entry)
+                raise
+        key = str(full)
+        palace = self._palace_of(name)
+        drawers = (
+            palace.unlink_drawers(lambda d: _drawer_path(trash.root, d) == key)
+            if palace is not None
+            else []
+        )
+        entry.meta.update({"drawers": drawers, "facts_retracted": retracted})
+        trash.write_meta(entry)
         sem = getattr(self, sem_attr)
-        purge_index_paths(keyword, sem, {target})
+        purge_index_paths(keyword, sem, {key})
         if sem is not None:
             sem.save_index()
         self._changed_behind_semantic(sem, keyword, root)
         if sem is None:
             self._forget_cached_semantic(root)  # it still holds the deleted note
-        return {"success": True, "path": str(full), "facts_deleted": n}
+        return {
+            "success": True,
+            "vault": name,
+            "path": key,
+            "trash_id": entry.id,
+            "facts_retracted": retracted,
+        }
+
+    @staticmethod
+    def _facts_sourced_from(kg, note: Path) -> list[str]:
+        """Ids of the facts whose source is ``note`` (resolved, as retention matches them)."""
+        target = str(note)
+        with kg._conn() as conn:
+            rows = conn.execute(
+                "SELECT id, source_file FROM triples WHERE source_file IS NOT NULL"
+            ).fetchall()
+        return sorted(
+            r["id"]
+            for r in rows
+            if Path(r["source_file"]).name == note.name and _resolved(r["source_file"]) == target
+        )
+
+    @staticmethod
+    def _trash_fact_ids(kg, entries: list) -> list[str]:
+        """The facts of trashed notes that retention deletes with them.
+
+        Those recorded at delete time (``fact_ids`` in ``trash.json``), less a
+        row a live note states now: still open, with the content hash of the
+        file at its source (a new note at the same path that stated the same
+        fact may have taken the row over).
+        """
+        wanted = {
+            i
+            for e in entries
+            if isinstance(e.meta.get("fact_ids"), list)
+            for i in e.meta["fact_ids"]
+            if isinstance(i, str)
+        }
+        if not wanted:
+            return []
+        with kg._conn() as conn:
+            rows = conn.execute(
+                "SELECT id, valid_to, source_file, source_sha256 FROM triples"
+            ).fetchall()
+        out = []
+        for r in rows:
+            if r["id"] not in wanted:
+                continue
+            if r["valid_to"] is None and r["source_sha256"] and r["source_file"]:
+                try:
+                    live = hashlib.sha256(Path(r["source_file"]).read_bytes()).hexdigest()
+                except OSError:
+                    live = None
+                if live == r["source_sha256"]:
+                    continue
+            out.append(r["id"])
+        return sorted(out)
+
+    def restore_note(self, trash_id: str, vault: str | None = None) -> dict:
+        """Put a note deleted with :meth:`delete_note` back where it was.
+
+        The file returns byte for byte (and with its modification time) to
+        its vault-relative path, is indexed again, its facts are derived again
+        and it is linked into the palace drawers it was removed from.  With
+        auditing on this is a ``note.restore`` entry.  Refused, changing
+        nothing, when a file or folder now exists at that path.  Needs
+        ``write``.
+        """
+        if not isinstance(trash_id, str) or not TRASH_ID.match(trash_id):
+            return {"success": False, "error": f"{trash_id!r} is not a trash id (t-xxxxxxxx)"}
+        if vault is not None and vault not in ("shared", "personal"):
+            return {"success": False, "error": f"unknown vault {vault!r}"}
+        names = [vault] if vault is not None else self._govs()
+        found = [(n, e) for n in self._govs(names) if (e := self._trash(n).get(trash_id))]
+        if not found:
+            # as delete_note: no "not found" for a principal who may write in no vault searched
+            govs = [self._ctx(n)[0] for n in self._govs(names)]
+            if govs and not any(g.acl is None or g.acl.allows(g.principal, "write") for g in govs):
+                govs[0].require("write", "restore_note", trash_id)
+            return {"success": False, "error": f"No trash entry {trash_id}"}
+        name, entry = found[0]
+        gov, kg, keyword, sem_attr, root = self._ctx(name)
+        gov.require("write", "restore_note", entry.rel or trash_id)
+        if entry.note is None or entry.rel is None:
+            return {"success": False, "error": f"Trash entry {trash_id} holds no note"}
+        why = note_path_problem(entry.rel)
+        if why is not None:
+            return {"success": False, "error": why}
+        vault_root = Path(root).resolve()
+        try:
+            dest = _safe_resolve(vault_root, entry.rel)
+        except ValueError:
+            return {"success": False, "error": f"{entry.rel!r} is outside the vault"}
+        # where the path leads now must be a note too (a folder may have become
+        # a link to .palace), as delete_note checks
+        why = note_path_problem(dest.relative_to(vault_root).as_posix())
+        if why is not None:
+            return {"success": False, "error": why}
+        # _safe_resolve followed a link at the path itself; a dangling one
+        # still occupies it
+        here = vault_root / entry.rel
+        if dest.exists() or dest.is_symlink() or here.exists() or here.is_symlink():
+            return {
+                "success": False,
+                "error": f"{entry.rel} exists again; move or delete it before restoring {trash_id}",
+            }
+        trash = self._trash(name)
+        meta = entry.meta
+        with gov.txn():
+            try:
+                trash.take(entry, dest)
+            except FileNotFoundError:
+                # another process restored or emptied it first
+                return {"success": False, "error": f"No trash entry {trash_id}"}
+            except FileExistsError:
+                return {
+                    "success": False,
+                    "error": f"{entry.rel} exists again; move or delete it before restoring {trash_id}",
+                }
+            gov.log_note("note.restore", dest, {"trash_id": trash_id})
+            facts = kg.populate_from_note(dest, vault_root) if kg is not None else 0
+        palace = self._palace_of(name)
+        drawers = meta.get("drawers")
+        if palace is not None and isinstance(drawers, list):
+            for pair in drawers:
+                if (
+                    isinstance(pair, list)
+                    and len(pair) == 2
+                    and all(isinstance(x, str) for x in pair)
+                ):
+                    palace.link_drawer(pair[0], pair[1], str(dest))
+        if not is_excluded(dest, vault_root):
+            self._auto_update_index(dest, keyword, getattr(self, sem_attr), root)
+        return {
+            "success": True,
+            "vault": name,
+            "trash_id": trash_id,
+            "path": str(dest),
+            "facts_derived": facts,
+        }
+
+    def list_trash(self, vault: str | None = None) -> list[dict]:
+        """Deleted notes that :meth:`restore_note` can bring back, newest first.
+
+        Each: ``trash_id``, ``vault``, ``path`` (where it is restored to),
+        ``deleted_at``, ``deleted_by`` and ``bytes``.  Needs ``read``.
+        """
+        out: list[dict] = []
+        for name in self._govs([vault] if vault else None):
+            self._ctx(name)[0].require("read", "trash.list")
+            out.extend(e.to_dict() for e in self._trash(name).entries())
+        return sorted(out, key=lambda d: str(d.get("deleted_at") or ""), reverse=True)
+
+    def _trash_held(self, gov: VaultGovernance, entry) -> dict | None:
+        """The legal hold covering a trashed note (by its path, tags or text), if any."""
+        if not gov.policies.holds or entry.note is None:
+            return None
+        text = entry.note.read_text(encoding="utf-8", errors="replace")
+        return gov.policies.hold_for(entry.rel, _note_tags(text), text)
+
+    def empty_trash(
+        self,
+        trash_ids: list[str] | None = None,
+        vault: str | None = None,
+        dry_run: bool = False,
+    ) -> list[dict]:
+        """Delete trashed notes for good: all of them, or those in ``trash_ids``.
+
+        Needs ``admin`` (it cannot be undone).  A note a legal hold covers is
+        kept: named in ``trash_ids`` it raises :class:`LegalHoldError` before
+        anything is removed; when emptying everything it is skipped and listed
+        under ``held_skipped``.  Logged as ``trash.purge``.  Returns one receipt
+        per vault: ``purged`` (or, with ``dry_run``, ``would_purge``) trash ids,
+        ``held_skipped`` and ``not_found`` ids, and ``facts_deleted``: the
+        knowledge-graph facts the purged notes had (links, tags, folders, date
+        and ``kg_add`` facts sourced from them), deleted with them as a live
+        note's are when it is deleted for good.
+        """
+        wanted = None if trash_ids is None else list(trash_ids)
+        # Every vault is checked (permission, holds) before anything is removed.
+        plans = []
+        for name in self._govs([vault] if vault else None):
+            gov = self._ctx(name)[0]
+            gov.require("admin", "trash.empty")
+            trash = self._trash(name)
+            entries = trash.entries()
+            if wanted is not None:
+                entries = [e for e in entries if e.id in wanted]
+            held, chosen = [], []
+            for e in entries:
+                hold = self._trash_held(gov, e)
+                if hold is None:
+                    chosen.append(e)
+                    continue
+                held.append(e.id)
+                if wanted is not None:
+                    gov.log_durable(
+                        "hold.blocked", {"op": "trash.empty", "hold": hold["id"], "trash_id": e.id}
+                    )
+                    raise LegalHoldError(
+                        f"trash entry {e.id} ({e.rel}) is under legal hold {hold['id']}"
+                    )
+            plans.append((name, gov, trash, chosen, held))
+        out = []
+        for name, gov, trash, chosen, held in plans:
+            receipt: dict[str, Any] = {"vault": name, "held_skipped": held}
+            if dry_run:
+                kg = self._ctx(name)[1]
+                n = len(self._trash_fact_ids(kg, chosen)) if kg is not None else 0
+                receipt.update(
+                    {"dry_run": True, "would_purge": [e.id for e in chosen], "facts_deleted": n}
+                )
+            else:
+                ids, n = self._purge_trash_and_facts(name, gov, trash, chosen, "emptied")
+                receipt.update({"purged": ids, "facts_deleted": n})
+            out.append(receipt)
+        if wanted is not None:
+            seen = {i for r in out for i in r.get("purged", r.get("would_purge", []))}
+            seen |= {i for r in out for i in r["held_skipped"]}
+            for r in out:
+                r["not_found"] = [i for i in wanted if i not in seen]
+        return out
+
+    @staticmethod
+    def _purge_trash(gov: VaultGovernance, trash: Trash, entries: list, why: dict) -> list[str]:
+        purged: list[str] = []
+        if not entries:
+            return purged
+        with gov.txn():
+            for e in entries:
+                trash.purge(e)
+                purged.append(e.id)
+            gov.log(
+                "trash.purge",
+                {
+                    "vault": gov.name,
+                    "ids": purged,
+                    "paths": [e.rel for e in entries],
+                    **why,
+                },
+            )
+        return purged
 
     def forget(
         self, subject: str, vaults: list[str] | None = None, dry_run: bool = False
@@ -1777,8 +2153,16 @@ class Ompa:
         out = []
         for name in self._govs(vaults):
             gov, kg, keyword, sem_attr, root = self._ctx(name)
+            in_trash = self._trash_forget_plan(gov, name, subject)
             out.append(forget_vault(self, gov, kg, keyword, sem_attr, subject, dry_run))
+            self._trash_forget(gov, name, in_trash, out[-1], dry_run)
             if not dry_run:
+                # forget_vault rewrote palace.json; the copy in memory still
+                # has the subject and would write it back on its next save
+                # (restore_note links drawers)
+                palace = self._palace_of(name)
+                if palace is not None:
+                    palace._data = palace._load()
                 # An index kept from an earlier call still holds the erased
                 # excerpts in memory.  It would be reloaded before its next
                 # use anyway; drop it now so nothing holds them.
@@ -1793,9 +2177,137 @@ class Ompa:
         for name in self._govs(vaults):
             gov, kg, keyword, sem_attr, root = self._ctx(name)
             out.append(apply_retention_vault(self, gov, kg, keyword, sem_attr, now, dry_run))
+            out[-1]["trash"] = self._trash_retention(gov, name, now, dry_run)
             if not dry_run:
                 self._forget_cached_semantic(root)
         return out
+
+    def _trash_forget_plan(self, gov: VaultGovernance, name: str, subject) -> dict:
+        """What :meth:`forget` does to the trash of one vault; raises if a hold covers it.
+
+        Runs before ``forget_vault`` changes anything.  forget() rewrites the
+        text of every file in the vault, ``.palace/trash/`` included, so a
+        trashed note's text and its ``trash.json`` are redacted there.  What
+        is left is the path a trashed note goes back to: a note named after
+        the subject is erased with its entry, and a path that names it is
+        renamed the way forget() renames a live note.  A trashed note a legal
+        hold covers blocks the erasure, as a live one does.
+        """
+        gov.require("admin", "forget")
+        rx = subject_regex(subject)
+        plan: dict[str, list] = {"delete": [], "rename": [], "redact": []}
+        for e in self._trash(name).entries():
+            if e.note is None or e.rel is None:
+                continue
+            text = e.note.read_text(encoding="utf-8", errors="replace")
+            if not (_path_hit(rx, e.rel) or rx.search(text)):
+                continue
+            hold = self._trash_held(gov, e)
+            if hold is not None:
+                gov.log_durable(
+                    "hold.blocked", {"op": "forget", "hold": hold["id"], "trash_id": e.id}
+                )
+                raise LegalHoldError(f"erasure blocked by legal hold {hold['id']} (in the trash)")
+            if rx.fullmatch(Path(e.rel).stem):
+                plan["delete"].append(e)
+            elif _path_hit(rx, e.rel):
+                plan["rename"].append((e, _redact_path(e.rel, rx)))
+            else:
+                plan["redact"].append(e)
+        return plan
+
+    def _trash_forget(
+        self, gov: VaultGovernance, name: str, plan: dict, receipt: dict, dry_run: bool
+    ) -> None:
+        """Carry out :meth:`_trash_forget_plan` after ``forget_vault``; adds ``receipt["trash"]``."""
+        counts = {"deleted": len(plan["delete"]), "renamed": len(plan["rename"])}
+        counts["redacted"] = counts["renamed"] + len(plan["redact"])
+        receipt["trash"] = counts
+        if dry_run or not (plan["delete"] or plan["rename"] or plan["redact"]):
+            return
+        trash = self._trash(name)
+        with gov.txn():
+            for e in plan["delete"]:
+                trash.purge(e)
+            for e, new_rel in plan["rename"]:
+                trash.rename(e, new_rel)
+            for e in [e for e, _ in plan["rename"]] + plan["redact"]:
+                # forget_vault has scrubbed trash.json on disk since e.meta was
+                # read: start from that, or the forgotten values come back
+                fresh = trash.get(e.id)
+                if fresh is not None:
+                    e.meta = fresh.meta
+                # the hash and size of the text before redaction: not kept
+                for field in ("sha256", "bytes"):
+                    e.meta.pop(field, None)
+                trash.write_meta(e)
+            gov.log(
+                "trash.forget",
+                {
+                    "vault": name,
+                    "subject_commitment": receipt.get("subject_commitment"),
+                    "entries_deleted": counts["deleted"],
+                    "entries_renamed": counts["renamed"],
+                },
+            )
+
+    def _trash_retention(self, gov: VaultGovernance, name: str, now, dry_run: bool) -> dict:
+        """Apply the vault's retention rules to its trash (after ``apply_retention_vault``).
+
+        A trashed note is aged like a live one, by its file's modification
+        time (a move to the trash keeps it), and matched by the path and tags
+        it had.  A legal hold keeps it.  Without this, deleting a note would
+        keep it past the retention rule that would have expired it.
+        """
+        from datetime import datetime, timedelta, timezone
+
+        now = now or datetime.now(timezone.utc)
+        expired, held = [], []
+        rules = [r for r in gov.policies.retention if "predicate" not in r["scope"]]
+        trash = self._trash(name)
+        for e in trash.entries() if rules else []:
+            if e.note is None or e.rel is None:
+                continue
+            text = e.note.read_text(encoding="utf-8", errors="replace")
+            tags = [t.lower() for t in _note_tags(text)]
+            written = datetime.fromtimestamp(e.note.stat().st_mtime, timezone.utc)
+            for rule in rules:
+                scope = rule["scope"]
+                if "tag" in scope and scope["tag"].lower() not in tags:
+                    continue
+                if "folder" in scope and not e.rel.startswith(scope["folder"].rstrip("/") + "/"):
+                    continue
+                if written >= now - timedelta(days=float(rule["ttl_days"])):
+                    continue
+                if self._trash_held(gov, e) is not None:
+                    held.append(e.id)
+                else:
+                    expired.append(e)
+                break
+        if dry_run:
+            return {"would_purge": [e.id for e in expired], "held_skipped": held}
+        ids, n_facts = self._purge_trash_and_facts(name, gov, trash, expired, "retention")
+        return {"purged": ids, "held_skipped": held, "facts_deleted": n_facts}
+
+    def _purge_trash_and_facts(
+        self, name: str, gov: VaultGovernance, trash: Trash, entries: list, reason: str
+    ) -> tuple[list[str], int]:
+        """Remove trash entries for good, with the facts their notes had.
+
+        As deleting a live note for good (retention, or ``delete_note`` before
+        the trash) deletes the facts sourced from it, so does emptying the
+        trash or expiring a trashed note: the facts it had when deleted (see
+        :meth:`_trash_fact_ids`).  Returns the purged ids and the facts deleted.
+        """
+        kg = self._ctx(name)[1]
+        fact_ids = self._trash_fact_ids(kg, entries) if kg is not None else []
+        why = {"reason": reason, "facts_deleted": len(fact_ids)}
+        ids = self._purge_trash(gov, trash, entries, why)
+        n_facts = 0
+        if ids and fact_ids and kg is not None:
+            n_facts = kg.delete_ids(fact_ids)
+            kg.compact()
+        return ids, n_facts
 
     def _policy_change(self, gov: VaultGovernance, op: str, item: dict) -> None:
         gov.require("admin", op)

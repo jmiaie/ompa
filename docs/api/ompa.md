@@ -113,6 +113,19 @@ ao.update_brain("north-star", "Build the best agent memory layer")
 note = ao.get_brain_note("north-star")
 ```
 
+## Delete, restore and the trash
+
+```python
+r = ao.delete_note("work/old-plan.md")      # moves it to .palace/trash/ (write)
+# {"success": True, "vault": "shared", "path": "...", "trash_id": "t-1a2b3c4d", "facts_retracted": 4}
+ao.list_trash()                             # newest first (read)
+ao.restore_note(r["trash_id"])              # back where it was, re-indexed (write)
+ao.empty_trash(dry_run=True)                # deletes for good; legal holds kept (admin)
+```
+
+`delete_note` and `restore_note` take `vault="shared" | "personal"` in dual-vault
+mode. See [Delete, restore and the trash](../guides/delete-and-trash.md).
+
 ## Palace
 
 ```python

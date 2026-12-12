@@ -40,7 +40,7 @@ ompa/
 ├── audit.py             # Hash-chained audit log, Merkle checkpoints, signing, bundles
 ├── governance.py        # ACL, retention, legal hold, forget(), as_of views
 ├── provenance.py        # Citations for search / KG results
-├── mcp_server.py        # MCP protocol server (25 tools)
+├── mcp_server.py        # MCP protocol server (28 tools)
 ├── config.py            # Dual-vault configuration
 └── cli.py               # typer CLI (40 commands)
 ```
