@@ -949,6 +949,7 @@ def plan_forget(gov: VaultGovernance, subject: str, roots=()) -> dict:
     rx = subject_regex(subject)
     prefixes = _root_prefixes([gov.vault_path, *roots])
     delete, redact, rename, scrub, unchanged = [], [], [], [], set()
+    rename_text: list[Path] = []  # renamed notes whose text is redacted too
     for p in _iter_text_files(gov.vault_path):
         rel = gov.rel(p)
         try:
@@ -961,6 +962,8 @@ def plan_forget(gov: VaultGovernance, subject: str, roots=()) -> dict:
                 continue
             if _path_hit(rx, rel):
                 rename.append(p)
+                if _redact_file_text(p, rel, text, rx, prefixes) != text:
+                    rename_text.append(p)
             elif _redact_file_text(p, rel, text, rx, prefixes) != text:
                 redact.append(p)
             else:
@@ -980,9 +983,65 @@ def plan_forget(gov: VaultGovernance, subject: str, roots=()) -> dict:
         "delete": delete,
         "redact": redact,
         "rename": rename,
+        "rename_text": rename_text,
         "scrub": scrub,
         "protected_matches": protected,
     }
+
+
+def _plan_counts(plan: dict) -> dict[str, int]:
+    """The file counts of a forget receipt, the same for a dry run and a real one.
+
+    ``delete``, ``redact`` and ``rename`` split the notes forget touches into
+    three groups that do not overlap: notes named after the subject (deleted),
+    notes kept at their path whose text is redacted, and notes whose path
+    holds the subject (moved to a redacted path, their text redacted too).
+    ``scrub`` counts other text files whose text is redacted (palace.json,
+    session logs).  ``text_redacted`` counts every note whose text has the
+    subject replaced, kept in place or renamed: ``redact`` plus the renamed
+    notes whose text also mentioned it.
+    """
+    counts = {k: len(plan[k]) for k in ("delete", "redact", "rename", "scrub")}
+    counts["text_redacted"] = len(plan["redact"]) + len(plan["rename_text"])
+    return counts
+
+
+def _removed_paths(gov: VaultGovernance, plan: dict) -> list[Path]:
+    """The notes whose old path forget removes (deleted or renamed), as index keys."""
+    return [gov.vault_path / gov.rel(p) for p in plan["delete"] + plan["rename"]]
+
+
+def _kg_targets(
+    kg, rx: re.Pattern, vault: Path, removed: list[Path]
+) -> tuple[list[str], list[str]]:
+    """What forget deletes from a knowledge graph: (fact ids, entity names).
+
+    A fact goes when the subject is in its subject, its object or the path of
+    its source note, or when its source note is deleted or renamed
+    (``removed``).  Entity names that mention the subject are passed to
+    :meth:`KnowledgeGraph.delete_entities`, which keeps a row that a remaining
+    fact still names.  No remaining fact can name one (such a fact mentions
+    the subject, so it is deleted first), so every row listed goes: a dry run
+    reports ``len(names)`` as ``entities_deleted``.  Reads only.
+    """
+    with kg._conn() as conn:
+        rows = conn.execute("SELECT id, subject, object, source_file FROM triples").fetchall()
+        names = [r[0] for r in conn.execute("SELECT name FROM entities")]
+    ids = [
+        r["id"]
+        for r in rows
+        if rx.search(r["subject"])
+        or rx.search(r["object"])
+        or _path_hit(rx, r["source_file"] or "", vault, resolve=True)
+    ]
+    removed_strs = {_resolved(p) for p in removed}
+    have = set(ids)
+    ids += [
+        r["id"]
+        for r in rows
+        if r["source_file"] and r["id"] not in have and _resolved(r["source_file"]) in removed_strs
+    ]
+    return ids, [n for n in names if rx.search(n)]
 
 
 def forget_vault(
@@ -1009,22 +1068,30 @@ def forget_vault(
         gov.log_durable("forget.blocked", {"subject_commitment": commitment, "hold": hold["id"]})
         raise LegalHoldError(f"erasure blocked by legal hold {hold['id']}")
 
-    counts = {k: len(plan[k]) for k in ("delete", "redact", "rename", "scrub")}
-    if dry_run:
-        return {
-            "vault": gov.name,
-            "dry_run": True,
-            **counts,
-            "protected_matches": plan["protected_matches"],
-        }
-
+    counts = _plan_counts(plan)
     vault = gov.vault_path
+    removed = _removed_paths(gov, plan)
+    if dry_run:
+        # The same planning functions as the real run below, read-only, so the
+        # two receipts report the same numbers (see tests/test_forget_receipts.py).
+        receipt: dict[str, Any] = {"vault": gov.name, "dry_run": True}
+        if gov.audit is not None:
+            receipt["redacted_entries"] = len(gov.audit.find(_body_mentions(rx, vault)))
+        fact_ids, entity_names = _kg_targets(kg, rx, vault, removed) if kg is not None else ([], [])
+        receipt.update(
+            {
+                **counts,
+                "facts_deleted": len(fact_ids),
+                "entities_deleted": len(entity_names),
+                "protected_matches": plan["protected_matches"],
+            }
+        )
+        return receipt
+
     key = lambda p: vault / gov.rel(p)  # noqa: E731 - index key form
     reindex: list[Path] = []
-    removed: list[Path] = []
     # 1. files
     for p in plan["delete"]:
-        removed.append(key(p))
         p.unlink()
     for p in plan["redact"] + plan["scrub"]:
         text = p.read_text(encoding="utf-8")
@@ -1037,7 +1104,6 @@ def forget_vault(
         new = _free_path(vault / _redact_path(gov.rel(p), rx))
         new.parent.mkdir(parents=True, exist_ok=True)
         text = _redact_file_text(p, gov.rel(p), p.read_text(encoding="utf-8"), rx, prefixes)
-        removed.append(key(p))
         p.unlink()
         new.write_text(text, encoding="utf-8")
         reindex.append(new)
@@ -1082,30 +1148,13 @@ def forget_vault(
     # 3. knowledge graph
     facts_deleted = entities_deleted = 0
     if kg is not None:
-        with kg._conn() as conn:
-            rows = conn.execute("SELECT id, subject, object, source_file FROM triples").fetchall()
-            names = [r[0] for r in conn.execute("SELECT name FROM entities")]
-        ids = [
-            r["id"]
-            for r in rows
-            if rx.search(r["subject"])
-            or rx.search(r["object"])
-            or _path_hit(rx, r["source_file"] or "", vault, resolve=True)
-        ]
-        removed_strs = {_resolved(p) for p in removed}
-        have = set(ids)
-        ids += [
-            r["id"]
-            for r in rows
-            if r["source_file"]
-            and r["id"] not in have
-            and _resolved(r["source_file"]) in removed_strs
-        ]
+        # Selected when the deletion runs, so a fact added since a dry run is erased too.
+        ids, entity_names = _kg_targets(kg, rx, vault, removed)
         facts_deleted = kg.delete_ids(ids)
-        entities_deleted = kg.delete_entities([n for n in names if rx.search(n)])
+        entities_deleted = kg.delete_entities(entity_names)
 
     # 4. audit chain: redact matching bodies + tombstone, then re-record new state
-    receipt: dict[str, Any] = {"vault": gov.name}
+    receipt = {"vault": gov.name, "dry_run": False}
     if gov.audit is not None:
         audit = gov.audit
         with audit.transaction():
