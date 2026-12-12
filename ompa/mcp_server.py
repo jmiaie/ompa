@@ -535,389 +535,655 @@ def ao_init(vault_path: str = ".") -> dict:
 # Tool Definitions
 # ---------------------------------------------------------------------------
 
-# Shared schema for the optional per-call vault override.  It carries no
-# ``default``: when the argument is omitted the server uses $OMPA_VAULT_PATH,
-# so advertising "." made schema-filling clients and models send the working
-# directory, which the server then refuses.
-_VAULT_PATH = {
-    "type": "string",
-    "description": "Another vault to use for this call. Omit to use the server's vault.",
-}
+# Descriptions say what the call returns, when to use it, and which sibling
+# tool to use instead.  Every property has a description and a type, and the
+# same default the handler applies, except vault_path.  That property has no
+# default: advertising "." made schema-filling clients and small models send
+# the working directory, which the server refuses unless it was started there.
+# The core profile omits vault_path from the listed schema.  It is still
+# accepted on every tool.  Tool names and required property names match the
+# handlers above; unknown properties are still ignored at call time.
+
+
+def _prop(type_: str, description: str, **extra) -> dict:
+    prop = {"type": type_, "description": description}
+    prop.update(extra)
+    return prop
+
+
+def _vault_path() -> dict:
+    return _prop(
+        "string",
+        "Another vault for this call. Omit it to use the server's vault "
+        "($OMPA_VAULT_PATH, or the working directory when that is unset). "
+        "A path outside that vault and $OMPA_VAULT_ROOTS is rejected, as is "
+        "a path containing '..' or a filesystem root.",
+    )
+
+
+def _date(description: str) -> dict:
+    return _prop("string", description, format="date")
+
+
+def _bool(description: str, default: bool) -> dict:
+    return _prop("boolean", description, default=default)
+
+
+def _int(description: str, default: int, minimum: int, maximum: int) -> dict:
+    return _prop("integer", description, default=default, minimum=minimum, maximum=maximum)
+
+
+def _time_expand() -> dict:
+    return _bool(
+        "When true, parse dates in the query ('in March', 'before March', 'last week') "
+        "into ranking boosts. Off unless set. $OMPA_TIME_EXPAND=1 turns it on for every call.",
+        False,
+    )
+
+
+def _reference_date() -> dict:
+    return _date(
+        "YYYY-MM-DD that relative dates in the query are resolved against. "
+        "Omit to use today. Ignored unless time_expand is true."
+    )
+
+
+def _event_anchors() -> dict:
+    return _bool(
+        "When true together with time_expand, resolve 'before <event>' against the "
+        "earliest dated note that matches the event. Off unless set.",
+        False,
+    )
+
 
 TOOLS = {
     "ao_session_start": {
-        "description": "Start a session. Loads vault context (~2K tokens): file listing, North Star goals, active work, palace wings, KG stats.",
+        "description": (
+            "Load session context (about 2K tokens): file listing, North Star, active work, "
+            "palace wings, and knowledge-graph counts. Call it once at the start of a "
+            "conversation. For counts only use ao_status; to find notes use ao_search or "
+            "ao_retrieve. When the knowledge graph has no facts yet, this call fills it from "
+            "the notes; a later call leaves those facts in place. Returns success, output, "
+            "and tokens."
+        ),
         "input_schema": {
             "type": "object",
-            "properties": {
-                "vault_path": _VAULT_PATH,
-            },
+            "properties": {"vault_path": _vault_path()},
         },
     },
     "ao_classify": {
-        "description": "Classify a user message into one of 15 types (DECISION, INCIDENT, WIN, etc.) with routing hints.",
+        "description": (
+            "Label one message with a message type, confidence, suggested action, and routing "
+            "hints. Use it to see where a message would be filed before saving it. It does not "
+            "write a note; to store the message use ao_write, which picks the folder itself "
+            "when file_path is omitted. Returns message_type, confidence, action, and "
+            "routing_hints."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "message": {
-                    "type": "string",
-                    "description": "The message to classify.",
-                },
-                "vault_path": _VAULT_PATH,
+                "message": _prop("string", "The user message to classify. It is not stored."),
+                "vault_path": _vault_path(),
             },
             "required": ["message"],
         },
     },
     "ao_search": {
-        "description": "Search the vault with hybrid semantic + keyword search. Returns scored results with excerpts.",
+        "description": (
+            "Rank vault notes for a query and return each hit's path, excerpt, score, 1-based "
+            "rank, match type, and citation. Use it to see what matches. To read note text use "
+            "ao_retrieve; for a named entity's stored facts use ao_kg_query. No hits adds hint "
+            "(the vault is empty, or nothing matched). Keyword search always runs; semantic "
+            "ranking is included when an embedding backend is installed."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "Search query."},
-                "vault_path": _VAULT_PATH,
-                "limit": {"type": "integer", "default": 5},
-                "time_expand": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Parse dates in the query (in March, before March, last week) "
-                    "into ranking boosts. Off by default.",
-                },
-                "reference_date": {
-                    "type": "string",
-                    "description": "YYYY-MM-DD the query's relative dates are resolved against.",
-                },
-                "event_anchors": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "With time_expand, resolve 'before <event>' against dated notes.",
-                },
+                "query": _prop("string", "Words or phrase to match against vault notes."),
+                "vault_path": _vault_path(),
+                "limit": _int(
+                    "Maximum hits to return. Values above 100 are capped at 100; "
+                    "0 returns no hits.",
+                    default=5,
+                    minimum=0,
+                    maximum=100,
+                ),
+                "time_expand": _time_expand(),
+                "reference_date": _reference_date(),
+                "event_anchors": _event_anchors(),
             },
             "required": ["query"],
         },
     },
     "ao_retrieve": {
-        "description": "Retrieve then read. Searches the vault and returns a bounded slice of "
-        "each hit (default 3 hits, 1500 characters each, 4000 total) so the agent can read "
-        "the memory without pulling the whole note. time_expand is off unless set.",
+        "description": (
+            "Search, then return a slice of each hit's note body with YAML frontmatter "
+            "removed (path, score, type, date, text, truncated, citation). Use it when the "
+            "reply must quote a note. For a ranked excerpt list use ao_search; for an entity's "
+            "facts use ao_kg_query. No hits adds hint. truncated is true when text was cut to "
+            "fit the character budget."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "Search query."},
-                "vault_path": _VAULT_PATH,
-                "limit": {
-                    "type": "integer",
-                    "default": 3,
-                    "description": "Hits to read, at most 5.",
-                },
-                "max_chars": {
-                    "type": "integer",
-                    "default": 1500,
-                    "description": "Characters of body per hit, at most 4000.",
-                },
-                "budget_chars": {
-                    "type": "integer",
-                    "default": 4000,
-                    "description": "Characters across all hits, at most 12000.",
-                },
-                "time_expand": {"type": "boolean", "default": False},
-                "reference_date": {"type": "string"},
-                "event_anchors": {"type": "boolean", "default": False},
+                "query": _prop("string", "Words or phrase to search for before reading hits."),
+                "vault_path": _vault_path(),
+                "limit": _int(
+                    "How many hits to read. Values above 5 are treated as 5; values below 1 "
+                    "are treated as 1.",
+                    default=3,
+                    minimum=1,
+                    maximum=5,
+                ),
+                "max_chars": _int(
+                    "Maximum characters of note body per hit, after frontmatter is removed. "
+                    "Values above 4000 are treated as 4000.",
+                    default=1500,
+                    minimum=1,
+                    maximum=4000,
+                ),
+                "budget_chars": _int(
+                    "Maximum characters of note body across all hits in this call. "
+                    "Values above 12000 are treated as 12000. Later hits are dropped once "
+                    "the budget is spent.",
+                    default=4000,
+                    minimum=1,
+                    maximum=12000,
+                ),
+                "time_expand": _time_expand(),
+                "reference_date": _reference_date(),
+                "event_anchors": _event_anchors(),
             },
             "required": ["query"],
         },
     },
     "ao_kg_query": {
-        "description": "Query the knowledge graph for all facts about an entity. Supports temporal queries with as_of date.",
+        "description": (
+            "Return knowledge-graph facts about one entity (subject, predicate, object, "
+            "valid_from, valid_to, citation). Use it for a named person, project, or note. "
+            "To read the note that stated a fact use ao_retrieve; to replay what the audit "
+            "log knew at a past transaction time use ao_as_of. An unknown entity returns "
+            "facts: []."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "entity": {"type": "string", "description": "Entity name to query."},
-                "as_of": {
-                    "type": "string",
-                    "description": "Historical date (YYYY-MM-DD).",
-                },
-                "include_superseded": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Also return closed intervals, each flagged superseded.",
-                },
-                "vault_path": _VAULT_PATH,
+                "entity": _prop(
+                    "string",
+                    "Entity name to look up, matched as stored (for example a person, "
+                    "project, or note title).",
+                ),
+                "as_of": _date(
+                    "YYYY-MM-DD. Return facts valid on this date. Omit for facts valid today. "
+                    "Ignored when include_superseded is true."
+                ),
+                "include_superseded": _bool(
+                    "When true, return every interval, including closed ones with "
+                    "superseded: true, and ignore as_of. When false, closed intervals are "
+                    "omitted and the superseded field is absent.",
+                    False,
+                ),
+                "vault_path": _vault_path(),
             },
             "required": ["entity"],
         },
     },
     "ao_kg_add": {
-        "description": "Add a fact (triple) to the knowledge graph. Subject-predicate-object with optional validity window.",
+        "description": (
+            "Record one subject-predicate-object fact in the knowledge graph. Use it for a "
+            "single fact the user just stated. To extract facts from notes already in the "
+            "vault use ao_kg_populate. An overlapping open fact merges; with valid_from "
+            "omitted, a later day opens another interval. With supersede true, other "
+            "current values of that subject and predicate are "
+            "closed (ao_kg_query can still show them). Returns success and added; when "
+            "supersede ran, also superseded."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "subject": {"type": "string", "description": "Subject entity."},
-                "predicate": {"type": "string", "description": "Relationship verb."},
-                "object": {"type": "string", "description": "Object entity."},
-                "valid_from": {
-                    "type": "string",
-                    "description": "Start date (YYYY-MM-DD).",
-                },
-                "source": {
-                    "type": "string",
-                    "description": "Source file or drawer reference.",
-                },
-                "supersede": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Close other open values of this subject and predicate.",
-                },
-                "vault_path": _VAULT_PATH,
+                "subject": _prop("string", "Entity the fact is about, for example 'Kai'."),
+                "predicate": _prop(
+                    "string",
+                    "Relationship verb, for example 'works_on' or 'decided'.",
+                ),
+                "object": _prop("string", "The other entity or value, for example 'Orion'."),
+                "valid_from": _date(
+                    "First day the fact is valid (YYYY-MM-DD). Omit to start today. "
+                    "The same subject, predicate, object, and open interval merge; a later "
+                    "day opens a new interval."
+                ),
+                "source": _prop(
+                    "string",
+                    "Optional note path or drawer the fact came from. Stored on the fact; "
+                    "it does not have to exist.",
+                ),
+                "supersede": _bool(
+                    "When true, close this subject's other current values of the same "
+                    "predicate (valid_to is the day before valid_from). When false, those "
+                    "values stay current beside the new one.",
+                    False,
+                ),
+                "vault_path": _vault_path(),
             },
             "required": ["subject", "predicate", "object"],
         },
     },
     "ao_kg_stats": {
-        "description": "Get knowledge graph statistics.",
+        "description": (
+            "Return knowledge-graph counts only: entity_count, triple_count, current_facts, "
+            "expired_facts, oldest_fact, and newest_fact. Use it to see whether the graph "
+            "has data. For vault and palace counts together use ao_status; for the facts "
+            "themselves use ao_kg_query."
+        ),
         "input_schema": {
             "type": "object",
-            "properties": {
-                "vault_path": _VAULT_PATH,
-            },
+            "properties": {"vault_path": _vault_path()},
         },
     },
     "ao_palace_wings": {
-        "description": "List all palace wings (top-level memory categories).",
+        "description": (
+            "List palace wings (name, type, keywords), the top-level memory categories. "
+            "Use it to see which wings exist. For the rooms inside one wing use "
+            "ao_palace_rooms. An empty palace returns wings: []."
+        ),
         "input_schema": {
             "type": "object",
-            "properties": {
-                "vault_path": _VAULT_PATH,
-            },
+            "properties": {"vault_path": _vault_path()},
         },
     },
     "ao_palace_rooms": {
-        "description": "List rooms in a palace wing.",
+        "description": (
+            "List room names in one palace wing. Use it after ao_palace_wings, once the "
+            "wing name is known. An unknown wing returns rooms: [] and does not create the "
+            "wing. To connect two wings use ao_palace_tunnel."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "wing": {"type": "string", "description": "Wing name."},
-                "vault_path": _VAULT_PATH,
+                "wing": _prop("string", "Wing name, as returned by ao_palace_wings."),
+                "vault_path": _vault_path(),
             },
             "required": ["wing"],
         },
     },
     "ao_palace_tunnel": {
-        "description": "Create a tunnel (cross-wing connection) between two wings via a shared room.",
+        "description": (
+            "Link two palace wings through one shared room name. Use it when two wings are "
+            "about the same topic. The same wing_a, wing_b, and room a second time do nothing. It "
+            "does not move or rewrite notes; to file a note use ao_write. Returns success "
+            "and tunnel."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "wing_a": {"type": "string"},
-                "wing_b": {"type": "string"},
-                "room": {"type": "string"},
-                "vault_path": _VAULT_PATH,
+                "wing_a": _prop("string", "Name of the first wing to connect."),
+                "wing_b": _prop("string", "Name of the second wing to connect."),
+                "room": _prop(
+                    "string",
+                    "Room name the tunnel passes through. Omit to use 'shared'.",
+                    default="shared",
+                ),
+                "vault_path": _vault_path(),
             },
             "required": ["wing_a", "wing_b"],
         },
     },
     "ao_validate": {
-        "description": "Validate a markdown file for frontmatter (date, description, tags) and wikilinks.",
+        "description": (
+            "Check one markdown note for YAML frontmatter (date, description, tags) and, "
+            "on notes longer than 300 characters, at least one wikilink. Returns valid and "
+            "warnings. Use it before trusting a note's metadata. It does not edit the note. "
+            "For vault-wide counts use ao_status; for notes nothing links to use ao_orphans. "
+            "A missing file or a path outside the vault returns valid: false."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "file_path": {
-                    "type": "string",
-                    "description": "Path to the file to validate.",
-                },
-                "vault_path": _VAULT_PATH,
+                "file_path": _prop(
+                    "string",
+                    "Note path relative to the vault, or an absolute path inside the vault.",
+                ),
+                "vault_path": _vault_path(),
             },
             "required": ["file_path"],
         },
     },
     "ao_wrap_up": {
-        "description": "Run session wrap-up: orphan check, North Star check, KG stats.",
+        "description": (
+            "Return the end-of-session checklist: orphan count, whether North Star exists, "
+            "and knowledge-graph counts. Call it when the conversation is finished. The "
+            "opening context is ao_session_start. This call does not file a summary note. "
+            "Returns success and output."
+        ),
         "input_schema": {
             "type": "object",
-            "properties": {
-                "vault_path": _VAULT_PATH,
-            },
+            "properties": {"vault_path": _vault_path()},
         },
     },
     "ao_status": {
-        "description": "Get full status: vault stats, palace stats, KG stats.",
+        "description": (
+            "Return three count blocks: vault (notes, orphans, folders, brain notes), palace "
+            "(wings, rooms, drawers, tunnels), and kg (the ao_kg_stats fields). Use it for a "
+            "health check. For the session narrative use ao_session_start; for one entity's "
+            "facts use ao_kg_query."
+        ),
         "input_schema": {
             "type": "object",
-            "properties": {
-                "vault_path": _VAULT_PATH,
-            },
+            "properties": {"vault_path": _vault_path()},
         },
     },
     "ao_orphans": {
-        "description": "Find orphan notes (notes with no wikilinks pointing to them).",
+        "description": (
+            "Find notes that no other note links to with a wikilink. Returns orphan_count "
+            "for every orphan and orphans with at most 20 paths. Use it to find notes that "
+            "following links will not reach. To check one note's frontmatter use ao_validate. "
+            "The list is truncated; the count is not."
+        ),
         "input_schema": {
             "type": "object",
-            "properties": {
-                "vault_path": _VAULT_PATH,
-            },
+            "properties": {"vault_path": _vault_path()},
         },
     },
     "ao_kg_populate": {
-        "description": "Populate the knowledge graph from all vault notes. Extracts wikilinks, tags, folder structure, and dates into triples.",
+        "description": (
+            "Scan vault notes and record wikilinks, tags, folders, and dates as "
+            "knowledge-graph facts, closing facts a note no longer states. Use it after "
+            "notes changed and the graph should catch up. For one hand-entered fact use "
+            "ao_kg_add; to rebuild the palace and the search index as well use ao_sync. "
+            "Returns triples_added, total_entities, and total_facts. Running it again on "
+            "unchanged notes leaves current facts as they are."
+        ),
         "input_schema": {
             "type": "object",
-            "properties": {
-                "vault_path": _VAULT_PATH,
-            },
+            "properties": {"vault_path": _vault_path()},
         },
     },
     "ao_sync": {
-        "description": "Full sync: rebuild knowledge graph, palace metadata, and search index from vault notes.",
+        "description": (
+            "Rebuild the knowledge graph, the palace, and the search index from the notes "
+            "already in the vault. Use it when those indexes are stale. For facts only, use "
+            "ao_kg_populate. It does not copy notes to git, rsync, or S3; that is the ompa "
+            "sync command. Rebuilding a wing replaces that wing's rooms, then links the "
+            "notes that are there now, so a "
+            "second call on the same notes ends in the same palace. Returns kg_triples, "
+            "palace_wings, and indexed_files."
+        ),
         "input_schema": {
             "type": "object",
-            "properties": {
-                "vault_path": _VAULT_PATH,
-            },
+            "properties": {"vault_path": _vault_path()},
         },
     },
     "ao_write": {
-        "description": "Write content to the appropriate vault. Auto-classifies in dual-vault mode (shared vs personal).",
+        "description": (
+            "Save a markdown note into the vault and index it. Use it when the user asks "
+            "to remember something. To copy a note between a personal vault and a shared "
+            "vault use ao_export or ao_import. Omit file_path to let the classifier pick "
+            "the folder (text it cannot place goes to brain/, never thinking/). An existing "
+            "file_path is replaced, and frontmatter fields this call does not set are kept. "
+            "A path that is not a .md file outside hidden folders returns an error and "
+            "writes nothing. Returns vault, path, and classified_as."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "content": {"type": "string", "description": "Note content."},
-                "vault": {
-                    "type": "string",
-                    "description": "Target vault: shared or personal.",
-                },
-                "tags": {
-                    "type": "string",
-                    "description": "Comma-separated tags.",
-                },
-                "file_path": {
-                    "type": "string",
-                    "description": "Target file path.",
-                },
-                "vault_path": _VAULT_PATH,
-                "shared_vault_path": {
-                    "type": "string",
-                    "description": "Shared vault path (for dual mode).",
-                },
-                "personal_vault_path": {
-                    "type": "string",
-                    "description": "Personal vault path (for dual mode).",
-                },
+                "content": _prop(
+                    "string",
+                    "Markdown body to store. The classifier reads it when file_path or "
+                    "vault is omitted.",
+                ),
+                "vault": _prop(
+                    "string",
+                    "Which vault to write in a dual-vault setup: 'shared' or 'personal'. "
+                    "Omit to let the content classifier choose. Ignored when only one vault "
+                    "is configured.",
+                    enum=["shared", "personal"],
+                ),
+                "tags": _prop(
+                    "string",
+                    "Comma-separated tags stored in frontmatter. Omit to keep an existing "
+                    "note's tags; pass an empty string to clear them.",
+                ),
+                "file_path": _prop(
+                    "string",
+                    "Vault-relative note path to create or replace. Must end in .md and must "
+                    "not enter a hidden folder (a name starting with '.'). Omit to choose a "
+                    "new path from the text.",
+                ),
+                "vault_path": _vault_path(),
+                "shared_vault_path": _prop(
+                    "string",
+                    "Shared vault directory for a dual-vault write. Must be the server's "
+                    "default vault or a directory under $OMPA_VAULT_ROOTS. '~' is expanded.",
+                ),
+                "personal_vault_path": _prop(
+                    "string",
+                    "Personal vault directory for a dual-vault write. Same path rules as "
+                    "shared_vault_path. '~' is expanded.",
+                ),
             },
             "required": ["content"],
         },
     },
     "ao_export": {
-        "description": "Export a note from personal vault to shared vault. Sanitizes credentials by default.",
+        "description": (
+            "Copy one note from the personal vault to the same relative path in the shared "
+            "vault. Use it to publish a personal note to the team vault. The reverse copy "
+            "is ao_import. In strict isolation, confirm true (the default) returns a preview "
+            "and does not write; call again with confirm false to write. sanitize true "
+            "redacts credentials. A setup that is not dual-vault returns success: false. "
+            "A note of the same name in the shared vault is replaced."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "note_path": {
-                    "type": "string",
-                    "description": "Path relative to personal vault.",
-                },
-                "confirm": {"type": "boolean", "default": True},
-                "sanitize": {"type": "boolean", "default": True},
-                "shared_vault_path": {"type": "string"},
-                "personal_vault_path": {"type": "string"},
+                "note_path": _prop(
+                    "string",
+                    "Path of the note relative to the personal vault root. The same relative "
+                    "path is used in the shared vault.",
+                ),
+                "confirm": _bool(
+                    "In strict isolation, true returns a preview and does not write; false "
+                    "writes the note. Outside strict isolation the note is written either way.",
+                    True,
+                ),
+                "sanitize": _bool(
+                    "When true, redact credential-shaped text and private markers before the "
+                    "note is written to the shared vault.",
+                    True,
+                ),
+                "shared_vault_path": _prop(
+                    "string",
+                    "Shared (team) vault directory. Must be the server's default vault or a "
+                    "directory under $OMPA_VAULT_ROOTS. '~' is expanded.",
+                ),
+                "personal_vault_path": _prop(
+                    "string",
+                    "Personal vault directory the note is read from. Same path rules as "
+                    "shared_vault_path. '~' is expanded.",
+                ),
             },
-            "required": [
-                "note_path",
-                "shared_vault_path",
-                "personal_vault_path",
-            ],
+            "required": ["note_path", "shared_vault_path", "personal_vault_path"],
         },
     },
     "ao_import": {
-        "description": "Import a note from shared vault to personal vault.",
+        "description": (
+            "Copy one note from the shared vault into the personal vault at the same "
+            "relative path. Use it to pull a team note into the private vault. The reverse "
+            "copy is ao_export. link_back true appends a wikilink to the shared original. "
+            "An existing personal note at that path is replaced. A setup that is not "
+            "dual-vault returns success: false. Returns success, source, and target."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "note_path": {
-                    "type": "string",
-                    "description": "Path relative to shared vault.",
-                },
-                "link_back": {"type": "boolean", "default": True},
-                "shared_vault_path": {"type": "string"},
-                "personal_vault_path": {"type": "string"},
+                "note_path": _prop(
+                    "string",
+                    "Path of the note relative to the shared vault root. The same relative "
+                    "path is written in the personal vault.",
+                ),
+                "link_back": _bool(
+                    "When true, append a wikilink pointing at the shared original onto the "
+                    "imported note.",
+                    True,
+                ),
+                "shared_vault_path": _prop(
+                    "string",
+                    "Shared vault directory the note is read from. Must be the server's "
+                    "default vault or a directory under $OMPA_VAULT_ROOTS. '~' is expanded.",
+                ),
+                "personal_vault_path": _prop(
+                    "string",
+                    "Personal vault directory the note is written to. Same path rules as "
+                    "shared_vault_path. '~' is expanded.",
+                ),
             },
-            "required": [
-                "note_path",
-                "shared_vault_path",
-                "personal_vault_path",
-            ],
+            "required": ["note_path", "shared_vault_path", "personal_vault_path"],
         },
     },
     "ao_audit_verify": {
-        "description": "Verify the tamper-evident audit log: hash chain, Merkle checkpoints, "
-        "head, signatures (with key_path) and note drift. Detects edits, deletions, "
-        "reorders, insertions and truncation.",
+        "description": (
+            "Check the audit hash chain and whether note files still match what was logged. "
+            "Use it after a suspected edit, deletion, reorder, or truncation, and before "
+            "trusting ao_as_of. To read the entries use ao_audit_export; to copy the latest "
+            "hash out of the vault use ao_audit_head. Returns ok plus a per-vault report. "
+            "A vault with no audit log reports enabled: false and does not fail ok by itself."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": _VAULT_PATH,
-                "key_path": {"type": "string", "description": "Public/HMAC key file"},
+                "vault_path": _vault_path(),
+                "key_path": _prop(
+                    "string",
+                    "Optional PEM public key or HMAC key file. When set, signatures on the "
+                    "chain are checked. Omit to verify hashes and note drift only.",
+                ),
             },
         },
     },
     "ao_audit_head": {
-        "description": "Current audit chain head {seq, hash}; store it outside the vault "
-        "as an anchor.",
+        "description": (
+            "Return the current audit-chain head as seq, hash, and ts, or {} when the vault "
+            "has no audit log. Use it to store an anchor outside the vault. To test that "
+            "the chain still matches later history use ao_audit_verify. It does not return "
+            "the entries; that is ao_audit_export."
+        ),
         "input_schema": {
             "type": "object",
-            "properties": {"vault_path": _VAULT_PATH},
+            "properties": {"vault_path": _vault_path()},
         },
     },
     "ao_audit_export": {
-        "description": "Export an evidence bundle (JSON) of audit entries start..end.",
+        "description": (
+            "Return a JSON evidence bundle of audit entries from start through end. Use it "
+            "to hand a reviewer a slice of the log. To check integrity use ao_audit_verify; "
+            "for only the latest hash use ao_audit_head. A missing end is capped at 10000 "
+            "entries from start. Does not modify notes or facts. A vault with audit off "
+            "returns an error."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": _VAULT_PATH,
-                "start": {"type": "integer", "default": 1},
-                "end": {"type": "integer"},
+                "vault_path": _vault_path(),
+                "start": _prop(
+                    "integer",
+                    "First audit sequence number to include. 1 is the oldest entry.",
+                    default=1,
+                    minimum=1,
+                ),
+                "end": _prop(
+                    "integer",
+                    "Last sequence number to include. Omit to take at most 10000 entries "
+                    "starting at start. A span longer than 10000 entries is truncated.",
+                    minimum=1,
+                ),
             },
         },
     },
     "ao_forget": {
-        "description": "Right to erasure (admin): delete/redact a subject from notes, "
-        "facts, indexes and audit bodies, keeping a tombstone. dry_run defaults to true.",
+        "description": (
+            "Erase one subject from notes, facts, indexes, and audit bodies, leaving a "
+            "tombstone receipt. Use it only for a right-to-erasure request, not to edit a "
+            "note (that is ao_write). dry_run true, the default, reports what would change "
+            "and writes nothing; pass false to erase. Erasure needs admin permission and "
+            "is blocked by a legal hold. Returns receipts, one per vault."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "subject": {"type": "string"},
-                "aliases": {"type": "array", "items": {"type": "string"}},
-                "dry_run": {"type": "boolean", "default": True},
-                "vault_path": _VAULT_PATH,
+                "subject": _prop(
+                    "string",
+                    "Name to erase. Matched whole-word and case-insensitive, including note "
+                    "titles and fact subjects. It must contain a letter or a digit and at "
+                    "least 2 characters, not counting spaces, '-' and '_'. A subject that "
+                    "does not is refused and nothing is changed.",
+                ),
+                "aliases": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": (
+                        "Extra names erased in the same call, each under the same rules as "
+                        "subject. Omit to erase subject only. A value that is not text is refused."
+                    ),
+                },
+                "dry_run": _bool(
+                    "When true, return the deletion plan and change nothing. When false, "
+                    "perform the erasure and append a tombstone.",
+                    True,
+                ),
+                "vault_path": _vault_path(),
             },
             "required": ["subject"],
         },
     },
     "ao_as_of": {
-        "description": "Point-in-time view: facts known about an entity at time `when` "
-        "(ISO 8601, UTC if no offset), replayed from the audit log.",
+        "description": (
+            "Replay the audit log and return what was known about an entity at transaction "
+            "time when: stats for the graph at that time, and facts with subject, predicate, "
+            "object, and citation. Use it for a point-in-time question that must follow the "
+            "log. For the knowledge graph's own validity windows use ao_kg_query with as_of. "
+            "The vault needs an audit log; without one the call returns an error."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "when": {"type": "string"},
-                "entity": {"type": "string"},
-                "valid_at": {"type": "string", "description": "Valid-time date"},
-                "vault_path": _VAULT_PATH,
+                "when": _prop(
+                    "string",
+                    "Transaction time to replay up to, ISO 8601. A value with no timezone "
+                    "offset is treated as UTC.",
+                ),
+                "entity": _prop(
+                    "string",
+                    "Entity whose facts are returned from the replayed graph.",
+                ),
+                "valid_at": _date(
+                    "Optional valid-time date (YYYY-MM-DD). When set, only facts valid on "
+                    "this date are returned from the replay. Omit for every fact known at when."
+                ),
+                "vault_path": _vault_path(),
             },
             "required": ["when", "entity"],
         },
     },
     "ao_init": {
-        "description": "Initialize a new vault + palace structure with folders and brain notes.",
+        "description": (
+            "Create the vault folder tree (brain, work, org, perf, and the standard "
+            "subfolders) when those folders are missing. Use it on a new directory before "
+            "the first ao_write. Existing notes are left in place, and calling it again "
+            "does not remove them. To rebuild indexes from notes already there use ao_sync. "
+            "Returns success, the absolute path initialized, notes, and brain_notes."
+        ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "vault_path": {
-                    "type": "string",
-                    "description": "Folder to initialize as a vault. Omit to use the server's vault.",
-                },
+                "vault_path": _prop(
+                    "string",
+                    "Folder to initialize as a vault. Omit to use the server's vault. "
+                    "A path outside that vault and $OMPA_VAULT_ROOTS is rejected.",
+                ),
             },
         },
     },
 }
-
 
 # ---------------------------------------------------------------------------
 # Tool profiles
@@ -969,32 +1235,40 @@ NOT_READ_ONLY = frozenset({"ao_session_start"})
 # indexes and does not push anywhere.
 OPEN_WORLD_TOOLS: frozenset = frozenset()
 
+# Same arguments are not safe to retry as a no-op: ao_write replaces a note,
+# ao_export and ao_import replace the copy in the other vault, ao_kg_add can
+# open a new interval when valid_from is omitted (it defaults to today), and
+# ao_forget erases.  Every other tool converges: a second call leaves notes
+# and current facts as the first call left them.  ao_audit_export appends an
+# audit row but does not change notes or facts, same as its readOnlyHint.
+NOT_IDEMPOTENT = frozenset({"ao_write", "ao_export", "ao_import", "ao_kg_add", "ao_forget"})
+
 _TITLES = {
-    "ao_session_start": "Start session",
-    "ao_classify": "Classify message",
-    "ao_search": "Search vault",
+    "ao_session_start": "Start a memory session",
+    "ao_classify": "Classify a user message",
+    "ao_search": "Search the vault",
     "ao_retrieve": "Search and read notes",
-    "ao_kg_query": "Query knowledge graph",
-    "ao_kg_add": "Add fact",
-    "ao_kg_stats": "Knowledge graph stats",
-    "ao_kg_populate": "Populate knowledge graph",
-    "ao_palace_wings": "List palace wings",
-    "ao_palace_rooms": "List palace rooms",
-    "ao_palace_tunnel": "Create palace tunnel",
-    "ao_validate": "Validate note",
-    "ao_wrap_up": "Wrap up session",
-    "ao_status": "Vault status",
+    "ao_kg_query": "Query the knowledge graph",
+    "ao_kg_add": "Add a knowledge-graph fact",
+    "ao_kg_stats": "Knowledge graph statistics",
+    "ao_kg_populate": "Populate the knowledge graph",
+    "ao_palace_wings": "List all palace wings",
+    "ao_palace_rooms": "List rooms in a palace wing",
+    "ao_palace_tunnel": "Create a palace tunnel",
+    "ao_validate": "Validate a vault note",
+    "ao_wrap_up": "Wrap up the session",
+    "ao_status": "Vault health status",
     "ao_orphans": "Find orphan notes",
-    "ao_sync": "Rebuild indexes",
-    "ao_write": "Write note",
-    "ao_export": "Export note to shared vault",
-    "ao_import": "Import note to personal vault",
-    "ao_init": "Initialize vault",
-    "ao_audit_verify": "Verify audit chain",
-    "ao_audit_head": "Audit chain head",
+    "ao_sync": "Rebuild vault indexes",
+    "ao_write": "Write a vault note",
+    "ao_export": "Export a note to the shared vault",
+    "ao_import": "Import a note to the personal vault",
+    "ao_init": "Initialize a vault",
+    "ao_audit_verify": "Verify the audit chain",
+    "ao_audit_head": "Read the audit chain head",
     "ao_audit_export": "Export audit evidence",
-    "ao_forget": "Forget subject",
-    "ao_as_of": "Facts as of a time",
+    "ao_forget": "Forget a subject",
+    "ao_as_of": "Facts known at a time",
 }
 
 
@@ -1004,12 +1278,14 @@ def tool_annotations(name: str) -> dict:
     ``read`` tools are read-only, except those in :data:`NOT_READ_ONLY`.  A
     read-only tool may build or refresh the search index, and ao_audit_export
     records the export in the audit chain, but none changes a note or a fact.
+    ``idempotentHint`` is false only for :data:`NOT_IDEMPOTENT`.
     """
     read_only = TOOL_PERMS[name] == "read" and name not in NOT_READ_ONLY
     return {
         "title": _TITLES[name],
         "readOnlyHint": read_only,
         "destructiveHint": (not read_only) and name in DESTRUCTIVE_TOOLS,
+        "idempotentHint": name not in NOT_IDEMPOTENT,
         "openWorldHint": name in OPEN_WORLD_TOOLS,
     }
 
@@ -1066,8 +1342,9 @@ def handle_list_tools(profile: str | None = None):
             schema.get("properties", {}).pop("vault_path", None)
         schema.setdefault("properties", {})["principal"] = {
             "type": "string",
-            "description": "User/agent id to act as (ACL + audit actor); ignored "
-            "if the server pins $OMPA_PRINCIPAL",
+            "description": "User or agent id for the ACL check and the audit actor. "
+            "When $OMPA_PRINCIPAL is set, this value must match it or be omitted; "
+            "a different id is rejected.",
         }
         tools.append(
             {

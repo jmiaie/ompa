@@ -1,0 +1,11 @@
+--- a/locus/mcp/tools.py	2026-12-11 23:17:54.000000000 +0000
++++ b/locus/mcp/tools.py	2026-12-12 01:35:14.675523678 +0000
+@@ -300,7 +300,7 @@
+     # Corpus management
+     # ------------------------------------------------------------------
+     "locus_status": {
+-        "description": "Full status: corpus, KG, bulletin, budget, resolver.",
++        "description": "Status of the store: how many documents and chunks are indexed, plus knowledge-graph, bulletin, budget and resolver counts. Takes no arguments.",
+         "input_schema": {
+             "type": "object",
+             "properties": {"store_path": _STORE_PATH},
