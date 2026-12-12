@@ -13,10 +13,11 @@ d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442).
 queries, a 0.15 similarity floor on semantic hits, de-duplication of hits from the same note, and
 excerpts without frontmatter. This run checks that none of them cost recall on a public benchmark.
 
-**Result: no regression in hybrid search, the mode OMPA uses when semantic-lite is installed.**
+**Result: no measurable regression in hybrid search, the mode OMPA uses when semantic-lite is installed.**
 Every hybrid metric is within 0.005 of the 2026-12-11 run and no paired difference is
 significant. Keyword-only gained 2 questions at R@5. Semantic-only lost a little nDCG@10 because
-the new floor drops some low-scoring relevant notes; hybrid gets them back from the keyword side.
+the new floor drops some low-scoring relevant notes. In hybrid search the changes cancel out:
+5 relevant notes left the top 10, all from ranks 7 to 10, and 5 others entered it.
 
 ## Retrieval
 
@@ -42,14 +43,16 @@ Full metrics, by question type, are in `analyze__fastembed_minilm.json`.
 Bold = the 95% CI excludes 0.
 
 - **Hybrid:** the lists changed on 397 questions, mostly below the first relevant note. 23
-  questions got a better nDCG@10 and 16 a worse one; the net is zero.
+  questions got a better nDCG@10 and 16 a worse one; the net is zero. 5 relevant notes left the
+  top 10, all from ranks 7 to 10, and 5 others entered it.
 - **Keyword:** the stopword filter changed 59 lists and helped 3 questions, hurting none.
 - **Semantic-only:** results now stop at the 0.15 similarity floor, so lists average 7.9 notes
   instead of 10 (232 of 470 still return 10). On 12 questions a relevant note moved or dropped,
   mostly a second or third answer note in multi-session questions; on 1 question
   (a96c20ee) the only answer note, at rank 3, fell under the floor. That is the price of #59
-  returning nothing for unrelated queries instead of 10 weak matches. Hybrid is unaffected
-  because the keyword half still finds those notes.
+  returning nothing for unrelated queries instead of 10 weak matches. Of the 7 relevant notes
+  that left semantic-only top-10 lists, hybrid search still ranks 3 in its top 10, 3 were not in
+  its top 10 before either, and 1 (question gpt4_372c3eed, hybrid rank 7) left it.
 
 Hybrid minus keyword, both after #59: nDCG@10 **+0.0171 [+0.0059, +0.0282]**, other metrics not
 significant, the same picture as on 2026-12-11 (+0.0175).
