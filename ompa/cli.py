@@ -73,6 +73,25 @@ def init(
 
 
 @app.command()
+def demo(
+    dir: Path = typer.Option(
+        Path("ompa-demo"),
+        "--dir",
+        help="Folder to create for the demo vault (default ./ompa-demo).",
+    ),
+    reset: bool = typer.Option(
+        False,
+        "--reset",
+        help="Rebuild a folder left by an earlier run. Deletes the notes in it.",
+    ),
+):
+    """Try OMPA on a throwaway vault: four worked examples, nothing leaves your machine."""
+    from ompa.demo import run_cli
+
+    raise typer.Exit(run_cli(dir, reset=reset))
+
+
+@app.command()
 def status(
     vault_path: Path = Path("."),
 ):
@@ -854,8 +873,14 @@ def forget(
     principal: str | None = typer.Option(None, help=_PRINCIPAL_HELP),
 ):
     """Right to erasure: delete/redact SUBJECT everywhere, keep a tombstone in the chain."""
-    ao = _gov_ompa(vault_path, principal)
+    from ompa.governance import _subjects
+
     subjects = [subject, *(alias or [])]
+    try:
+        _subjects(subjects)
+    except ValueError as e:
+        raise typer.BadParameter(str(e), param_hint="SUBJECT / --alias") from None
+    ao = _gov_ompa(vault_path, principal)
     if not dry_run and not yes:
         plan = ao.forget(subjects, dry_run=True)
         _dump(plan)
@@ -926,7 +951,12 @@ def hold_add(
     principal: str | None = typer.Option(None, help=_PRINCIPAL_HELP),
 ):
     """Place a legal hold."""
-    _dump(_gov_ompa(vault_path, principal).add_legal_hold(value, kind=kind, reason=reason))
+    ao = _gov_ompa(vault_path, principal)
+    try:
+        hold = ao.add_legal_hold(value, kind=kind, reason=reason)
+    except ValueError as e:
+        raise typer.BadParameter(str(e), param_hint="VALUE") from None
+    _dump(hold)
 
 
 @hold_app.command("release")

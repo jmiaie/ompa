@@ -96,6 +96,8 @@ README_PAGES = (
     "docs/features.md",
     "docs/benchmarks.md",
     "docs/guides/mcp.md",
+    "docs/guides/demo.md",
+    "docs/api/cli.md",
 )
 
 

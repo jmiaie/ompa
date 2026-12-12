@@ -41,11 +41,23 @@ from .vault import Note, Vault, _safe_resolve, is_excluded, walk_notes
 logger = logging.getLogger(__name__)
 
 
+def _index_root(vault_path: Path | str) -> Path:
+    """The one spelling of a vault root that search-index keys are built from.
+
+    ``Vault`` resolves its path and search checks the vault from there, so a
+    note is indexed under its resolved absolute path.  Whatever else walks the
+    vault for an index has to start from the same spelling: a vault opened as
+    "." or "./vault" is the same vault, and a second spelling is a second copy
+    of every note in the index.
+    """
+    return Path(vault_path).resolve()
+
+
 def _index_key(vault_path: Path, note_path: Path) -> Path:
-    """Path form used as the semantic-index key (matches ``vault_path.rglob``)."""
-    vault_path = Path(vault_path)
+    """Path form used as the search-index key (matches a walk of ``_index_root``)."""
+    root = _index_root(vault_path)
     try:
-        return vault_path / Path(note_path).resolve().relative_to(vault_path.resolve())
+        return root / Path(note_path).resolve().relative_to(root)
     except ValueError:
         return Path(note_path)
 
@@ -357,7 +369,7 @@ class Ompa:
             keyword_index=keyword,
         )
         if not index.load_index():
-            count = index.index_vault(root)
+            count = index.index_vault(_index_root(root))
             if count > 0:
                 index.save_index()
         if cache is not None:
@@ -1027,12 +1039,17 @@ class Ompa:
         Returns the number of notes indexed.
         """
         self.gov.require("write", "rebuild_index")
-        keyword_count = self.keyword.index_vault(self.vault_path)
+        # Not ``self.vault_path``: that is the path as the caller gave it.  A
+        # vault opened by a relative path was indexed here under relative
+        # paths, and the next search added every note again under its
+        # absolute path.
+        root = self.vault.vault_path
+        keyword_count = self.keyword.index_vault(root)
         semantic = self.semantic  # access property once; narrows Optional
         if semantic is None:
             return keyword_count
         semantic.clear()
-        count = semantic.index_vault(self.vault_path)
+        count = semantic.index_vault(root)
         semantic.save_index()
         return count or keyword_count
 

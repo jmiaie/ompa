@@ -74,6 +74,8 @@ for r in ao.search('Postgres sessions'):
 
 That prints the note path, `keyword`, and `line 7`. Without the semantic extra, search is keyword-only (BM25).
 
+**Want a guided tour first?** `ompa demo` builds a throwaway vault in `./ompa-demo` and walks through four examples: remembering a decision and finding it later with a line citation, facts that change over time, noticing a note that was edited behind the agent's back, and forgetting a person on request. The command was added after 1.3.0; until the next release is on PyPI, run it with `uvx --from git+https://github.com/jmiaie/ompa ompa demo`. Guide: [four worked examples](https://github.com/jmiaie/ompa/blob/main/docs/guides/demo.md). Or try the same examples in a browser, with nothing to install: [OMPA demo on Hugging Face](https://huggingface.co/spaces/jmiaie/ompa-demo).
+
 `ompa` is the CLI and `ompa-mcp` is the MCP server. Both names arrived in release 1.3.0. On 1.2.1 and earlier the same commands are `ao` and `ao-mcp`, which keep working. From 1.3.0, every one of these commands accepts `--version`.
 
 Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`. For the same model without PyTorch (203 MB installed instead of 5.6 GB), install `"ompa[semantic-lite]"` and pass `semantic_backend="lite"` or set `OMPA_SEMANTIC_BACKEND=lite`; see [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
@@ -155,6 +157,8 @@ These forms were checked against each vendor's documentation on 2026-12-11. If a
 </details>
 
 **Tool profile.** The server lists a `core` set of 8 memory tools by default (`ao_session_start`, `ao_search`, `ao_retrieve`, `ao_write`, `ao_kg_query`, `ao_kg_add`, `ao_status`, `ao_forget`). Add `--profile full`, or set `OMPA_MCP_PROFILE=full`, for every tool. See [MCP server](#mcp-server-25-tools).
+
+**Local models.** llama.cpp, LM Studio, Jan, Open WebUI and Ollama: setup, what was run and how small models did with the core tools are in the [local models guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/local-models.md). On 1.3.0, start the server from inside the vault folder; that page explains why, and the next release does not need it.
 
 **Which folders the server opens.** Only `OMPA_VAULT_PATH` (the working directory when that is unset) and directories listed in `OMPA_VAULT_ROOTS`. A `vault_path` outside those is refused. Upgrading from a release that accepted any client path: [changelog](https://github.com/jmiaie/ompa/blob/main/CHANGELOG.md) and [MCP guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md).
 

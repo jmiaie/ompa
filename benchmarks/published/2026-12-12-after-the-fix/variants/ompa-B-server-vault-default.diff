@@ -1,0 +1,14 @@
+--- a/ompa/mcp_server.py	2026-12-11 23:17:56.000000000 +0000
++++ b/ompa/mcp_server.py	2026-12-12 03:53:11.828370078 +0000
+@@ -1059,7 +1059,10 @@
+     for name in names:
+         spec = TOOLS[name]
+         schema = json.loads(json.dumps(spec["input_schema"]))
+-        if profile == "core":
++        if os.environ.get("OMPA_MCP_LIST_VAULT_PATH"):  # test build: list vault_path with the server's own vault as default
++            if "vault_path" in schema.get("properties", {}):
++                schema["properties"]["vault_path"] = {"type": "string", "default": os.path.abspath(default_vault_path())}
++        elif profile == "core":
+             # The core profile serves the configured vault.  Listing the
+             # per-call override invited small models to fill it in (usually
+             # with "."), which the server then refuses.  Still accepted.

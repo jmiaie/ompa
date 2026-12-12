@@ -6,7 +6,7 @@ Both libraries are by Micap AI. They share a local-first stance (SQLite, no requ
 
 - **Use Locus** when you have documents (notes, specs, code, RFIs) and you need retrieval you can explain.
 - **Use OMPA** when an AI agent needs a citable memory that survives sessions: a markdown vault, a palace, and an optional audit trail.
-- **Use both** when an agent must remember decisions and search a document corpus. [Cortex](https://github.com/jmiaie/cortex-core) sits in front and routes. CognitionOS is a private, compliance-oriented layer on top and is not a public install.
+- **Use both** when an agent must remember decisions and search a document corpus. [Cortex](https://github.com/jmiaie/cortex-core) sits in front and routes.
 
 ## Side by side
 

@@ -536,9 +536,13 @@ def ao_init(vault_path: str = ".") -> dict:
 # ---------------------------------------------------------------------------
 
 # Descriptions say what the call returns, when to use it, and which sibling
-# tool to use instead.  Every property has a description, type, and the same
-# default the handler applies.  Tool names and required property names match
-# the handlers above; unknown properties are still ignored at call time.
+# tool to use instead.  Every property has a description and a type, and the
+# same default the handler applies, except vault_path.  That property has no
+# default: advertising "." made schema-filling clients and small models send
+# the working directory, which the server refuses unless it was started there.
+# The core profile omits vault_path from the listed schema.  It is still
+# accepted on every tool.  Tool names and required property names match the
+# handlers above; unknown properties are still ignored at call time.
 
 
 def _prop(type_: str, description: str, **extra) -> dict:
@@ -550,10 +554,10 @@ def _prop(type_: str, description: str, **extra) -> dict:
 def _vault_path() -> dict:
     return _prop(
         "string",
-        "Vault directory. When omitted, the server uses $OMPA_VAULT_PATH, or '.' "
-        "(its working directory). Must be that vault or a directory under "
-        "$OMPA_VAULT_ROOTS; '..' and a filesystem root are rejected.",
-        default=".",
+        "Another vault for this call. Omit it to use the server's vault "
+        "($OMPA_VAULT_PATH, or the working directory when that is unset). "
+        "A path outside that vault and $OMPA_VAULT_ROOTS is rejected, as is "
+        "a path containing '..' or a filesystem root.",
     )
 
 
@@ -1109,13 +1113,16 @@ TOOLS = {
                 "subject": _prop(
                     "string",
                     "Name to erase. Matched whole-word and case-insensitive, including note "
-                    "titles and fact subjects.",
+                    "titles and fact subjects. It must contain a letter or a digit and at "
+                    "least 2 characters, not counting spaces, '-' and '_'. A subject that "
+                    "does not is refused and nothing is changed.",
                 ),
                 "aliases": {
                     "type": "array",
                     "items": {"type": "string"},
                     "description": (
-                        "Extra names erased in the same call. Omit to erase subject only."
+                        "Extra names erased in the same call, each under the same rules as "
+                        "subject. Omit to erase subject only. A value that is not text is refused."
                     ),
                 },
                 "dry_run": _bool(
@@ -1167,7 +1174,13 @@ TOOLS = {
         ),
         "input_schema": {
             "type": "object",
-            "properties": {"vault_path": _vault_path()},
+            "properties": {
+                "vault_path": _prop(
+                    "string",
+                    "Folder to initialize as a vault. Omit to use the server's vault. "
+                    "A path outside that vault and $OMPA_VAULT_ROOTS is rejected.",
+                ),
+            },
         },
     },
 }
@@ -1322,6 +1335,11 @@ def handle_list_tools(profile: str | None = None):
     for name in names:
         spec = TOOLS[name]
         schema = json.loads(json.dumps(spec["input_schema"]))
+        if profile == "core":
+            # The core profile serves the configured vault.  Listing the
+            # per-call override invited small models to fill it in (usually
+            # with "."), which the server then refuses.  Still accepted.
+            schema.get("properties", {}).pop("vault_path", None)
         schema.setdefault("properties", {})["principal"] = {
             "type": "string",
             "description": "User or agent id for the ACL check and the audit actor. "
