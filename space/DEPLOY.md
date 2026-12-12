@@ -42,12 +42,12 @@ pytest ../tests/test_space.py                      # the page's handlers, withou
 
 ## Updating a published Space
 
-Upload the changed files to the Space again; it rebuilds by itself. To pick up new OMPA code without changing a file, use "Factory rebuild" in the Space's settings. To go back, restore the earlier files from the Space's own history (a Space is a git repository). A rebuild or restart removes every visitor's sandbox.
+Upload the changed files to the Space again; it rebuilds by itself. A rebuild after a change to `app.py` alone may keep the OMPA it installed before. To make the Space install newer OMPA code, upload `requirements.txt` with `@main` replaced by the commit you tested (for example `@a06e6a7`), or use "Factory rebuild" in the Space's settings. With a commit in that line you also know which code the Space runs. To go back, restore the earlier files from the Space's own history (a Space is a git repository). A rebuild or restart removes every visitor's sandbox.
 
 Keep a note here of where the Space lives and what it runs:
 
 - Published at: https://huggingface.co/spaces/jmiaie/ompa-demo (public since 2026-12-12 UTC, free CPU basic hardware)
-- Last deployed: 2026-12-11 UTC, with `app.py` as in this folder and the package installed from `main` at `409019e`
+- What is live: the Space's Files tab shows its `app.py` and its `requirements.txt`. First deployed 2026-12-11 UTC.
 
 ## If the page comes up blank
 
@@ -67,4 +67,4 @@ Change `sdk_version` in `README.md` and the version in the `space` job of `.gith
 
 ## What was and was not tested
 
-Tested on a development machine on 2026-12-11 with Gradio 6.33.0: the page starts; every handler returns the expected results; and two clients connected to the running server got separate sandboxes (a note written by one was not found by the other). On the Space on 2026-12-11: the build ran, the page loaded in a desktop browser and the sample search returned the decision note with its line and a matching audit check. Not tested: tabs 2 to 4 and two visitors at once on the Space itself, the look on a phone screen, behavior under many simultaneous visitors, and whether the free tier's memory and disk hold 150 sandboxes at once (each is a few small files and an SQLite database).
+Tested on a development machine on 2026-12-11 with Gradio 6.33.0: the page starts; every handler returns the expected results; and two clients connected to the running server got separate sandboxes (a note written by one was not found by the other). On the Space on 2026-12-11: the build ran, the page loaded in a desktop browser and the sample search returned the decision note with its line and a matching audit check. On the public Space on 2026-12-12, without a sign-in: a note added on tab 1 was found by a search; tabs 2, 3 and 4 gave the results that `docs/guides/demo.md` describes; a second visit after an erasure got a fresh sandbox in which the erased name was still present; and at 500 pixels wide the page reflowed and the tabs that did not fit moved behind a button at the end of the tab row. Not tested: two visitors at the same moment on the Space itself, a real phone, behavior under many simultaneous visitors, and whether the free tier's memory and disk hold 150 sandboxes at once (each is a few small files and an SQLite database).

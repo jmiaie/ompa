@@ -348,7 +348,7 @@ def _audit_text(ao) -> str:
     drift = ", ".join(f"`{p}`" for p in s["drift"]) or "none"
     seen = {True: "yes", False: "**no**", None: "note not found"}[s["search_matches_audit"]]
     return (
-        f"Audit log intact: {'yes' if s['chain_ok'] else 'NO'} ({s['entries']} entries)\n\n"
+        f"Audit log intact (chain OK): {'yes' if s['chain_ok'] else 'NO'} ({s['entries']} entries)\n\n"
         f"Notes changed outside OMPA: {drift}\n\n"
         f"A search for the decision returns:\n\n{_quote(s['search_text'] or '(not found)')}\n\n"
         f"Matches the audit log: {seen}"
@@ -424,7 +424,8 @@ INTRO = """
 
 [OMPA](https://github.com/jmiaie/ompa) gives an AI agent a memory made of plain Markdown notes, a
 graph of dated facts and an audit log. This page runs OMPA on a small sandbox so you can try the
-four things below without installing anything. No model is called.
+four things below without installing anything. No model is called. Each numbered tab is one
+example. On a narrow screen the tabs that do not fit are behind the button at the end of the tab row.
 
 **Your sandbox is private and temporary.** It starts with five sample memories about a made-up
 team. Other visitors cannot see it. It is deleted about 30 minutes after you last use it, or at
