@@ -1017,8 +1017,8 @@ def shortcut(monkeypatch):
     taken = []
     real = KeywordIndex._ranked_by_rare_words
 
-    def counted(self, conn, words, fts_q, limit):
-        ranked = real(self, conn, words, fts_q, limit)
+    def counted(self, conn, words, fts_q, limit, need=None):
+        ranked = real(self, conn, words, fts_q, limit, need)
         if ranked is not None:
             taken.append(fts_q)
         return ranked
@@ -1134,10 +1134,15 @@ def test_the_shortcut_stands_aside_when_it_cannot_be_exact(tmp_path, shortcut, m
     assert not answered()
     monkeypatch.setattr(keyword_module, "_COMMON_WORD_BOUND", 1e-6 * 2.2)
     assert answered()
-    # fewer rows match a rare word than were asked for
+    # fewer rows match a rare word than were asked for (term1 and term2 are
+    # common words that are not stopwords, so rows matching only them count)
     before = len(shortcut.answered)
-    fast, slow = _both_ways(index, shortcut, "the of only5 and", 5)
+    fast, slow = _both_ways(index, shortcut, "term1 term2 only5", 5)
     assert fast == slow and len(fast) == 5 and len(shortcut.answered) == before
+    # rows that match nothing but stopwords are not results (2026-12-11 smoke test)
+    fast, slow = _both_ways(index, shortcut, "the of only5 and", 5)
+    assert fast == slow and 0 < len(fast) < 5
+    assert all("only5" in Path(path).read_text(encoding="utf-8") for path, *_ in fast)
     # nothing but common words, nothing but rare ones, a single word
     for other in ("the of and", "term10 term12", "the"):
         before = len(shortcut.answered)

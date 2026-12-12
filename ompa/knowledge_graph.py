@@ -19,11 +19,13 @@ import logging
 import re
 import sqlite3
 import threading
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from ompa._sqlite import enable_wal
 
@@ -81,6 +83,36 @@ _TRIPLE_COLS = (
 )
 
 
+DATE_FORMAT_HINT = "YYYY-MM-DD, for example 2026-12-11"
+_ISO_DAY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def check_date(value, name: str) -> str | None:
+    """``value`` as a "YYYY-MM-DD" string, or None when it is None or empty.
+
+    Valid time is stored as text and compared as text, so only this one form
+    orders correctly.  Anything else ("next Tuesday", "12/11/2026",
+    "2026-12-11T10:00") used to be stored as given; such a fact then matched
+    no ``as_of`` date and never appeared in a query.  A ``date`` (or
+    ``datetime``) object is accepted and stored as its day.
+
+    Raises :class:`ValueError` naming ``name`` and the expected form.
+    """
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, str) and _ISO_DAY_RE.fullmatch(value):
+        try:
+            date.fromisoformat(value)
+            return value
+        except ValueError:
+            pass
+    raise ValueError(f"{name} must be a date in the form {DATE_FORMAT_HINT}; got {value!r}")
+
+
 def _row_to_triple(row: sqlite3.Row) -> Triple:
     """Convert a SQLite Row to a Triple dataclass."""
     keys = row.keys()
@@ -121,6 +153,13 @@ class KnowledgeGraph:
         self.audit = None
         self.guard = None
         self.agent: str | None = None
+        # Optional: callable(subject, object) that raises when a legal hold
+        # covers the fact (wired by Ompa).  Consulted before supersede removes
+        # a value replaced on its first day; see _close_competing.
+        self.hold_check: Callable[[str, str], None] | None = None
+        # What the last add_triple(supersede=True) closed: {"closed": [(object,
+        # ended)], "replaced": [object]}.  Read by the MCP tool for its reply.
+        self.last_supersede: dict = {"closed": [], "replaced": []}
         self._init_db()
 
     def _get_connection(self) -> sqlite3.Connection:
@@ -251,8 +290,9 @@ class KnowledgeGraph:
         Args:
             name: Entity name
             as_of: YYYY-MM-DD date for historical query. Defaults to today.
+                Any other form raises :class:`ValueError`.
         """
-        as_of = as_of or self._now()
+        as_of = check_date(as_of, "as_of") or self._now()
 
         # Filter in SQL for performance
         query = (
@@ -267,6 +307,65 @@ class KnowledgeGraph:
             rows = conn.execute(query, (name, name, as_of, as_of)).fetchall()
 
         return [_row_to_triple(row) for row in rows]
+
+    def has_entity_facts(self, name: str) -> bool:
+        """True if any fact, current or closed, names ``name`` exactly."""
+        self._check("read")
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM triples WHERE subject = ? OR object = ? LIMIT 1", (name, name)
+            ).fetchone()
+        return row is not None
+
+    def _names_with_facts(self, keep) -> list[str]:
+        """Entity names, in name order, that pass ``keep`` and appear in a fact."""
+        self._check("read")
+        out: list[str] = []
+        with self._conn() as conn:
+            for (name,) in conn.execute("SELECT name FROM entities ORDER BY name"):
+                if (
+                    keep(name)
+                    and conn.execute(
+                        "SELECT 1 FROM triples WHERE subject = ? OR object = ? LIMIT 1",
+                        (name, name),
+                    ).fetchone()
+                ):
+                    out.append(name)
+        return out
+
+    def names_ignoring_case(self, name: str) -> list[str]:
+        """Stored entity names equal to ``name`` apart from letter case."""
+        want = name.casefold()
+        return self._names_with_facts(lambda n: n.casefold() == want)
+
+    def names_containing(self, text: str, limit: int = 5) -> list[str]:
+        """Up to ``limit`` entity names that contain ``text`` (letter case ignored).
+
+        Best first: names where ``text`` is a whole word ("Project Falcon"
+        for "falcon"), then names where a word starts with it, then any other
+        containing name; shorter names first within each.  A query of one or
+        two characters only matches at the start of a word, because as a bare
+        substring it is in almost every name ("a" in "brain").
+        """
+        want = text.casefold().strip()
+        if not want:
+            return []
+        word = re.compile(r"(?<!\w)" + re.escape(want) + r"(?!\w)")
+        start = re.compile(r"(?<!\w)" + re.escape(want))
+
+        def rank(name: str) -> int | None:
+            folded = name.casefold()
+            if word.search(folded):
+                return 0
+            if start.search(folded):
+                return 1
+            if len(want) >= 3 and want in folded:
+                return 2
+            return None
+
+        found = self._names_with_facts(lambda n: rank(n) is not None)
+        found.sort(key=lambda n: (rank(n), len(n), n))
+        return found[: max(0, limit)]
 
     def query_relation(self, subject: str, predicate: str) -> list[Triple]:
         """Query all triples matching a specific subject+predicate."""
@@ -310,15 +409,16 @@ class KnowledgeGraph:
         subject: str,
         predicate: str,
         object: str,
-        valid_from: str = None,
-        valid_to: str = None,
+        valid_from: str | None = None,
+        valid_to: str | None = None,
         confidence: float = 1.0,
-        source: str = None,
+        source: str | None = None,
         source_line: int | None = None,
         source_sha256: str | None = None,
         agent: str | None = None,
         recorded_at: str | None = None,
         supersede: bool | str = False,
+        validate: bool = True,
     ) -> str:
         """
         Add a fact triple to the knowledge graph.
@@ -340,6 +440,13 @@ class KnowledgeGraph:
                 open fact with the same subject and predicate and a different
                 object (``valid_to`` = the day before ``valid_from``). Off by
                 default, so two current values of one predicate still coexist.
+                A value that started on the same day as this one has no day
+                left to be valid on; it is removed instead of being closed
+                with an end before its start (see :meth:`_close_competing`).
+            validate: check that ``valid_from`` and ``valid_to`` are
+                "YYYY-MM-DD" dates and raise :class:`ValueError` otherwise.
+                Only replay of audit entries written before dates were checked
+                turns it off.
 
         Returns ``"add"`` (new interval) or ``"merge"`` (merged into an
         overlapping interval).  With auditing enabled the mutation is appended
@@ -347,6 +454,9 @@ class KnowledgeGraph:
         are logged as ``fact.invalidate``.
         """
         self._check("write")
+        if validate:
+            valid_from = check_date(valid_from, "valid_from")
+            valid_to = check_date(valid_to, "valid_to")
         valid_from = valid_from or self._now()
         agent = agent or self.agent
         if isinstance(supersede, str):
@@ -354,6 +464,7 @@ class KnowledgeGraph:
         else:
             do_supersede = bool(supersede)
         closed: list[tuple[str, str]] = []
+        replaced: list[tuple[str, str]] = []
         subject_id = self._entity_id(subject)
         object_id = self._entity_id(object)
         interval_id = self._interval_id(subject, predicate, object, valid_from)
@@ -425,7 +536,13 @@ class KnowledgeGraph:
                     )
                 outcome = "merge"
             if do_supersede and valid_to is None:
-                closed = self._close_competing(conn, subject, predicate, object, valid_from)
+                closed, replaced = self._close_competing(
+                    conn, subject, predicate, object, valid_from
+                )
+        self.last_supersede = {
+            "closed": list(closed),
+            "replaced": [old_object for old_object, _ in replaced],
+        }
         if self.audit is not None:
             self._log(
                 "fact." + outcome,
@@ -454,6 +571,20 @@ class KnowledgeGraph:
                         "by": object,
                     },
                 )
+            for old_object, row_id in replaced:
+                # Replayed by PointInTimeView as a delete of that row.
+                self._log(
+                    "fact.delete",
+                    {
+                        "ids": [row_id],
+                        "s": subject,
+                        "p": predicate,
+                        "o": old_object,
+                        "count": 1,
+                        "reason": "superseded on its first day",
+                        "by": object,
+                    },
+                )
         return outcome
 
     def _close_competing(
@@ -463,26 +594,51 @@ class KnowledgeGraph:
         predicate: str,
         obj: str,
         valid_from: str,
-    ) -> list[tuple[str, str]]:
+    ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
         """Close open facts with the same subject and predicate but another object.
 
-        Only facts that started on or before ``valid_from`` are closed, so a
-        back-dated assertion does not erase a later one. Returns ``(object, ended)``.
+        Only facts that started on or before ``valid_from`` are touched, so a
+        back-dated assertion does not erase a later one.
+
+        Intervals are inclusive days.  A fact that started before
+        ``valid_from`` ends on the day before it, as in 1.3.0.  A fact that
+        started on ``valid_from`` itself has no day left: 1.3.0 gave it
+        ``valid_to`` = the day before its own ``valid_from`` (for example
+        2026-12-11 to 2026-12-10), an interval that ends before it starts.
+        Closing it on its start day instead would make both values valid on
+        that day, so a default query (as of today) after a same-day
+        correction would still list the old value as current.  So the
+        replaced value's row is removed: it was valid on no date, every
+        ``as_of`` query already left it out, and the audit chain (when on)
+        keeps the assertion and records the removal as ``fact.delete``.
+        A legal hold on the fact refuses the removal (``hold_check``).
+
+        Returns ``(closed, replaced)``: ``[(object, ended)]`` and
+        ``[(object, row id)]``.
         """
         try:
             ended = (date.fromisoformat(valid_from[:10]) - timedelta(days=1)).isoformat()
         except ValueError:
-            return []
+            return [], []
         rows = conn.execute(
-            """SELECT id, object FROM triples
+            """SELECT id, object, valid_from FROM triples
                WHERE subject = ? AND predicate = ? AND object != ?
                  AND valid_to IS NULL
                  AND (valid_from IS NULL OR valid_from <= ?)""",
             (subject, predicate, obj, valid_from),
         ).fetchall()
+        closed: list[tuple[str, str]] = []
+        replaced: list[tuple[str, str]] = []
         for row in rows:
-            conn.execute("UPDATE triples SET valid_to = ? WHERE id = ?", (ended, row["id"]))
-        return [(row["object"], ended) for row in rows]
+            if row["valid_from"] is not None and row["valid_from"] >= valid_from:
+                if self.hold_check is not None:
+                    self.hold_check(subject, row["object"])
+                conn.execute("DELETE FROM triples WHERE id = ?", (row["id"],))
+                replaced.append((row["object"], row["id"]))
+            else:
+                conn.execute("UPDATE triples SET valid_to = ? WHERE id = ?", (ended, row["id"]))
+                closed.append((row["object"], ended))
+        return closed, replaced
 
     def _upsert_interval(
         self,
@@ -724,7 +880,7 @@ class KnowledgeGraph:
             m = re.search(rf"^{key}\s*:", raw[:body_off], re.MULTILINE)
             return line_at(m.start()) if m else None
 
-        prov = {"source": source, "source_sha256": sha}
+        prov: dict[str, Any] = {"source": source, "source_sha256": sha}
         asserted: set[tuple[str, str]] = set()  # (predicate, object) the note states now
 
         # 1. Wikilinks → links_to triples
@@ -780,11 +936,15 @@ class KnowledgeGraph:
         if date_val:
             date_str = str(date_val)[:10]  # YYYY-MM-DD
             asserted.add(("created_on", date_str))
+            try:
+                day = check_date(date_str, "date")
+            except ValueError:
+                day = None  # a free-text date: the fact still holds, from today
             self.add_triple(
                 note_name,
                 "created_on",
                 date_str,
-                valid_from=date_str,
+                valid_from=day,
                 source_line=fm_line("date"),
                 **prov,
             )

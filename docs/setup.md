@@ -87,6 +87,12 @@ date - including the month name - to the keyword index only. The note file is no
 `retrieve` reads at most 5 hits, 4000 characters each, 12000 in total. The MCP tool is `ao_retrieve`.
 `ao_kg_add(..., supersede=True)` closes other open values of the same subject and predicate.
 `ao_kg_query(..., include_superseded=True)` returns those closed intervals with `superseded: true`.
+Intervals are whole days and include both ends. A closed value ends on the day before the new value
+starts. A value that started on that same day has no day left, so supersede removes it instead of
+storing an end date before its start date; the audit log (when on) keeps the original assertion.
+Dates (`valid_from`, `as_of`, `valid_at`) must be `YYYY-MM-DD`; any other form is an error.
+`ao_kg_query` matches entity names exactly. When no fact names the entity, it tries the name with
+letter case ignored, and otherwise lists up to 5 entity names that contain it as `suggestions`.
 
 **Measured** (LongMemEval-S, n=470, keyword only, flags off vs on; hybrid was not re-run). Default
 keyword top-10 lists are identical to the pre-change run on all 470 questions. R@5 stays **0.970**.
