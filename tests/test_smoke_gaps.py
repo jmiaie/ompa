@@ -308,3 +308,25 @@ def test_auto_names_stay_whole_words_unique_and_inside_the_vault(tmp_path):
     long_word = "x" * 300
     third = ao.write(long_word)
     assert len(third["path"].rsplit("/", 1)[-1]) <= Ompa.AUTO_NAME_CHARS + len(".md")
+
+
+# --------------------------------------------------------------------------
+# 7. ao_retrieve says when it capped a request (OE5)
+# --------------------------------------------------------------------------
+
+
+def test_retrieve_notes_a_capped_limit_or_budget(tmp_path):
+    vault = str(tmp_path / "v")
+    ao = Ompa(vault, enable_semantic=False)
+    for i in range(7):
+        ao.write(f"smoke test note number {i}", file_path=f"work/n{i}.md")
+    got = handle_call_tool(
+        "ao_retrieve", {"vault_path": vault, "query": "smoke test", "limit": 10, "max_chars": 60}
+    )
+    assert len(got["hits"]) == 5
+    assert got["note"].startswith("limit 10 was capped to 5")
+    big = ao.retrieve("smoke test", limit=2, max_chars=9000, budget_chars=50000)
+    assert "max_chars 9000 was capped to 4000" in big["note"]
+    assert "budget_chars 50000 was capped to 12000" in big["note"]
+    assert "raised to 1" in ao.retrieve("smoke test", limit=0)["note"]
+    assert "note" not in ao.retrieve("smoke test", limit=3, max_chars=100)

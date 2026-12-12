@@ -703,7 +703,8 @@ TOOLS = {
             "removed (path, score, type, date, text, truncated, citation). Use it when the "
             "reply must quote a note. For a ranked excerpt list use ao_search; for an entity's "
             "facts use ao_kg_query. No hits adds hint. truncated is true when text was cut to "
-            "fit the character budget."
+            "fit the character budget. A limit or character budget outside the bounds below "
+            "is capped, and note says so."
         ),
         "input_schema": {
             "type": "object",

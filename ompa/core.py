@@ -90,6 +90,12 @@ def _valid_iso(value: str) -> bool:
     return True
 
 
+# Bounds of Ompa.retrieve / ao_retrieve.
+RETRIEVE_MAX_HITS = 5
+RETRIEVE_MAX_CHARS = 4000
+RETRIEVE_MAX_BUDGET = 12000
+
+
 class Ompa:
     """
     Universal agent memory layer.
@@ -823,10 +829,16 @@ class Ompa:
         ``budget_chars`` at most 12000 across the call. The slice is the note
         body with YAML frontmatter removed. Paths outside this instance's
         vaults are skipped.
+
+        When a requested value was outside those bounds, the result has a
+        ``note`` saying what was used instead (1.3.0 applied the caps
+        silently: a request for 10 hits returned 5 with no word why).
         """
-        limit = max(1, min(int(limit), 5))
-        max_chars = max(1, min(int(max_chars), 4000))
-        budget_chars = max(1, min(int(budget_chars), 12000))
+        asked = {"limit": limit, "max_chars": max_chars, "budget_chars": budget_chars}
+        limit = max(1, min(int(limit), RETRIEVE_MAX_HITS))
+        max_chars = max(1, min(int(max_chars), RETRIEVE_MAX_CHARS))
+        budget_chars = max(1, min(int(budget_chars), RETRIEVE_MAX_BUDGET))
+        used = {"limit": limit, "max_chars": max_chars, "budget_chars": budget_chars}
         hits = self.search(query, limit=limit, **search_kwargs)
         remaining = budget_chars
         out = []
@@ -848,12 +860,25 @@ class Ompa:
                     "citation": hit.citation,
                 }
             )
-        return {
+        result = {
             "query": query,
             "hits": out,
             "budget_chars": budget_chars,
             "read_chars": budget_chars - remaining,
         }
+        changed = [
+            f"{key} {asked[key]} was {'capped' if int(asked[key]) > used[key] else 'raised'} "
+            f"to {used[key]}"
+            for key in used
+            if int(asked[key]) != used[key]
+        ]
+        if changed:
+            result["note"] = (
+                "; ".join(changed)
+                + f" (the most is {RETRIEVE_MAX_HITS} hits, {RETRIEVE_MAX_CHARS} characters "
+                f"per hit, {RETRIEVE_MAX_BUDGET} in total)."
+            )
+        return result
 
     def _bounded_note(self, path: str, n: int) -> tuple[str | None, bool, str | None]:
         """``(body slice, truncated, frontmatter date)`` or ``(None, ...)`` if unreadable."""
