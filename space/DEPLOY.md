@@ -42,7 +42,7 @@ pytest ../tests/test_space.py                      # the page's handlers, withou
 
 ## Updating a published Space
 
-Upload the changed files to the Space again; it rebuilds by itself. A rebuild after a change to `app.py` alone may keep the OMPA it installed before. To make the Space install newer OMPA code, upload `requirements.txt` with `@main` replaced by the commit you tested (for example `@a06e6a7`), or use "Factory rebuild" in the Space's settings. With a commit in that line you also know which code the Space runs. To go back, restore the earlier files from the Space's own history (a Space is a git repository). A rebuild or restart removes every visitor's sandbox.
+Upload the changed files to the Space again; it rebuilds by itself. A rebuild after a change to `app.py` alone may keep the OMPA it installed before. To make the Space install a newer OMPA, raise the release in `requirements.txt` (`ompa==<version>`) and upload it; the release must be on PyPI first, or the build fails. To show code that is not released yet, use `ompa @ git+https://github.com/jmiaie/ompa@<commit you tested>` in the Space's copy of that file only. Either way the line says which code the Space runs. To go back, restore the earlier files from the Space's own history (a Space is a git repository). A rebuild or restart removes every visitor's sandbox.
 
 Keep a note here of where the Space lives and what it runs:
 
@@ -59,7 +59,7 @@ Change `sdk_version` in `README.md` and the version in the `space` job of `.gith
 
 ## Keeping it working
 
-- `requirements.txt` installs OMPA from the `main` branch, because `ompa.demo` is newer than release 1.3.0. A rebuild should therefore pick up whatever is on `main` at that moment (not tested), and the page cannot tell you which commit it runs. After the next release, pin it: `ompa==<version>`. `tests/test_demo.py` fails after the version changes until the pre-release wording is gone.
+- `requirements.txt` pins a release (`ompa==1.3.1`, the first one with `ompa.demo`). The first deployment, on 2026-12-11, installed OMPA from the `main` branch because that release was not out yet; the Space keeps running that copy until this folder's `requirements.txt` is uploaded to it. Upload it only after the pinned release is on PyPI. `tests/test_demo.py` fails if a file here goes back to installing from GitHub.
 - `sdk_version` in `README.md` pins Gradio (6.33.0, the version this was tested with). Raise it on purpose, not by accident.
 - `python_version` is set to 3.12; Spaces default to 3.10, which OMPA also supports.
 - The steps are the functions of `ompa.demo`, which `tests/test_demo.py` checks in CI. `tests/test_space.py` checks this page's handlers, including that two sessions get separate sandboxes, that visitor text is shown inert and that the sweep never removes a sandbox in use. It needs Gradio, so the main test jobs skip it and the `space` job in CI runs it.

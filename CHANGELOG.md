@@ -9,21 +9,32 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [1.3.1] - 2026-12-12
+
+Patch release. It fixes the `vault_path` default in the MCP tool list, which made small local models and clients that fill in schema defaults send calls the server refused, and it adds `ompa demo`. Code and vaults from 1.3.0 keep working, and nothing needs to change after an upgrade.
+
+### Upgrade notes
+
+- **The default tool list no longer shows `vault_path`.** With the `core` profile (the default), the 8 listed tools no longer list the optional `vault_path` argument. It is still accepted on every tool and checked as before, and `--profile full` still lists it, now without a default. A client that builds its calls from the listed schema and needs a different vault per call should start the server with `--profile full`.
+
 ### Added
 - **`ompa demo`: a one-command walkthrough on a throwaway vault.** It creates `./ompa-demo`, writes five sample memories about a made-up team (text written for the demo, MIT licensed) and runs four worked examples through the public API: finding a decision in a later session with a line citation, a fact that changes over time (`kg_add(..., supersede=True)` and `kg_query(..., as_of=...)`), a note edited on disk that `audit_verify` reports as drift and whose search citation says `matches_audit: False`, and `forget` on a person with the tombstone that remains. Each example prints the command behind it, and the output ends with what the demo does not show. `--dir PATH` picks the folder. The demo writes only inside that folder and refuses one it did not create; a second run needs `--reset`, which rebuilds the folder and refuses if it holds anything besides the vault. The demo prints a shorter view of each command's result. Search in the demo is keyword-only whatever extras are installed. Guide: `docs/guides/demo.md`. The examples are functions in `ompa/demo.py`, checked by `tests/test_demo.py`.
-
-### Fixed
-- Browser demo (`space/app.py`), wording only: the tamper check line now reads "Audit log intact (chain OK)", so it matches the note under it, and the introduction says where the other tabs are on a narrow screen.
-- MCP: the core tool list no longer lists `vault_path`, and no tool advertises `"."` as its default any more. That default was wrong: when a call leaves `vault_path` out, the server uses `OMPA_VAULT_PATH`. Small local models copied `"."` into their calls, and clients that fill in schema defaults (`mcpo`) always sent it, and the server refused those calls with `Invalid vault_path` unless it had been started inside the vault. The argument is still accepted on every tool and checked as before (an empty value is still refused), and `--profile full` still lists it (without a default). Found by the local models test in `benchmarks/published/2026-12-11-local-models/`; with the README's command, Qwen2.5 3B went from 11 of 24 tasks to 18 of 24 (measured on an earlier build of this fix with the same core tool list).
+- Browser demo: the same four examples run on a public page, the [OMPA demo on Hugging Face](https://huggingface.co/spaces/jmiaie/ompa-demo), where every visitor gets a private sandbox that is deleted after about 30 minutes without use. Its source is in `space/` and is not part of the package; `tests/test_space.py` checks its handlers in a CI job of its own.
 
 ### Changed
 - Docs only. The related-projects tables on the docs home page and on the "OMPA vs raw Obsidian" page list OMPA and Locus, the two projects a reader can install. The "Locus vs OMPA" page and the PRD are worded to match.
 - Docs only. `docs/why-ompa.md` is now a plain "OMPA vs raw Obsidian" page for users: the consulting-leads framing, the engagement table and the upsell line are gone, and it states that OMPA and Locus are MIT licensed and free to use. The README, the docs home page and the docs menu link it as "OMPA vs raw Obsidian".
 - Docs only. The README credits now link MemPalace (github.com/MemPalace/mempalace, Milla Jovovich and Ben Sigman) and obsidian-mind (github.com/breferrari/obsidian-mind, Brenno Ferrari); the earlier links and the MemPalace author were wrong. The "Better ranking" bullet now says that Letta's archival-search API is level with OMPA and that the 30-question comparison has low power. `CLAUDE.md`, `docs/why-ompa.md` and `docs/ompa-vs-locus.md` use the current tool count (25, with 8 listed by default) and the `ompa` / `ompa-mcp` command names from 1.3.0, and the Locus example there uses three notes.
 
+### Fixed
+- Browser demo (`space/app.py`), wording only: the tamper check line now reads "Audit log intact (chain OK)", so it matches the note under it, and the introduction says where the other tabs are on a narrow screen.
+- MCP: the core tool list no longer lists `vault_path`, and no tool advertises `"."` as its default any more. That default was wrong: when a call leaves `vault_path` out, the server uses `OMPA_VAULT_PATH`. Small local models copied `"."` into their calls, and clients that fill in schema defaults (`mcpo`) always sent it, and the server refused those calls with `Invalid vault_path` unless it had been started inside the vault. The argument is still accepted on every tool and checked as before (an empty value is still refused), and `--profile full` still lists it (without a default). Found by the local models test in `benchmarks/published/2026-12-11-local-models/`; with the README's command, Qwen2.5 3B went from 11 of 24 tasks to 18 of 24 (measured on an earlier build of this fix with the same core tool list).
+
 ### Documentation
 
-- Local models guide, [docs/guides/local-models.md](https://github.com/jmiaie/ompa/blob/main/docs/guides/local-models.md): setup for llama.cpp, LM Studio, Jan, Open WebUI (through `mcpo`) and Ollama, with what was run and what is only matched to vendor documentation. Includes a tool-calling test of the 8 core tools with four small local models, and a known issue in 1.3.0: the tool list advertises `"."` as the `vault_path` default, which small models and `mcpo` send back, so calls are refused with `Invalid vault_path` unless the server is started from inside the vault. Scripts and transcripts: `benchmarks/published/2026-12-11-local-models/`.
+- Local models guide, [docs/guides/local-models.md](https://github.com/jmiaie/ompa/blob/main/docs/guides/local-models.md): setup for llama.cpp, LM Studio, Jan, Open WebUI (through `mcpo`) and Ollama, with what was run and what is only matched to vendor documentation. Includes a tool-calling test of the 8 core tools with four small local models, and a known issue in 1.3.0: the tool list advertises `"."` as the `vault_path` default, which small models and `mcpo` send back, so calls are refused with `Invalid vault_path` unless the server is started from inside the vault. This release fixes it (see Fixed). Scripts and transcripts: `benchmarks/published/2026-12-11-local-models/`.
 
 ---
 

@@ -443,7 +443,7 @@ OUTRO = (
 ### Run it yourself
 
 ```bash
-uvx --from git+https://github.com/jmiaie/ompa ompa demo        # the same four examples in your terminal
+uvx ompa@latest demo                                           # the same four examples in your terminal
 claude mcp add ompa --env OMPA_VAULT_PATH=$HOME/ompa-vault -- uvx --from ompa ompa-mcp   # give it to an agent
 ```
 

@@ -1,4 +1,3 @@
-# The demo steps live in ompa.demo, which was added after release 1.3.0.
-# Until the next release is on PyPI this installs OMPA from the main branch.
-# After that release, replace the line below with:  ompa==<that version>
-ompa @ git+https://github.com/jmiaie/ompa@main
+# The demo steps live in ompa.demo, which is part of OMPA from release 1.3.1.
+# Pinned to a release on purpose: raise the pin when a newer release should be shown.
+ompa==1.3.1
