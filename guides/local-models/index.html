@@ -1057,15 +1057,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#after-the-fix-next-release" class="md-nav__link">
+  <a href="#after-the-fix-131" class="md-nav__link">
     <span class="md-ellipsis">
       
-        After the fix (next release)
+        After the fix (1.3.1)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="After the fix (next release)">
+    <nav class="md-nav" aria-label="After the fix (1.3.1)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1690,15 +1690,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#after-the-fix-next-release" class="md-nav__link">
+  <a href="#after-the-fix-131" class="md-nav__link">
     <span class="md-ellipsis">
       
-        After the fix (next release)
+        After the fix (1.3.1)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="After the fix (next release)">
+    <nav class="md-nav" aria-label="After the fix (1.3.1)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1886,7 +1886,7 @@
 <p>Measured 2026-12-11 with <code>ompa</code> 1.3.0 from PyPI. The test script, every transcript and the full method are in <a href="https://github.com/jmiaie/ompa/blob/main/benchmarks/published/2026-12-11-local-models/README.md"><code>benchmarks/published/2026-12-11-local-models/</code></a>.</p>
 <h2 id="short-version">Short version<a class="headerlink" href="#short-version" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Start the server from inside the vault folder.</strong> On 1.3.0 the tool list advertises <code>"."</code> as the <code>vault_path</code> default. Every model tested here, including the 7B one, sent that path back on many calls, and the <code>mcpo</code> bridge always does. With the README's command the server refuses those calls with <code>Invalid vault_path</code>. A fix is on <code>main</code> for the next release. Details in <a href="#known-issue-in-130-the-vault_path-default">Known issue</a>.</li>
+<li><strong>On 1.3.0, start the server from inside the vault folder.</strong> On 1.3.0 the tool list advertises <code>"."</code> as the <code>vault_path</code> default. Every model tested here, including the 7B one, sent that path back on many calls, and the <code>mcpo</code> bridge always does. With the README's command the server refuses those calls with <code>Invalid vault_path</code>. Release 1.3.1 fixes it. Details in <a href="#known-issue-in-130-the-vault_path-default">Known issue</a>.</li>
 <li><strong>Model size.</strong> With that setup, Qwen2.5 3B passed 21 of 24 tasks, Llama 3.2 3B 18 of 24 and Qwen2.5 1.5B 17 of 24. The one 7B model tried (Qwen2.5 7B) passed 7 of 8; that is 8 runs with one seed, so it does not show that 7B is better than 3B here.</li>
 <li><strong>Context.</strong> A first request with the 8 core tools is about 1,750 prompt tokens with Qwen2.5 and about 2,140 with Llama 3.2. Use a context length of 8,192 or more.</li>
 <li><strong>How you ask matters with small models.</strong> "Remember this" rarely wrote a note; say "write a note: ...". If Locus is loaded too, name OMPA in the request.</li>
@@ -1903,15 +1903,15 @@
 <p><strong>Workaround, tested:</strong> start the server with the vault as its working directory. Then <code>"."</code> is the configured vault and the call goes through. The models send the path just as often; it then points at the right place.</p>
 <p>To check a setup, ask for the vault status. An <code>Invalid vault_path</code> reply means the server's working directory is not the vault.</p>
 <p>The workaround does not help when a model invents some other path. <code>"shared"</code>, <code>"vault"</code> and <code>"/path/to/vault"</code> were each seen; the server refuses them.</p>
-<p>This page describes 1.3.0 as released. <strong>Fixed on <code>main</code>, not yet in a release:</strong> the core tool list no longer lists <code>vault_path</code>, and no tool advertises <code>"."</code> as its default. The argument is still accepted, and <code>--profile full</code> still lists it. No folder setup is needed with the fix. How each model did with it is in <a href="#after-the-fix-next-release">After the fix</a>.</p>
-<h2 id="after-the-fix-next-release">After the fix (next release)<a class="headerlink" href="#after-the-fix-next-release" title="Permanent link">&para;</a></h2>
+<p>This page describes 1.3.0 as released. <strong>Fixed in 1.3.1:</strong> the core tool list no longer lists <code>vault_path</code>, and no tool advertises <code>"."</code> as its default. The argument is still accepted, and <code>--profile full</code> still lists it. No folder setup is needed with the fix. How each model did with it is in <a href="#after-the-fix-131">After the fix</a>. If <code>uvx</code> already downloaded 1.3.0, run the server once as <code>uvx --from ompa@latest ompa-mcp</code>, or pin it with <code>uvx --from ompa==1.3.1 ompa-mcp</code>; plain <code>uvx --from ompa</code> can keep using the copy it has.</p>
+<h2 id="after-the-fix-131">After the fix (1.3.1)<a class="headerlink" href="#after-the-fix-131" title="Permanent link">&para;</a></h2>
 <p>The same test was run again on <code>main</code> after the fix, with the README's command and no folder setup, on 2026-12-11 and 12. The method, every transcript and the test builds are in <a href="https://github.com/jmiaie/ompa/blob/main/benchmarks/published/2026-12-12-after-the-fix/README.md"><code>benchmarks/published/2026-12-12-after-the-fix/</code></a>. Passed runs:</p>
 <table>
 <thead>
 <tr>
 <th>Model</th>
 <th>1.3.0 with the folder workaround</th>
-<th>next release</th>
+<th>1.3.1 (fix on <code>main</code>)</th>
 </tr>
 </thead>
 <tbody>
@@ -1940,7 +1940,7 @@
 <p>Rows with 48 runs used six seeds, rows with 24 runs three, and the 7B row one. Differences of 2 or 3 passes in 48 runs are about what changing the seed alone moves.</p>
 <ul>
 <li><strong>Use the default.</strong> Start the server with the README's command; no folder setup is needed. No model sent <code>vault_path</code> in any of the 160 runs with the fix that loaded OMPA.</li>
-<li><strong>Qwen2.5 3B and "Remember this".</strong> Most of its gap is the task "Remember this for later: ...": on the next release it stored a fact with <code>ao_kg_add</code> in every failed run instead of writing a note. Say "write a note: ..." instead.</li>
+<li><strong>Qwen2.5 3B and "Remember this".</strong> Most of its gap is the task "Remember this for later: ...": with the fix it stored a fact with <code>ao_kg_add</code> in every failed run instead of writing a note. Say "write a note: ..." instead.</li>
 <li><strong>Test builds that list <code>vault_path</code> again</strong> got 40 of 48 (the server's own vault as the default) and 42 of 48 (the 1.3.0 list, with the folder workaround) with Qwen2.5 3B. Neither is in a release; the details are in the benchmark folder.</li>
 </ul>
 <h3 id="why-there-is-no-switch-for-the-old-tool-list">Why there is no switch for the old tool list<a class="headerlink" href="#why-there-is-no-switch-for-the-old-tool-list" title="Permanent link">&para;</a></h3>
