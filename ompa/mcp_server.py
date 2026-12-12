@@ -142,6 +142,18 @@ TOOL_PERMS = {
 }
 
 
+# In a dual-vault call these check permission themselves, on the vault(s) they
+# select (Ompa.delete_note / restore_note / list_trash), before they read or
+# change anything there.  _enforce_acl would instead check vault_path, which
+# then names neither of the two vaults.
+OMPA_CHECKS_DUAL_VAULT = frozenset({"ao_delete", "ao_restore", "ao_trash"})
+
+
+def _is_dual_vault_call(arguments: dict) -> bool:
+    # the condition make_ompa() opens two vaults on
+    return bool(arguments.get("shared_vault_path") and arguments.get("personal_vault_path"))
+
+
 def _enforce_acl(name: str, vault_path: str) -> None:
     perm = TOOL_PERMS.get(name)
     if perm is None or not (Path(vault_path) / ".palace" / "acl.json").exists():
@@ -614,8 +626,12 @@ def ao_trash(arguments: dict) -> dict:
     """List deleted notes, newest first (``Ompa.list_trash``)."""
     ao = _make_ompa(arguments, enable_semantic=False)
     entries = ao.list_trash(vault=arguments.get("vault"))
+    path = arguments.get("path")
+    if path:
+        entries = [e for e in entries if e["path"] == str(path).strip().strip("/")]
     limit = max(0, min(int(arguments.get("limit", 20)), TRASH_LIST_MAX))
-    return {"count": len(entries), "entries": entries[:limit]}
+    offset = max(0, int(arguments.get("offset", 0)))
+    return {"count": len(entries), "entries": entries[offset : offset + limit]}
 
 
 def ao_init(vault_path: str = ".") -> dict:
@@ -1365,7 +1381,8 @@ TOOLS = {
             "deleted_by, and bytes. It does not return note text and changes nothing. "
             "Use it to find a trash_id. The trash is never emptied by itself; emptying it "
             "is an admin command (ompa trash empty), not a tool. Returns count (every "
-            "entry) and entries (at most limit)."
+            "matching entry) and entries (at most limit, after skipping offset). To page "
+            "through more than limit entries, call again with offset increased by limit."
         ),
         "input_schema": {
             "type": "object",
@@ -1376,6 +1393,18 @@ TOOLS = {
                     default=20,
                     minimum=0,
                     maximum=TRASH_LIST_MAX,
+                ),
+                "offset": _prop(
+                    "integer",
+                    "Number of entries, newest first, to skip before the ones returned. "
+                    "0 starts at the newest.",
+                    default=0,
+                    minimum=0,
+                ),
+                "path": _prop(
+                    "string",
+                    "Only entries that would be restored to this vault-relative note path, "
+                    "for example 'work/plan.md'. Omit to list every entry.",
                 ),
                 "vault": _prop(
                     "string",
@@ -1690,7 +1719,8 @@ def handle_call_tool(name: str, arguments: dict, profile: str | None = None) -> 
         if "limit" in arguments:
             arguments = {**arguments, "limit": min(int(arguments["limit"]), 100)}
         _PRINCIPAL.set(_resolve_principal(arguments))
-        _enforce_acl(name, vault_path)
+        if not (name in OMPA_CHECKS_DUAL_VAULT and _is_dual_vault_call(arguments)):
+            _enforce_acl(name, vault_path)
 
         if name == "ao_session_start":
             result = ao_session_start(vault_path)

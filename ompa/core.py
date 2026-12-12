@@ -24,6 +24,7 @@ from .governance import (
     _note_tags,
     _path_hit,
     _redact_path,
+    _resolved,
     apply_retention_vault,
     forget_vault,
     purge_index_paths,
@@ -1830,6 +1831,11 @@ class Ompa:
             "sha256": sha,
             "bytes": len(raw),
         }
+        if kg is not None:
+            # every fact recorded with this note as its source, closed below or
+            # not (kg_add): retention of the trashed note deletes these rows,
+            # and none added later for a new note at the same path
+            meta["fact_ids"] = self._facts_sourced_from(kg, full)
         with gov.txn():
             entry = trash.put(full, rel, meta)
             try:
@@ -1863,6 +1869,56 @@ class Ompa:
             "facts_retracted": retracted,
         }
 
+    @staticmethod
+    def _facts_sourced_from(kg, note: Path) -> list[str]:
+        """Ids of the facts whose source is ``note`` (resolved, as retention matches them)."""
+        target = str(note)
+        with kg._conn() as conn:
+            rows = conn.execute(
+                "SELECT id, source_file FROM triples WHERE source_file IS NOT NULL"
+            ).fetchall()
+        return sorted(
+            r["id"]
+            for r in rows
+            if Path(r["source_file"]).name == note.name and _resolved(r["source_file"]) == target
+        )
+
+    @staticmethod
+    def _trash_fact_ids(kg, entries: list) -> list[str]:
+        """The facts of trashed notes that retention deletes with them.
+
+        Those recorded at delete time (``fact_ids`` in ``trash.json``), less a
+        row a live note states now: still open, with the content hash of the
+        file at its source (a new note at the same path that stated the same
+        fact may have taken the row over).
+        """
+        wanted = {
+            i
+            for e in entries
+            if isinstance(e.meta.get("fact_ids"), list)
+            for i in e.meta["fact_ids"]
+            if isinstance(i, str)
+        }
+        if not wanted:
+            return []
+        with kg._conn() as conn:
+            rows = conn.execute(
+                "SELECT id, valid_to, source_file, source_sha256 FROM triples"
+            ).fetchall()
+        out = []
+        for r in rows:
+            if r["id"] not in wanted:
+                continue
+            if r["valid_to"] is None and r["source_sha256"] and r["source_file"]:
+                try:
+                    live = hashlib.sha256(Path(r["source_file"]).read_bytes()).hexdigest()
+                except OSError:
+                    live = None
+                if live == r["source_sha256"]:
+                    continue
+            out.append(r["id"])
+        return sorted(out)
+
     def restore_note(self, trash_id: str, vault: str | None = None) -> dict:
         """Put a note deleted with :meth:`delete_note` back where it was.
 
@@ -1880,9 +1936,14 @@ class Ompa:
         names = [vault] if vault is not None else self._govs()
         found = [(n, e) for n in self._govs(names) if (e := self._trash(n).get(trash_id))]
         if not found:
+            # as delete_note: no "not found" for a principal who may write in no vault searched
+            govs = [self._ctx(n)[0] for n in self._govs(names)]
+            if govs and not any(g.acl is None or g.acl.allows(g.principal, "write") for g in govs):
+                govs[0].require("write", "restore_note", trash_id)
             return {"success": False, "error": f"No trash entry {trash_id}"}
         name, entry = found[0]
         gov, kg, keyword, sem_attr, root = self._ctx(name)
+        gov.require("write", "restore_note", entry.rel or trash_id)
         if entry.note is None or entry.rel is None:
             return {"success": False, "error": f"Trash entry {trash_id} holds no note"}
         why = note_path_problem(entry.rel)
@@ -1893,8 +1954,15 @@ class Ompa:
             dest = _safe_resolve(vault_root, entry.rel)
         except ValueError:
             return {"success": False, "error": f"{entry.rel!r} is outside the vault"}
-        gov.require("write", "restore_note", dest)
-        if dest.exists() or dest.is_symlink():
+        # where the path leads now must be a note too (a folder may have become
+        # a link to .palace), as delete_note checks
+        why = note_path_problem(dest.relative_to(vault_root).as_posix())
+        if why is not None:
+            return {"success": False, "error": why}
+        # _safe_resolve followed a link at the path itself; a dangling one
+        # still occupies it
+        here = vault_root / entry.rel
+        if dest.exists() or dest.is_symlink() or here.exists() or here.is_symlink():
             return {
                 "success": False,
                 "error": f"{entry.rel} exists again; move or delete it before restoring {trash_id}",
@@ -2043,6 +2111,12 @@ class Ompa:
             out.append(forget_vault(self, gov, kg, keyword, sem_attr, subject, dry_run))
             self._trash_forget(gov, name, in_trash, out[-1], dry_run)
             if not dry_run:
+                # forget_vault rewrote palace.json; the copy in memory still
+                # has the subject and would write it back on its next save
+                # (restore_note links drawers)
+                palace = self._palace_of(name)
+                if palace is not None:
+                    palace._data = palace._load()
                 # An index kept from an earlier call still holds the erased
                 # excerpts in memory.  It would be reloaded before its next
                 # use anyway; drop it now so nothing holds them.
@@ -2112,6 +2186,11 @@ class Ompa:
             for e, new_rel in plan["rename"]:
                 trash.rename(e, new_rel)
             for e in [e for e, _ in plan["rename"]] + plan["redact"]:
+                # forget_vault has scrubbed trash.json on disk since e.meta was
+                # read: start from that, or the forgotten values come back
+                fresh = trash.get(e.id)
+                if fresh is not None:
+                    e.meta = fresh.meta
                 # the hash and size of the text before redaction: not kept
                 for field in ("sha256", "bytes"):
                     e.meta.pop(field, None)
@@ -2161,8 +2240,17 @@ class Ompa:
                 break
         if dry_run:
             return {"would_purge": [e.id for e in expired], "held_skipped": held}
-        ids = self._purge_trash(gov, trash, expired, {"reason": "retention"})
-        return {"purged": ids, "held_skipped": held}
+        # As retention of a live note deletes the facts sourced from it, so
+        # does retention of a trashed one: the facts it had when deleted.
+        kg = self._ctx(name)[1]
+        fact_ids = self._trash_fact_ids(kg, expired) if kg is not None else []
+        why = {"reason": "retention", "facts_deleted": len(fact_ids)}
+        ids = self._purge_trash(gov, trash, expired, why)
+        n_facts = 0
+        if fact_ids and kg is not None:
+            n_facts = kg.delete_ids(fact_ids)
+            kg.compact()
+        return {"purged": ids, "held_skipped": held, "facts_deleted": n_facts}
 
     def _policy_change(self, gov: VaultGovernance, op: str, item: dict) -> None:
         gov.require("admin", op)

@@ -382,7 +382,9 @@ def test_retention_reaches_the_trash(tmp_path):
     assert dry == {"would_purge": [t1], "held_skipped": [t2]}
     assert len(ao.list_trash()) == 3
     done = ao.apply_retention(now=later)[0]["trash"]
-    assert done == {"purged": [t1], "held_skipped": [t2]}
+    assert done == {"purged": [t1], "held_skipped": [t2], "facts_deleted": 3}
+    assert ao.kg_timeline("s1") == []  # its facts went with it
+    assert ao.kg_timeline("s2") and ao.kg_timeline("k")  # held and unmatched keep theirs
     assert {e["trash_id"] for e in ao.list_trash()} == {t2, t3}
 
 
@@ -675,3 +677,219 @@ def test_no_trash_entry_is_left_when_the_move_fails(tmp_path, monkeypatch):
         ao.delete_note("brain/x.md")
     assert (tmp_path / "brain" / "x.md").exists()
     assert list((tmp_path / ".palace" / "trash").iterdir()) == []
+
+
+# ---------------------------------------------------------------------------
+# Findings from Copilot's review on 2026-12-12
+# ---------------------------------------------------------------------------
+
+
+def _symlink_or_skip(link: Path, target: Path, **kw) -> None:
+    try:
+        link.symlink_to(target, **kw)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks not available")
+
+
+def test_forget_does_not_write_forgotten_values_back_into_trash_json(tmp_path):
+    ao = _open(tmp_path)
+    ao.write("Met Ada Lovelace about engines", file_path="work/memo.md")
+    memo = str(tmp_path / "work" / "memo.md")
+    ao.palace.link_drawer("Ada Lovelace", "context", memo)
+    ao.palace.link_drawer("Engines", "Ada Lovelace notes", memo)
+    tid = ao.delete_note("work/memo.md")["trash_id"]
+    entry = tmp_path / ".palace" / "trash" / tid / "trash.json"
+    assert "Ada Lovelace" in entry.read_text()
+
+    ao.forget("Ada Lovelace")
+    assert _grep(tmp_path / ".palace" / "trash", "lovelace") == []
+    meta = json.loads(entry.read_text())
+    assert "sha256" not in meta and "bytes" not in meta
+    assert meta["drawers"] and all("Ada" not in w + r for w, r in meta["drawers"])
+
+    # restoring, in this instance or a new one, brings back no forgotten room
+    assert ao.restore_note(tid)["success"]
+    assert "lovelace" not in (tmp_path / ".palace" / "palace.json").read_text().lower()
+    assert "Ada Lovelace" not in {w["name"] for w in ao.palace.list_wings()}
+
+
+@pytest.mark.parametrize("linked", [".palace/trash", ".palace"])
+def test_a_symlinked_trash_or_palace_folder_is_never_read_emptied_or_restored(tmp_path, linked):
+    vault, outside = tmp_path / "vault", tmp_path / "outside"
+    vault.mkdir()
+    if linked == ".palace":
+        (outside / "palace").mkdir(parents=True)
+        _symlink_or_skip(vault / ".palace", outside / "palace", target_is_directory=True)
+        ext_trash = outside / "palace" / "trash"
+    else:
+        (vault / ".palace").mkdir()
+        ext_trash = outside / "trash"
+        ext_trash.mkdir(parents=True)
+        _symlink_or_skip(vault / ".palace" / "trash", ext_trash, target_is_directory=True)
+    victim = ext_trash / "t-12345678" / "work" / "victim.md"
+    victim.parent.mkdir(parents=True)
+    victim.write_text("a file outside the vault")
+    (ext_trash / "t-12345678" / "trash.json").write_text('{"deleted_at": "2026-01-01"}')
+
+    ao = _open(vault, audit=False)
+    assert ao.list_trash() == []
+    assert ao.restore_note("t-12345678")["success"] is False
+    assert not (vault / "work" / "victim.md").exists()
+    assert ao.empty_trash() == [{"vault": "shared", "held_skipped": [], "purged": []}]
+    ao.empty_trash(["t-12345678"])
+    ao.add_retention_rule(1, folder="work")
+    ao.apply_retention(now=datetime.now(timezone.utc) + timedelta(days=60))
+    ao.forget("victim")
+    assert victim.read_text() == "a file outside the vault"
+
+
+def test_restore_refuses_a_path_that_now_leads_into_a_hidden_folder(tmp_path):
+    ao = _open(tmp_path)
+    ao.write("memo text", file_path="work/memo.md")
+    tid = ao.delete_note("work/memo.md")["trash_id"]
+    import shutil
+
+    shutil.rmtree(tmp_path / "work")
+    _symlink_or_skip(tmp_path / "work", tmp_path / ".palace", target_is_directory=True)
+    r = ao.restore_note(tid)
+    assert r["success"] is False and "hidden" in r["error"]
+    assert not (tmp_path / ".palace" / "memo.md").exists()
+    assert [e["trash_id"] for e in ao.list_trash()] == [tid]
+
+
+def test_restore_refuses_a_dangling_symlink_at_the_old_path(tmp_path):
+    ao = _open(tmp_path)
+    ao.write("x text", file_path="work/x.md")
+    tid = ao.delete_note("work/x.md")["trash_id"]
+    _symlink_or_skip(tmp_path / "work" / "x.md", tmp_path / "work" / "y.md")
+    r = ao.restore_note(tid)
+    assert r["success"] is False and "exists again" in r["error"]
+    assert not (tmp_path / "work" / "y.md").exists()
+    assert [e["trash_id"] for e in ao.list_trash()] == [tid]
+
+
+@pytest.mark.parametrize("failing", ["copyfileobj", "copystat"])
+def test_a_failed_copy_leaves_no_partial_note_and_keeps_the_entry(tmp_path, monkeypatch, failing):
+    ao = _open(tmp_path)
+    ao.write("the whole note, every byte of it", file_path="work/x.md")
+    raw = (tmp_path / "work" / "x.md").read_bytes()
+    tid = ao.delete_note("work/x.md")["trash_id"]
+
+    def no_hard_links(*a, **k):
+        raise OSError("hard links not supported")
+
+    def disk_full(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("ompa.trash.os.link", no_hard_links)
+    monkeypatch.setattr(f"ompa.trash.shutil.{failing}", disk_full)
+    with pytest.raises(OSError, match="disk full"):
+        ao.restore_note(tid)
+    assert not (tmp_path / "work" / "x.md").exists()
+    assert [e["trash_id"] for e in ao.list_trash()] == [tid]
+    monkeypatch.undo()
+    assert ao.restore_note(tid)["success"]
+    assert (tmp_path / "work" / "x.md").read_bytes() == raw
+
+
+def _plan_rows(ao):
+    with ao.kg._conn() as conn:
+        rows = conn.execute(
+            "SELECT predicate, object, valid_to FROM triples WHERE subject = 'plan'"
+        ).fetchall()
+    return sorted((r["predicate"], r["object"], r["valid_to"] is None) for r in rows)
+
+
+def test_retention_of_a_trashed_note_deletes_its_facts_but_not_a_newer_notes(tmp_path):
+    ao = _open(tmp_path)
+    ao.write("Old plan [[Orion]]", file_path="scratch/plan.md", tags=["draft"])
+    note = tmp_path / "scratch" / "plan.md"
+    ao.kg_add("plan", "owned_by", "Kai", source=str(note))  # stays current after the delete
+    old = ao.delete_note("scratch/plan.md")["trash_id"]
+    stored = next((tmp_path / ".palace" / "trash" / old).rglob("plan.md"))
+    long_ago = (datetime.now(timezone.utc) - timedelta(days=90)).timestamp()
+    os.utime(stored, (long_ago, long_ago))
+    assert ("owned_by", "Kai", True) in _plan_rows(ao)
+    assert ("links_to", "Orion", False) in _plan_rows(ao)
+
+    # a new note at the same path, stating one fact the old one stated too
+    ao.write("New plan [[Vega]]", file_path="scratch/plan.md", tags=["draft"])
+    newer = _plan_rows(ao)
+    assert ("links_to", "Vega", True) in newer and ("has_tag", "draft", True) in newer
+
+    ao.add_retention_rule(30, folder="scratch")
+    done = ao.apply_retention()[0]
+    assert done["notes_deleted"] == 0  # the new note is recent
+    # links_to Orion (closed at the delete) and owned_by Kai (added with kg_add);
+    # the new note, written the same day, took over the other rows' ids
+    assert done["trash"]["purged"] == [old] and done["trash"]["facts_deleted"] == 2
+    left = _plan_rows(ao)
+    assert ("links_to", "Orion", False) not in left
+    assert ("owned_by", "Kai", True) not in left
+    assert ("has_tag", "draft", False) not in left
+    # the new note's facts stay
+    assert ("links_to", "Vega", True) in left and ("has_tag", "draft", True) in left
+    purge = [e for e in ao.gov.audit.entries() if e.action == "trash.purge"][-1]
+    assert purge.body["facts_deleted"] == done["trash"]["facts_deleted"]
+
+
+def test_mcp_dual_vault_trash_tools_check_the_vault_they_touch(tmp_path):
+    shared, personal, other = tmp_path / "shared", tmp_path / "personal", tmp_path / "other"
+    owner = _dual(tmp_path, principal="alice")
+    owner.write("my diary", file_path="brain/diary.md", vault="personal")
+    owner.write("team plan", file_path="work/team.md", vault="shared")
+    owner.set_acl(AccessPolicy.template("alice", readers=["bob"]), vault="shared")
+    owner.set_acl(AccessPolicy.template("alice", writers=["bob"]), vault="personal")
+    third = _open(other, principal="alice")
+    third.set_acl(AccessPolicy.template("alice"))  # bob has nothing in the default vault
+
+    def call(name, principal, **kw):
+        args = {
+            "vault_path": str(other),
+            "shared_vault_path": str(shared),
+            "personal_vault_path": str(personal),
+            "principal": principal,
+            **kw,
+        }
+        return handle_call_tool(name, args, "full")
+
+    r = call("ao_delete", "bob", file_path="brain/diary.md")
+    assert r.get("success") and r["vault"] == "personal", r
+    listed = call("ao_trash", "bob", vault="personal")
+    assert [e["trash_id"] for e in listed["entries"]] == [r["trash_id"]]
+    assert call("ao_restore", "bob", trash_id=r["trash_id"]).get("success")
+    assert (personal / "brain" / "diary.md").exists()
+
+    # still denied where the caller lacks the permission on the vault touched
+    assert call("ao_delete", "bob", file_path="work/team.md")["error"] == "AccessDeniedError"
+    assert call("ao_delete", "eve", file_path="brain/diary.md")["error"] == "AccessDeniedError"
+    assert call("ao_restore", "eve", trash_id="t-00000000")["error"] == "AccessDeniedError"
+    assert call("ao_trash", "eve", vault="personal")["error"] == "AccessDeniedError"
+    assert call("ao_trash", "bob") == {"count": 0, "entries": []}  # reader of both
+    assert (shared / "work" / "team.md").exists()
+
+
+def test_mcp_trash_pages_with_offset_and_filters_by_path(tmp_path):
+    vp = str(tmp_path)
+    ao = _open(tmp_path)
+    ids = []
+    for i in range(5):
+        ao.write(f"note {i}", file_path=f"brain/n{i}.md")
+        ids.append(ao.delete_note(f"brain/n{i}.md")["trash_id"])
+    newest_first = ids[::-1]
+
+    def page(**kw):
+        r = handle_call_tool("ao_trash", {"vault_path": vp, **kw}, "full")
+        assert r["count"] == (1 if "path" in kw else 5), r
+        return [e["trash_id"] for e in r["entries"]]
+
+    assert page(limit=2) == newest_first[:2]
+    assert page(limit=2, offset=2) == newest_first[2:4]
+    assert page(limit=2, offset=4) == newest_first[4:]
+    assert page(offset=10) == []
+    assert page(path="brain/n1.md") == [ids[1]]
+    props = {t["name"]: t for t in handle_list_tools("full")["tools"]}["ao_trash"]["inputSchema"][
+        "properties"
+    ]
+    assert props["offset"]["minimum"] == 0 and props["offset"]["description"]
+    assert props["path"]["description"]

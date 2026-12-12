@@ -65,8 +65,16 @@ def move_no_clobber(src: Path, dst: Path) -> None:
         raise
     except OSError:
         with open(src, "rb") as f, open(dst, "xb") as g:
-            shutil.copyfileobj(f, g)
-        shutil.copystat(src, dst)
+            try:
+                shutil.copyfileobj(f, g)
+                g.close()
+                shutil.copystat(src, dst)
+            except BaseException:
+                # The copy is partial or lacks its mtime: remove it (it was
+                # created here, exclusively) and keep the source.
+                g.close()
+                os.unlink(dst)
+                raise
     os.unlink(src)
 
 
@@ -100,6 +108,18 @@ class Trash:
         self.dir = self.root / ".palace" / TRASH_DIR
         self.vault = vault
 
+    def _linked(self) -> bool:
+        """True if the trash folder or ``.palace`` is a symbolic link.
+
+        Such a link may lead outside the vault, so nothing reads, moves or
+        removes through it: the trash then reads as empty and writes raise.
+        """
+        return self.dir.is_symlink() or self.dir.parent.is_symlink()
+
+    def _check_not_linked(self) -> None:
+        if self._linked():
+            raise OSError(f"{self.dir} is a symbolic link; refusing to move a note through it")
+
     # ----------------------------------------------------------------- read
 
     def _entry(self, d: Path) -> TrashEntry:
@@ -126,7 +146,7 @@ class Trash:
 
     def entries(self) -> list[TrashEntry]:
         """Every entry, newest first."""
-        if not self.dir.is_dir():
+        if self._linked() or not self.dir.is_dir():
             return []
         found = [
             self._entry(d)
@@ -141,7 +161,7 @@ class Trash:
         if not isinstance(trash_id, str) or not TRASH_ID.match(trash_id):
             return None
         d = self.dir / trash_id
-        if not d.is_dir() or d.is_symlink():
+        if self._linked() or not d.is_dir() or d.is_symlink():
             return None
         return self._entry(d)
 
@@ -149,8 +169,7 @@ class Trash:
 
     def put(self, note: Path, rel: str, meta: dict) -> TrashEntry:
         """Move ``note`` into a new entry, recording ``meta``."""
-        if self.dir.is_symlink() or self.dir.parent.is_symlink():
-            raise OSError(f"{self.dir} is a symbolic link; refusing to move a note through it")
+        self._check_not_linked()
         self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         while True:
             trash_id = "t-" + secrets.token_hex(4)
@@ -181,17 +200,20 @@ class Trash:
         """Move the entry's note to ``dest`` (which must not exist) and drop the entry."""
         if entry.note is None:
             raise FileNotFoundError(f"trash entry {entry.id} holds no note")
+        self._check_not_linked()
         move_no_clobber(entry.note, dest)
         self.purge(entry)
 
     def purge(self, entry: TrashEntry) -> None:
         """Remove the entry for good."""
+        self._check_not_linked()
         shutil.rmtree(entry.dir)
 
     def rename(self, entry: TrashEntry, new_rel: str) -> None:
         """Move the entry's note to another path inside the entry (used by forget)."""
         if entry.note is None or new_rel == entry.rel:
             return
+        self._check_not_linked()
         move_no_clobber(entry.note, entry.dir / new_rel)
         # drop the folders the old path left empty
         parent = entry.note.parent

@@ -65,8 +65,10 @@ symbolic link, a missing file, and a note under a legal hold.
 The note goes back byte for byte to its path, is indexed, its facts are
 derived again, it is linked into the palace rooms it was removed from, and a
 `note.restore` entry is logged. A restore is refused, changing nothing, when a
-file or folder now exists at that path: move or delete it first. A legal hold
-never blocks a restore.
+file or folder now exists at that path, or a symbolic link (even one that
+leads nowhere): move or delete it first. It is also refused when a folder on
+the path has become a link that leads into a hidden folder such as `.palace`.
+A legal hold never blocks a restore.
 
 ## The trash folder
 
@@ -77,7 +79,9 @@ the vault for notes leaves `.palace` out, whatever exclude patterns are passed,
 so a trashed note is never searched, turned into facts, counted, baselined or
 reported as drift. Obsidian's own `.trash` folder is not used: Obsidian empties
 it by its own settings and it keeps no record to restore from. The folder is
-created with mode 0700.
+created with mode 0700. If `.palace/trash` or `.palace` is a symbolic link, the
+trash reads as empty and nothing is moved or removed through it, since the
+link may lead outside the vault.
 
 ## Emptying the trash
 
@@ -89,7 +93,10 @@ anything is removed; when emptying everything, it is skipped and listed under
 
 Retention rules reach the trash too: `apply_retention()` ages a trashed note
 like a live one, by its file's modification time, matches it by the path and
-tags it had, and purges it (`trash.purge`, reason `retention`). Without this a
+tags it had, and purges it (`trash.purge`, reason `retention`). Like
+retention of a live note, it also deletes the knowledge-graph facts that had
+the note as their source when it was deleted (`facts_deleted` in the receipt),
+but not a fact that a newer note at the same path now states. Without this a
 deleted note would outlive the rule that would have expired it.
 
 ## Right to erasure
@@ -125,11 +132,15 @@ tested with never see a delete tool).
   `ao_forget`: its scope is the one note named in the call, and it can be
   undone, so a preview would add a call without adding protection.
 * `ao_restore {"trash_id": "t-1a2b3c4d"}`
-* `ao_trash {"limit": 20}` returns `count` and the newest `entries`.
+* `ao_trash {"limit": 20}` returns `count` and the newest `entries`. Add
+  `"offset": 20` for the next page, or `"path": "work/old-plan.md"` to list
+  only the entries that go back to that note.
 
 In a dual-vault call, pass `shared_vault_path` and `personal_vault_path`, and
 optionally `vault`. Without `vault`, ao_delete uses the vault that holds the
-note and refuses a path both vaults have.
+note and refuses a path both vaults have. In such a call the three tools check
+permission on the vault they act on (the one holding the note or trash entry,
+or the vaults listed), not on `vault_path`.
 
 ## CLI
 
