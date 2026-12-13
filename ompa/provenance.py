@@ -26,6 +26,8 @@ from .semantic import CHUNK_WORDS
 
 _FM_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
 _WORD_RE = re.compile(r"\S+")
+# A frontmatter block that opens a note's body (matched at a position, not \A).
+_INNER_FM_RE = re.compile(r"---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 
 
 def _frontmatter_fields(text: str) -> tuple[dict, int]:
@@ -42,6 +44,28 @@ def _frontmatter_fields(text: str) -> tuple[dict, int]:
         if v:
             out[k.strip().lower()] = v
     return out, m.end()
+
+
+def _past_inner_block(text: str, body_off: int) -> int:
+    """``body_off`` moved past a second frontmatter block that opens the body.
+
+    ``ao_write`` before 1.5.0 stored content that began with its own
+    ``---`` block as body text, so such notes have two blocks.  Excerpts skip
+    the inner one too, when every non-blank line in it reads ``key: value``
+    or is a list item or an indented continuation of one.
+    """
+    if not body_off:
+        return body_off
+    m = _INNER_FM_RE.match(text, _body_start(text, body_off))
+    if not m:
+        return body_off
+    lines = [ln for ln in m.group(1).splitlines() if ln.strip()]
+    if not lines or not re.match(r"[\w-]+\s*:", lines[0]):
+        return body_off
+    for ln in lines:
+        if not (re.match(r"[\w-]+\s*:", ln) or ln.startswith((" ", "\t", "-"))):
+            return body_off
+    return m.end()
 
 
 def _span(text: str, start: int, end: int) -> dict:
@@ -91,6 +115,7 @@ def body_excerpt(path: str | Path, excerpt: str, chunk_index: int | None = None)
     except OSError:
         return excerpt
     _, body_off = _frontmatter_fields(text)
+    body_off = _past_inner_block(text, body_off)
     if body_off == 0 or not excerpt:
         return excerpt
     start = _body_start(text, body_off)

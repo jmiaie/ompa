@@ -126,14 +126,33 @@ already allows, loses the old text for good, and a delete can be undone.
 
 ## MCP
 
-`ao_delete`, `ao_restore` and `ao_trash` are in the `full` profile only. The
-`core` profile neither lists nor runs them (the small local models it was
-tested with never see a delete tool).
+`ao_delete` is in the default `core` profile from 1.5.0; `ao_restore` and
+`ao_trash` are in the `full` profile only.
+
+Why `ao_delete` moved into `core` (1.5.0): before, an agent on the default
+profile had no way to remove a note it wrote by mistake, so it either asked
+the user to start the server with `--profile full` or used `ao_forget`, which
+is a GDPR erasure tool (admin permission, tombstones, redaction across every
+note) and the wrong tool for routine cleanup. A delete is reversible, so the
+risk the full-profile limit guarded against (an agent following a planted
+"delete the notes about X") is bounded: nothing leaves the vault's trash
+until an admin empties it. Restoring stays in `full`; the user, or an agent
+started with `--profile full`, brings a note back.
 
 * `ao_delete {"file_path": "work/old-plan.md"}` returns the delete result plus
-  a `hint` naming ao_restore. It is not a dry run by default, unlike
+  a `hint` naming ao_restore. By path it is not a dry run by default, unlike
   `ao_forget`: its scope is the one note named in the call, and it can be
-  undone, so a preview would add a call without adding protection.
+  undone, so a preview would add a call without adding protection. Pass
+  `"dry_run": true` to check the path without deleting.
+* `ao_delete {"tag": "scratch"}` lists every note whose frontmatter `tags`
+  hold `scratch` (case-insensitive, a leading `#` ignored) in `would_delete`
+  and deletes nothing: by tag, `dry_run` defaults to true because one tag can
+  match many notes. `ao_delete {"tag": "scratch", "dry_run": false}` moves
+  them to the trash and returns `deleted` (each with its `trash_id`) and
+  `failed` (a note under a legal hold, for example; the others are still
+  deleted). A tag on more than 200 notes is refused whole and deletes nothing.
+  Python: `ao.delete_notes_by_tag("scratch", dry_run=False)`.
+* Pass exactly one of `file_path` and `tag`.
 * `ao_restore {"trash_id": "t-1a2b3c4d"}`
 * `ao_trash {"limit": 20}` returns `count` and the newest `entries`. Add
   `"offset": 20` for the next page, or `"path": "work/old-plan.md"` to list

@@ -69,7 +69,45 @@ models are never mixed. Switching back and forth costs one rebuild each way.
 
 The model downloads from the Hugging Face Hub on first use into
 `$FASTEMBED_CACHE_PATH` (default `~/.cache/fastembed`). After that,
-`HF_HUB_OFFLINE=1` runs without network access.
+`HF_HUB_OFFLINE=1` runs without network access. `ompa warmup` downloads
+and loads the model ahead of time (for a CI job, a container image, or before
+going offline); it exits 1 if the model cannot be loaded and 2 if the extra is
+not installed.
+
+## Background warmup in the MCP server (1.5.0)
+
+When the server's semantic search would use this backend, `ompa-mcp` starts
+loading the model on a daemon thread right after it reads its arguments,
+before it answers anything. The handshake never waits for it. Until the model
+is loaded, `ao_search` and `ao_retrieve` return keyword results at once with
+`"search": "keyword"` and a `search_hint` that says the model is still
+loading; once it is loaded they run hybrid search. If the model cannot be
+downloaded or loaded (offline on first use, for example) they stay
+keyword-only and the hint says why. `ao_status` reports
+`semantic_warmup`: `state` is `warming`, `ready`, `unavailable` (with `error`)
+or `off`, with `seconds`.
+
+Why: in 1.4.x the first search that needed the model downloaded and loaded
+it while the agent waited (3.2 s measured on a fast link on 2026-12-13; the
+LongMemEval run below saw 8.0 s), and a slow or blocked download looked like
+a hung tool call. The warmup moves that wait off the agent's path, and the
+keyword fallback means there is always an answer.
+
+Download output cannot corrupt the protocol: the server keeps a private copy
+of stdout for JSON-RPC and points stdout itself (Python's `sys.stdout` and
+file descriptor 1) at stderr, so progress bars or library messages land in
+the server log. `HF_HUB_DISABLE_PROGRESS_BARS`, `TQDM_DISABLE` and
+`HF_HUB_DISABLE_TELEMETRY` are also set for the download unless already set.
+
+Set `OMPA_SEMANTIC_WARMUP=0` to turn the warmup off (the first search then
+loads the model as before). The `semantic` (sentence-transformers) backend is
+not warmed up; it loads on first search as before.
+
+Measured on 2026-12-13 (Linux container, Python 3.13, wheel installed as
+`ompa[semantic-lite]`, real stdio): spawn to `initialize` reply 0.16 s cold
+and 0.22 s warm; first search 0.003 s (keyword, during warmup); warmup
+3.35 s with an empty cache (download included) and 0.51 s with the model
+cached; offline with an empty cache the warmup ends `unavailable` in 0.33 s.
 
 ## Measured on LongMemEval-S
 

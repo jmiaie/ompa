@@ -15,3 +15,12 @@ def _allow_temp_vaults(monkeypatch):
     Tests of the restriction itself remove the variable again.
     """
     monkeypatch.setenv("OMPA_VAULT_ROOTS", tempfile.gettempdir())
+
+
+@pytest.fixture(autouse=True)
+def _no_background_warmup(monkeypatch):
+    """Tests that run the MCP server in-process do not load the embedding model.
+
+    Warmup tests turn it back on and reset ``semantic_lite.WARMUP``.
+    """
+    monkeypatch.setenv("OMPA_SEMANTIC_WARMUP", "0")

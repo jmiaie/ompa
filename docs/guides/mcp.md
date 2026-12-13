@@ -60,6 +60,7 @@ llama.cpp, LM Studio, Jan, Open WebUI and Ollama are covered in [Local models](l
 | `OMPA_INDEX_REFRESH_SECONDS` | `1` | How often, at most, a search checks the vault for notes edited outside OMPA. `0` checks on every search |
 | `OMPA_ENABLE_SEMANTIC` | `false` | Enable semantic search |
 | `OMPA_AGENT_NAME` | `agent` | Agent name for session hooks |
+| `OMPA_SEMANTIC_WARMUP` | `1` | With `ompa[semantic-lite]`, load the embedding model in the background at startup; searches are keyword-only until it is ready. `0` turns it off. See [background warmup](semantic-lite.md#background-warmup-in-the-mcp-server-150) |
 
 ### Which directories the server will open
 
@@ -97,7 +98,7 @@ did, for most plain statements, and those notes could not be found again.
 
 ## Available tools
 
-The server registers 28 tools; the default `core` profile lists 8 of them (see [Tool profiles](#tool-profiles)). Names and descriptions are in the [feature reference](../features.md#mcp-server-28-tools). Session end is `ao_wrap_up` (in the `full` profile). `ao_retrieve` searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). `ao_search` and `ao_retrieve` take `time_expand` (default false). Set `OMPA_TIME_EXPAND=1` or `OMPA_CONTEXTUAL_INDEX=1` on the server to opt in for every call.
+The server registers 28 tools; the default `core` profile lists 9 of them (see [Tool profiles](#tool-profiles)). Names and descriptions are in the [feature reference](../features.md#mcp-server-28-tools). Session end is `ao_wrap_up` (in the `full` profile). `ao_retrieve` searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). `ao_search` and `ao_retrieve` take `time_expand` (default false). Set `OMPA_TIME_EXPAND=1` or `OMPA_CONTEXTUAL_INDEX=1` on the server to opt in for every call.
 
 ## Tool profiles
 
@@ -105,8 +106,8 @@ The server lists one of two tool sets:
 
 | Profile | Tools | What it is for |
 |---------|-------|----------------|
-| `core` (default) | `ao_session_start`, `ao_search`, `ao_retrieve`, `ao_write`, `ao_kg_query`, `ao_kg_add`, `ao_status`, `ao_forget` | Memory your agent writes and cites: start a session, find and read notes, write a note, record and look up facts, check the vault, and erase on request |
-| `full` | All tools | Everything in `core`, plus the palace, audit, dual-vault, sync and maintenance tools, and deleting and restoring notes (`ao_delete`, `ao_restore`, `ao_trash`; see [Delete, restore and the trash](delete-and-trash.md)) |
+| `core` (default) | `ao_session_start`, `ao_search`, `ao_retrieve`, `ao_write`, `ao_kg_query`, `ao_kg_add`, `ao_status`, `ao_forget`, `ao_delete` | Memory your agent writes and cites: start a session, find and read notes, write a note, record and look up facts, check the vault, erase on request, and move notes to the trash |
+| `full` | All tools | Everything in `core`, plus the palace, audit, dual-vault, sync and maintenance tools, and restoring deleted notes (`ao_restore`, `ao_trash`; see [Delete, restore and the trash](delete-and-trash.md)) |
 
 A smaller list means fewer tool descriptions in the model's context on every turn. Measured on 2026-12-11, the `tools/list` result as the server sends it was 6,723 bytes for `core` and 16,188 bytes for `full`. The three trash tools added later (`ao_delete`, `ao_restore`, `ao_trash`) make the `full` list about 5.9 KB longer (measured as the JSON of `handle_list_tools("full")`: 36,347 to 42,208 bytes) and leave `core` unchanged.
 

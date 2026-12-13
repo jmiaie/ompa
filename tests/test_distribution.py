@@ -26,7 +26,11 @@ def test_server_json_versions_match_package():
     (pkg,) = data["packages"]
     assert pkg["version"] == version
     assert pkg["registryType"] == "pypi" and pkg["identifier"] == "ompa"
-    assert any(a.get("value") == f"ompa=={version}" for a in pkg["runtimeArguments"])
+    # 1.5.0: the registry entry installs the semantic-lite extra, so hybrid
+    # search works without PyTorch; the server warms the model in the background.
+    assert any(
+        a.get("value") == f"ompa[semantic-lite]=={version}" for a in pkg["runtimeArguments"]
+    )
 
 
 def test_server_json_points_at_real_entry_point():

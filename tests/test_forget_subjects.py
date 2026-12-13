@@ -5,7 +5,7 @@ accepted.  It has no words, so the pattern built from it was empty, and an
 empty pattern matches wherever two punctuation or space characters meet:
 ``forget("---")`` wrote ``[REDACTED]`` all through every note and metadata
 file, redacted every audit entry and deleted facts that had nothing to do with
-anything.  ``ao_forget`` is one of the eight MCP tools listed by default.
+anything.  ``ao_forget`` is one of the MCP tools listed by default.
 """
 
 import sqlite3
