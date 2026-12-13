@@ -147,6 +147,12 @@ RETRIEVE_MAX_HITS = 5
 RETRIEVE_MAX_CHARS = 4000
 RETRIEVE_MAX_BUDGET = 12000
 
+# A note or query above these is refused before it is indexed or matched.
+# A 10 MB note was stored, and the next search with a 250 KB query did not
+# return within 60 seconds (stdio MCP, full profile).
+MAX_NOTE_CHARS = 1_000_000
+MAX_QUERY_CHARS = 2_000
+
 
 class Ompa:
     """
@@ -170,6 +176,9 @@ class Ompa:
             isolation_mode="strict",
         )
     """
+
+    MAX_NOTE_CHARS = MAX_NOTE_CHARS
+    MAX_QUERY_CHARS = MAX_QUERY_CHARS
 
     def __init__(
         self,
@@ -725,7 +734,7 @@ class Ompa:
         Search the vault(s) semantically.
 
         Args:
-            query: Search query
+            query: Search query, at most ``MAX_QUERY_CHARS`` characters
             limit: Max results
             hybrid: Use hybrid (semantic + keyword) search
             wing: Filter by palace wing
@@ -759,8 +768,11 @@ class Ompa:
                 in the 45 days before the earliest dated hit. Off by default.
 
         Raises AccessDeniedError (logged to the audit chain) if the principal
-        may not read a requested vault.
+        may not read a requested vault. Raises ValueError if ``query`` is longer
+        than ``MAX_QUERY_CHARS``.
         """
+        if isinstance(query, str) and len(query) > self.MAX_QUERY_CHARS:
+            raise ValueError(f"query exceeds {self.MAX_QUERY_CHARS} characters")
         self._search_modes = set()
         # Determine which vaults to search
         if not self.is_dual_vault:
@@ -1378,7 +1390,7 @@ class Ompa:
         In single-vault mode, writes to the single vault.
 
         Args:
-            content: Note content to write
+            content: Note content to write, at most ``MAX_NOTE_CHARS`` characters
             file_path: Target file path (relative to vault root)
             tags: Tags for classification and frontmatter.  ``None`` keeps the
                 tags an existing note has; a list, empty included, replaces them.
@@ -1389,7 +1401,11 @@ class Ompa:
 
         Returns:
             dict with {vault, path, classified_as}
+
+        Raises ValueError if ``content`` is longer than ``MAX_NOTE_CHARS``.
         """
+        if isinstance(content, str) and len(content) > self.MAX_NOTE_CHARS:
+            raise ValueError(f"note content exceeds {self.MAX_NOTE_CHARS} characters")
         tags_given = tags is not None  # [] clears a note's tags; None leaves them
         tags = tags or []
         if date is not None and not (

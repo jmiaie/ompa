@@ -17,8 +17,9 @@ Instead the agent calls ``start_sandbox``, which makes the same kind of
 throwaway sandbox and returns its id, and passes that id to every other tool.
 The id is a random 128-bit value made on the server and is the only way to
 reach a sandbox. A tool refuses an id that does not name a live sandbox; it
-never creates or opens any other folder. MCP sandboxes share the limits, the
-sweep and the 150-sandbox cap with browser visitors.
+never creates or opens any other folder. MCP sandboxes share the limits and
+the sweep with browser visitors. At most 60 sandboxes exist at once, and at
+most 45 of them belong to agents, so the page keeps a share.
 
 So that one caller cannot take every slot, a visitor (told apart by a salted
 hash of their IP address, never the address itself) holds at most 5
@@ -26,7 +27,13 @@ sandboxes at once, browser and MCP together; starting a sixth removes that
 visitor's oldest, unless every one of the five was used in the last 30
 seconds (``OMPA_DEMO_OWN_GRACE``), in which case the sixth is refused.
 ``OMPA_DEMO_PER_VISITOR`` changes the number (0 turns the
-limit off).
+limit off). IPv6 addresses in one /64 count as one visitor. When no public
+address can be read, a page call is keyed by its Gradio session, and on a
+Space (``SPACE_ID`` set) a call with no identity at all still shares one key,
+so the cap is not turned off. New sandboxes are also limited for the whole
+server (``OMPA_DEMO_CREATE_RATE``, 20 per minute), and each visitor and
+session is limited to 30 requests a minute. The page takes no files:
+uploads are capped at 1 byte and Gradio's cache is deleted on a timer.
 
 The steps are the functions of ``ompa.demo``, so this page and the terminal
 demo cannot drift apart. No model is called and nothing is sent anywhere.
@@ -36,6 +43,7 @@ Run it locally:  pip install "gradio[mcp]==6.33.0" -r requirements.txt && python
 
 from __future__ import annotations
 
+import base64
 import functools
 import hashlib
 import inspect
@@ -48,6 +56,7 @@ import tempfile
 import threading
 import time
 import uuid
+from collections import deque
 from datetime import date
 from pathlib import Path
 
@@ -59,8 +68,19 @@ from ompa import demo
 BASE = Path(os.environ.get("OMPA_DEMO_DIR", Path(tempfile.gettempdir()) / "ompa-space-sandboxes"))
 SESSION_TTL = 30 * 60  # seconds a sandbox lives after its last use
 SWEEP_EVERY = 5 * 60  # seconds between sweeps
-MAX_SANDBOXES = 150  # beyond this an idle sandbox makes room; if none is idle, new visitors wait
+MAX_SANDBOXES = 60  # beyond this an idle sandbox makes room; if none is idle, new visitors wait
+PAGE_RESERVE = 15  # sandboxes kept for the page when the rest are agent (MCP) sandboxes
+MAX_MCP_SANDBOXES = MAX_SANDBOXES - PAGE_RESERVE
 BUSY_GRACE = 5 * 60  # a sandbox used this recently is never removed to make room
+# New sandboxes per minute, all callers together. 0 turns it off.
+CREATE_LIMIT = int(os.environ.get("OMPA_DEMO_CREATE_RATE", "20"))
+CREATE_WINDOW = 60
+# Requests per minute for one visitor and, separately, one browser session. 0 turns it off.
+CALL_LIMIT = int(os.environ.get("OMPA_DEMO_CALL_RATE", "30"))
+HTTP_LIMIT = int(os.environ.get("OMPA_DEMO_HTTP_RATE", "30"))
+CALL_WINDOW = 60
+# The page has no file input. 1 byte is the smallest size Gradio's "1b" unit accepts.
+MAX_UPLOAD = "1b"
 PER_VISITOR = int(
     os.environ.get("OMPA_DEMO_PER_VISITOR", "5")
 )  # live sandboxes per visitor; 0 = no limit
@@ -73,9 +93,20 @@ _ID = "sandbox-"
 _lock = threading.Lock()  # creating, sweeping and deleting sandboxes
 _SALT = os.urandom(16)  # per process, so the visitor keys below mean nothing outside it
 _owners: dict[str, str] = {}  # sandbox folder name -> visitor key
+_kinds: dict[str, str] = {}  # sandbox folder name -> "page" or "mcp"
+_creates: deque[float] = deque()  # times a sandbox was created, for the global rate
+_call_hits: dict[str, deque[float]] = {}
+_http_hits: dict[str, deque[float]] = {}
+_rate_lock = threading.Lock()
 _caller = threading.local()  # the visitor key of the page call running on this thread
 
 BUSY = "The demo is full right now: every sandbox is in use. Please try again in a few minutes."
+MCP_FULL = (
+    "The demo is full right now: too many agent sandboxes are in use. "
+    "Please try again in a few minutes."
+)
+CREATE_FULL = "Too many new sandboxes were started just now. Please try again in a minute."
+SLOW = "Too many requests. Please wait a minute and try again."
 VISITOR_FULL = (
     f"You already have {PER_VISITOR} sandboxes, all used in the last {OWN_GRACE} seconds. "
     "Wait a little and try again."
@@ -93,26 +124,214 @@ class Busy(Exception):
 # ---------------------------------------------------------------------------
 
 
-def _owner(request) -> str | None:
-    """Who is calling: a salted hash of their IP address, or None when it cannot be told.
+def _on_space() -> bool:
+    """True when Hugging Face is running this app (it sets SPACE_ID)."""
+    return bool(os.environ.get("SPACE_ID"))
 
-    The address is the last public one in the chain of proxies: the hop Hugging Face's
-    proxy saw, which a caller cannot forge by sending its own X-Forwarded-For header.
-    Locally (no public address anywhere) there is no key, and the per-visitor limit is off.
+
+def _header_map(request) -> dict[str, str]:
+    """Request headers as a lowercase dict. Gradio's queued request stores them as an object."""
+    raw = getattr(request, "headers", None)
+    if not raw:
+        return {}
+    try:
+        pairs = list(raw.items())
+    except Exception:
+        return {}
+    out = {}
+    for key, value in pairs:
+        if value is None:
+            continue
+        out[str(key).lower()] = value if isinstance(value, str) else str(value)
+    return out
+
+
+def _client_host(request) -> str | None:
+    try:
+        client = getattr(request, "client", None)
+    except Exception:
+        return None
+    if client is None:
+        return None
+    host = client.get("host") if isinstance(client, dict) else getattr(client, "host", None)
+    return str(host) if host else None
+
+
+def _parse_ip(value: str):
+    """An IP address, or None. A port, brackets and an IPv4-mapped IPv6 form are accepted."""
+    value = value.strip().strip('"').strip("'")
+    if not value or value.lower() in {"unknown", "_hidden"}:
+        return None
+    if value.startswith("[") and "]" in value:
+        value = value[1 : value.index("]")]
+    elif value.count(":") == 1 and "." in value:
+        left, right = value.rsplit(":", 1)
+        if right.isdigit():
+            value = left
+    try:
+        addr = ipaddress.ip_address(value)
+    except ValueError:
+        return None
+    mapped = getattr(addr, "ipv4_mapped", None)
+    return mapped if mapped is not None else addr
+
+
+def _bucket(addr) -> bytes:
+    """IPv4 unchanged; IPv6 as its /64, so one host cannot rotate through a prefix."""
+    if addr.version == 6:
+        return addr.packed[:8]
+    return addr.packed
+
+
+def _key_for(material: bytes) -> str:
+    return hashlib.sha256(_SALT + material).hexdigest()[:16]
+
+
+def _public_from(values) -> list:
+    found = []
+    for value in values:
+        addr = _parse_ip(value)
+        if addr is not None and addr.is_global:
+            found.append(addr)
+    return found
+
+
+def _forwarded_hops(header: str) -> list[str]:
+    hops = []
+    for segment in header.split(","):
+        for piece in segment.split(";"):
+            piece = piece.strip()
+            if piece.lower().startswith("for="):
+                hops.append(piece[4:].strip())
+    return hops
+
+
+def _token_material(token: str) -> bytes | None:
+    """Identity bytes from Hugging Face's ``X-IP-Token`` (an unverified JWT payload).
+
+    Used only when the proxy chain has no public address. The signature is not
+    checked: a forged token can claim a new id, and the global creation cap
+    still applies. The ``ip`` claim is bucketed like any other address, so it
+    matches the key that same address would get from ``X-Forwarded-For``.
+    """
+    parts = token.split(".")
+    if len(parts) < 2 or len(token) > 8192:
+        return None
+    payload = parts[1] + "=" * (-len(parts[1]) % 4)
+    try:
+        data = json.loads(base64.urlsafe_b64decode(payload))
+    except (ValueError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    addr = _parse_ip(str(data.get("ip") or ""))
+    if addr is not None and addr.is_global:
+        return _bucket(addr)
+    for field in ("uuid", "user"):
+        uid = data.get(field)
+        if isinstance(uid, str) and uid.strip():
+            return b"id:" + uid.strip().encode("utf-8", "replace")[:128]
+    return None
+
+
+def _owner(request, *, allow_session: bool = False) -> str | None:
+    """Who is calling: a salted hash, or None when a local call has no identity.
+
+    The address is the last public one in the chain of proxies: the hop the
+    platform appended, which a caller cannot forge by sending its own
+    ``X-Forwarded-For`` first. IPv6 is grouped by /64. When that chain has no
+    public address, ``CF-Connecting-IP``, ``True-Client-IP``, ``X-Real-IP`` and
+    ``Forwarded`` are tried, then Hugging Face's ``X-IP-Token``. A page call
+    (``allow_session``) with none of those is keyed by its Gradio session. On
+    a Space, a call that still cannot be told apart shares one key, so the
+    per-visitor cap stays on. Locally, with no public address and no session,
+    there is no key.
     """
     if request is None:
         return None
-    headers = getattr(request, "headers", None) or {}
-    hops = [h.strip() for h in str(headers.get("x-forwarded-for") or "").split(",") if h.strip()]
-    client = getattr(getattr(request, "client", None), "host", None)
-    for hop in reversed([*hops, *([client] if client else [])]):
-        try:
-            address = ipaddress.ip_address(hop)
-        except ValueError:
-            continue
-        if address.is_global:
-            return hashlib.sha256(_SALT + address.packed).hexdigest()[:16]
+    headers = _header_map(request)
+    hops = [h.strip() for h in headers.get("x-forwarded-for", "").split(",") if h.strip()]
+    host = _client_host(request)
+    public = _public_from([*hops, *([host] if host else [])])
+    if not public:
+        for name in ("cf-connecting-ip", "true-client-ip", "x-real-ip", "x-client-ip"):
+            public = _public_from(
+                [h.strip() for h in headers.get(name, "").split(",") if h.strip()]
+            )
+            if public:
+                break
+    if not public:
+        public = _public_from(_forwarded_hops(headers.get("forwarded", "")))
+    if public:
+        return _key_for(_bucket(public[-1]))
+    token = headers.get("x-ip-token", "").strip()
+    if token:
+        material = _token_material(token)
+        if material is not None:
+            return _key_for(material)
+    session = getattr(request, "session_hash", None) if allow_session else None
+    if session:
+        return _key_for(b"session:" + str(session).encode("utf-8", "replace")[:128])
+    if _on_space():
+        return _key_for(b"unidentified")
     return None
+
+
+def _limit_keys(request, owner: str | None, allow_session: bool) -> list[str]:
+    """Rate-limit buckets for this call: the visitor, and the browser session when it has one."""
+    keys = []
+    if owner:
+        keys.append("v:" + owner)
+    session = getattr(request, "session_hash", None) if request is not None and allow_session else None
+    if not session and request is not None and hasattr(request, "query_params"):
+        session = request.query_params.get("session_hash")
+    if session:
+        keys.append("s:" + str(session))
+    if not keys and request is not None and _on_space():
+        keys.append("anon")
+    return keys
+
+
+def _admit(table: dict[str, deque], limit: int, window: float, keys: list[str]) -> bool:
+    """True if every *key* is under *limit* hits in the last *window* seconds. A hit is recorded."""
+    if limit <= 0 or not keys:
+        return True
+    now = time.monotonic()
+    with _rate_lock:
+        if len(table) > 4096:
+            for stale in [k for k, hits in table.items() if not hits or now - hits[-1] >= window]:
+                table.pop(stale, None)
+        for key in keys:
+            hits = table.get(key)
+            if not hits:
+                continue
+            while hits and now - hits[0] >= window:
+                hits.popleft()
+            if len(hits) >= limit:
+                return False
+        for key in keys:
+            table.setdefault(key, deque()).append(now)
+        return True
+
+
+def _call_allowed(request, allow_session: bool) -> tuple[bool, str | None]:
+    """Charge one handler or tool call. Returns whether it is allowed, and the visitor key."""
+    owner = _owner(request, allow_session=allow_session)
+    keys = _limit_keys(request, owner, allow_session)
+    return _admit(_call_hits, CALL_LIMIT, CALL_WINDOW, keys), owner
+
+
+def _allow_create_locked() -> bool:
+    """Caller holds ``_lock``. True if the server may start another sandbox right now."""
+    if CREATE_LIMIT <= 0:
+        return True
+    now = time.monotonic()
+    while _creates and now - _creates[0] >= CREATE_WINDOW:
+        _creates.popleft()
+    if len(_creates) >= CREATE_LIMIT:
+        return False
+    _creates.append(now)
+    return True
 
 
 def _yes(value) -> bool:
@@ -126,6 +345,7 @@ def _remove(path: Path) -> None:
     if path.parent == BASE and path.name.startswith(_ID) and not path.is_symlink():
         shutil.rmtree(path, ignore_errors=True)
     _owners.pop(path.name, None)
+    _kinds.pop(path.name, None)
     _mcp_writes.pop(path.name[len(_ID) :], None)
 
 
@@ -184,8 +404,12 @@ def _sweep_forever() -> None:
             pass
 
 
-def _new_sandbox(owner: str | None = None) -> dict:
-    """Make a sandbox for *owner* (by default, the visitor of the page call on this thread)."""
+def _new_sandbox(owner: str | None = None, via: str = "page") -> dict:
+    """Make a sandbox for *owner* (by default, the visitor of the page call on this thread).
+
+    *via* is ``"page"`` or ``"mcp"``. Agent sandboxes stop at ``MAX_MCP_SANDBOXES``
+    so the page keeps ``PAGE_RESERVE`` slots.
+    """
     owner = owner or getattr(_caller, "owner", None)
     with _lock:
         BASE.mkdir(parents=True, exist_ok=True)
@@ -202,15 +426,28 @@ def _new_sandbox(owner: str | None = None) -> dict:
                     boxes.remove(p)
             if len(mine) >= PER_VISITOR:  # all in use: refuse rather than go over the limit
                 raise Busy(VISITOR_FULL)
+        if via == "mcp" and MAX_MCP_SANDBOXES > 0:
+            mcp_boxes = [p for p in boxes if _kinds.get(p.name) == "mcp"]
+            if len(mcp_boxes) >= MAX_MCP_SANDBOXES:
+                for p in list(mcp_boxes):
+                    if _retire(p, idle_for=BUSY_GRACE):
+                        mcp_boxes.remove(p)
+                        boxes.remove(p)
+                        break
+                else:
+                    raise Busy(MCP_FULL)
         if len(boxes) >= MAX_SANDBOXES:
             for p in boxes:  # the least recently used one that has been idle long enough
                 if _retire(p, idle_for=BUSY_GRACE):
                     break
             else:
                 raise Busy
+        if not _allow_create_locked():
+            raise Busy(CREATE_FULL)
         path = BASE / f"{_ID}{uuid.uuid4().hex}"
         demo.prepare(path)
         demo.seed(demo.open_vault(path))
+        _kinds[path.name] = via
         if owner:
             _owners[path.name] = owner
     return {"path": str(path), "writes": 0, "fresh": False}
@@ -241,7 +478,10 @@ def handler(fn):
         # Gradio passes the request as the last argument (see the signature below).
         request = args[-1] if args and isinstance(args[-1], gr.Request) else None
         args = args[:-1] if request is not None else args
-        _caller.owner = _owner(request)
+        allowed, owner = _call_allowed(request, allow_session=True)
+        if not allowed:
+            return session, SLOW
+        _caller.owner = owner
         try:
             session, text = fn(session, *args)
         except Busy as exc:
@@ -330,9 +570,12 @@ def vault_view(session):
 
 
 def reset(session, request: gr.Request = None):
+    allowed, owner = _call_allowed(request, allow_session=True)
+    if not allowed:
+        return session, SLOW, ""
     _drop(session)
     try:
-        session = _new_sandbox(_owner(request))
+        session = _new_sandbox(owner, via="page")
     except Busy as exc:
         return None, str(exc) or BUSY, ""
     return (
@@ -625,6 +868,16 @@ def _in_sandbox(fn):
 
     @functools.wraps(fn)
     def run(sandbox_id, *args, **kwargs):
+        request = kwargs.pop("request", None)
+        # Gradio appends the request after the tool's own arguments. No tool argument is a request.
+        if args and isinstance(args[-1], gr.Request):
+            request = args[-1]
+            args = args[:-1]
+        elif len(args) > n_user:
+            args = args[:n_user]
+        allowed, _owner_key = _call_allowed(request, allow_session=False)
+        if not allowed:
+            raise gr.Error(SLOW)
         sid, path = _sid_path(sandbox_id)
         with _box_locks.setdefault(sid, threading.Lock()):
             if not path.is_dir():
@@ -633,14 +886,25 @@ def _in_sandbox(fn):
             return fn(sid, demo.open_vault(path), *args, **kwargs)
 
     # Gradio builds the tool's input schema from the signature: show sandbox_id, not (sid, ao).
+    # The request is last so Gradio injects it and leaves it out of the tool schema.
     params = list(inspect.signature(fn).parameters.values())[2:]
+    n_user = len(params)
     sandbox = inspect.Parameter(
         "sandbox_id", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=str
     )
-    run.__signature__ = inspect.Signature([sandbox, *params], return_annotation=str)
+    request_param = inspect.Parameter(
+        "request",
+        inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        default=None,
+        annotation=gr.Request,
+    )
+    run.__signature__ = inspect.Signature(
+        [sandbox, *params, request_param], return_annotation=str
+    )
     run.__annotations__ = {
         "sandbox_id": str,
         **{k: v for k, v in fn.__annotations__.items() if k not in ("sid", "ao")},
+        "request": gr.Request,
     }
     del run.__wrapped__
     return run
@@ -665,8 +929,11 @@ def tool_start_sandbox(request: gr.Request = None) -> str:
     Returns:
         JSON with "sandbox_id", the sample notes, the limits and a few things to try.
     """
+    allowed, owner = _call_allowed(request, allow_session=False)
+    if not allowed:
+        raise gr.Error(SLOW)
     try:
-        session = _new_sandbox(_owner(request))
+        session = _new_sandbox(owner, via="mcp")
     except Busy as exc:
         raise gr.Error(str(exc) or BUSY) from None
     path = Path(session["path"])
@@ -941,7 +1208,7 @@ def tool_read_vault(sid, ao) -> str:
     return _json({"notes": notes})
 
 
-def tool_delete_sandbox(sandbox_id: str) -> str:
+def tool_delete_sandbox(sandbox_id: str, request: gr.Request = None) -> str:
     """Delete a sandbox and everything in it now, instead of waiting for the 30-minute cleanup. The id stops working.
 
     Args:
@@ -950,6 +1217,9 @@ def tool_delete_sandbox(sandbox_id: str) -> str:
     Returns:
         JSON saying it was deleted.
     """
+    allowed, _owner_key = _call_allowed(request, allow_session=False)
+    if not allowed:
+        raise gr.Error(SLOW)
     sid, path = _sid_path(sandbox_id)
     with _box_locks.setdefault(sid, threading.Lock()), _lock:
         _remove(path)
@@ -1032,8 +1302,16 @@ The sample memories are invented and were written for this demo.
 
 def build() -> gr.Blocks:
     # Buttons are not offered as API endpoints.  OMPA_DEMO_API=undocumented opens them for a local test.
-    quiet = {"api_visibility": os.environ.get("OMPA_DEMO_API", "private")}
-    with gr.Blocks(title="OMPA demo", analytics_enabled=False) as page:
+    quiet = {
+        "api_visibility": os.environ.get("OMPA_DEMO_API", "private"),
+        "concurrency_limit": 2,
+    }
+    # delete_cache=(frequency, age) in seconds: sweep every 5 minutes, drop files older than a session.
+    with gr.Blocks(
+        title="OMPA demo",
+        analytics_enabled=False,
+        delete_cache=(SWEEP_EVERY, SESSION_TTL),
+    ) as page:
         session = gr.State(None, time_to_live=SESSION_TTL, delete_callback=_drop)
         # The agent tools.  They are the only public endpoints, so they are the MCP server's only tools.
         # The buttons' endpoints are private (not listed), but a client that copies what the page
@@ -1139,8 +1417,66 @@ _sweep(everything=True)  # a restarted server starts with no sandboxes left over
 threading.Thread(target=_sweep_forever, daemon=True, name="sandbox-sweep").start()
 app = build()
 
+def _http_limited(path: str, method: str) -> bool:
+    """Routes that are not queued, or that admit work into the queue, so one script can fill them."""
+    if method.upper() != "POST":
+        return False
+    path = path.rstrip("/") or "/"
+    if path.endswith("/upload") or path.endswith("/queue/join") or path.endswith("/mcp"):
+        return True
+    return "/mcp/" in path or "/call/" in path
+
+
+def _install_http_limits(fastapi_app):
+    """Rate-limit upload, queue admission and MCP before a request is queued."""
+    if getattr(fastapi_app.state, "ompa_http_limited", False):
+        return fastapi_app
+    fastapi_app.state.ompa_http_limited = True
+    from starlette.responses import JSONResponse
+
+    @fastapi_app.middleware("http")
+    async def ompa_demo_http_limit(request, call_next):
+        if _http_limited(request.url.path, request.method):
+            owner = _owner(request, allow_session=False)
+            keys = _limit_keys(request, owner, allow_session=False)
+            if not keys:
+                host = _client_host(request)
+                if host:
+                    keys = ["peer:" + host]
+            if not _admit(_http_hits, HTTP_LIMIT, CALL_WINDOW, keys):
+                return JSONResponse({"error": SLOW}, status_code=429)
+        return await call_next(request)
+
+    return fastapi_app
+
+
+def _launch_guarded(*args, **kwargs):
+    """The Space's launch: no server rendering, MCP on, and uploads of at most one byte.
+
+    Hugging Face may call ``launch`` itself. These three are set here so a caller
+    that omits them does not reopen the upload endpoint or the blank SSR page.
+    """
+    kwargs["ssr_mode"] = False
+    kwargs["mcp_server"] = True
+    kwargs["max_file_size"] = MAX_UPLOAD
+    original = gr.routes.App.create_app
+
+    def create_app(*a, **kw):
+        fastapi_app = original(*a, **kw)
+        return _install_http_limits(fastapi_app)
+
+    gr.routes.App.create_app = create_app
+    try:
+        return gr.Blocks.launch(app, *args, **kwargs)
+    finally:
+        gr.routes.App.create_app = original
+
+
+app.launch = _launch_guarded
+
 if __name__ == "__main__":
     # A Space turns Gradio's server-side rendering on.  With it this page came up blank on the
     # Space (Gradio 6.33.0), so the page is rendered in the browser instead.
     # mcp_server=True serves the gr.api functions above as MCP tools at /gradio_api/mcp/.
+    # max_file_size is applied by _launch_guarded; the call keeps the two flags visible here.
     app.launch(ssr_mode=False, mcp_server=True)

@@ -167,23 +167,29 @@ def test_buttons_are_private_and_only_the_agent_tools_are_public(app):
     assert app.remember is not app.tool_remember and app.forget is not app.tool_forget
 
 
-def test_page_is_not_server_side_rendered_and_serves_mcp():
+def test_page_is_not_server_side_rendered_and_serves_mcp(app):
     # On a Space, Gradio's server-side rendering gave a blank page; see space/DEPLOY.md.
     source = (Path(__file__).resolve().parent.parent / "space" / "app.py").read_text(
         encoding="utf-8"
     )
     assert "app.launch(ssr_mode=False, mcp_server=True)" in source
+    assert app.app.delete_cache == (app.SWEEP_EVERY, app.SESSION_TTL)
+    assert app.MAX_UPLOAD == "1b"
+    assert app.MAX_SANDBOXES == 60
+    assert app.MAX_MCP_SANDBOXES == 45
 
 
 def test_mcp_tool_schema_shows_sandbox_id_not_internals(app):
     import inspect
 
     params = list(inspect.signature(app.tool_remember).parameters)
-    assert params == ["sandbox_id", "text"]
+    assert params == ["sandbox_id", "text", "request"]
     # start_sandbox asks Gradio for the request (to count sandboxes per caller); Gradio leaves a
-    # gr.Request parameter out of the tool's input schema.
+    # gr.Request parameter out of the tool's input schema. The other tools take it the same way,
+    # last, so a direct call can omit it.
     assert list(inspect.signature(app.tool_start_sandbox).parameters) == ["request"]
     assert app.tool_start_sandbox.__annotations__["request"] in ("gr.Request", app.gr.Request)
+    assert app.tool_remember.__annotations__["request"] is app.gr.Request
 
 
 def test_mcp_sandboxes_are_separate_and_named_only_by_their_id(app):
@@ -371,3 +377,159 @@ def test_a_visitors_sandbox_in_use_is_not_replaced_and_the_limit_holds(app, monk
     assert len(mine) == app.PER_VISITOR
     for i in [ids[0], *ids[2:], new]:
         app.tool_delete_sandbox(i)
+
+
+def _jwt(payload: dict) -> str:
+    import base64
+    import json
+
+    body = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+    return f"header.{body}.signature"
+
+
+def test_ipv6_visitors_share_a_slash_64_and_proxy_headers_count(app):
+    import gradio as gr
+
+    same = app._owner(_request("2606:4700:4700::1111"))
+    assert same
+    assert app._owner(_request("2606:4700:4700::2222")) == same
+    assert app._owner(_request("2606:4700:4701::1111")) != same
+    assert app._owner(_request("8.8.8.8:443")) == app._owner(_request("8.8.8.8"))
+    # No public address in X-Forwarded-For: the platform headers still identify the caller.
+    cf = gr.Request(headers={"cf-connecting-ip": "1.1.1.1"}, client={"host": "10.0.0.1"})
+    assert app._owner(cf) == app._owner(_request("1.1.1.1"))
+    real = gr.Request(headers={"x-real-ip": "9.9.9.9"}, client={"host": "10.0.0.1"})
+    assert app._owner(real) == app._owner(_request("9.9.9.9"))
+    forwarded = gr.Request(
+        headers={"forwarded": 'for=10.1.1.1, for="8.8.4.4";proto=https'},
+        client={"host": "10.0.0.1"},
+    )
+    assert app._owner(forwarded) == app._owner(_request("8.8.4.4"))
+    token = gr.Request(
+        headers={"x-ip-token": _jwt({"ip": "8.8.8.8", "uuid": "visitor-1"})},
+        client={"host": "10.0.0.1"},
+    )
+    assert app._owner(token) == app._owner(_request("8.8.8.8"))
+    # A public X-Forwarded-For wins over a token that names a different address.
+    both = gr.Request(
+        headers={
+            "x-forwarded-for": "1.1.1.1",
+            "x-ip-token": _jwt({"ip": "8.8.8.8"}),
+        },
+        client={"host": "10.0.0.1"},
+    )
+    assert app._owner(both) == app._owner(_request("1.1.1.1"))
+
+
+def test_a_space_without_a_public_address_still_limits_the_caller(app, monkeypatch):
+    import json
+
+    import gradio as gr
+
+    monkeypatch.setenv("SPACE_ID", "jmiaie/ompa-demo")
+    monkeypatch.setattr(app, "CREATE_LIMIT", 100)
+    bare = _request(None, client="10.0.0.1")
+    assert app._owner(bare)  # fail closed: one shared key, not "no limit"
+    assert app._owner(_request("not-an-address")) == app._owner(bare)
+    for _ in range(app.PER_VISITOR):
+        json.loads(app.tool_start_sandbox(bare))
+    with pytest.raises(gr.Error, match="already have"):
+        app.tool_start_sandbox(bare)
+    # A page call with a session is its own visitor, not that shared key.
+    tab = gr.Request(headers={}, client={"host": "10.0.0.1"}, session_hash="tab-a")
+    other = gr.Request(headers={}, client={"host": "10.0.0.1"}, session_hash="tab-b")
+    assert app._owner(tab, allow_session=True) != app._owner(bare)
+    assert app._owner(tab, allow_session=True) != app._owner(other, allow_session=True)
+    # MCP does not use the session: Gradio's MCP client is shared by every agent.
+    assert app._owner(tab, allow_session=False) == app._owner(bare)
+
+
+def test_new_sandboxes_and_calls_are_rate_limited(app, monkeypatch):
+    import json
+
+    import gradio as gr
+
+    clock = {"now": 1_000.0}
+    monkeypatch.setattr(app.time, "monotonic", lambda: clock["now"])
+    monkeypatch.setattr(app, "CREATE_LIMIT", 2)
+    req = _request("8.8.8.8")
+    json.loads(app.tool_start_sandbox(req))
+    json.loads(app.tool_start_sandbox(req))
+    with pytest.raises(gr.Error, match="new sandboxes"):
+        app.tool_start_sandbox(req)
+    clock["now"] += app.CREATE_WINDOW
+    json.loads(app.tool_start_sandbox(req))
+
+    monkeypatch.setattr(app, "CALL_LIMIT", 2)
+    monkeypatch.setattr(app, "CREATE_LIMIT", 100)
+    other = _request("1.1.1.1")
+    app.vault_view(None, other)
+    app.vault_view(None, other)
+    assert app.vault_view(None, other)[1] == app.SLOW
+    with pytest.raises(gr.Error, match="wait a minute"):
+        app.tool_read_vault("0" * 32, other)
+    # A different address is not blocked by the first.
+    assert app.vault_view(None, _request("9.9.9.9"))[1] != app.SLOW
+    clock["now"] += app.CALL_WINDOW
+    assert app.vault_view(None, other)[1] != app.SLOW
+    # Calls with no request (the test harness, a local function call) are not keyed.
+    monkeypatch.setattr(app, "CALL_LIMIT", 1)
+    app.search(None, "jobs")
+    app.search(None, "jobs")
+
+
+def test_agent_sandboxes_leave_room_for_the_page(app, monkeypatch):
+    import json
+
+    monkeypatch.setattr(app, "MAX_MCP_SANDBOXES", 1)
+    monkeypatch.setattr(app, "CREATE_LIMIT", 100)
+    req = _request("8.8.8.8")
+    json.loads(app.tool_start_sandbox(req))
+    with pytest.raises(app.gr.Error, match="agent sandboxes"):
+        app.tool_start_sandbox(req)
+    session, text = app.vault_view(None, _request("1.1.1.1"))
+    assert session and text != app.BUSY and "agent sandboxes" not in text
+
+
+def test_launch_caps_uploads_and_the_upload_route_is_rate_limited(app, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    seen = {}
+
+    def fake_launch(self, *args, **kwargs):
+        seen.update(kwargs)
+        return "not-started"
+
+    monkeypatch.setattr(app.gr.Blocks, "launch", fake_launch)
+    assert app.app.launch(server_port=7860) == "not-started"
+    assert seen["max_file_size"] == "1b"
+    assert seen["ssr_mode"] is False
+    assert seen["mcp_server"] is True
+    assert seen["server_port"] == 7860
+
+    monkeypatch.setattr(app, "HTTP_LIMIT", 2)
+    api = FastAPI()
+
+    @api.post("/gradio_api/upload")
+    def upload():
+        return {"ok": True}
+
+    @api.post("/gradio_api/queue/join")
+    def join():
+        return {"ok": True}
+
+    @api.get("/gradio_api/heartbeat")
+    def heartbeat():
+        return {"ok": True}
+
+    app._install_http_limits(api)
+    client = TestClient(api)
+    one = {"x-forwarded-for": "8.8.8.8"}
+    assert client.post("/gradio_api/upload", headers=one).status_code == 200
+    assert client.post("/gradio_api/upload", headers=one).status_code == 200
+    blocked = client.post("/gradio_api/queue/join", headers=one)
+    assert blocked.status_code == 429
+    assert client.post("/gradio_api/upload", headers={"x-forwarded-for": "1.1.1.1"}).status_code == 200
+    for _ in range(5):
+        assert client.get("/gradio_api/heartbeat").status_code == 200
