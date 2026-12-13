@@ -17,6 +17,7 @@ from .audit import utc_now
 from .classifier import Classification, MessageClassifier
 from .config import DualVaultConfig, IsolationMode, VaultTarget
 from .governance import (
+    AccessDeniedError,
     AccessPolicy,
     LegalHoldError,
     PointInTimeView,
@@ -1482,6 +1483,10 @@ class Ompa:
         """
         if isinstance(content, str) and len(content) > self.MAX_NOTE_CHARS:
             raise ValueError(f"note content exceeds {self.MAX_NOTE_CHARS} characters")
+        # The classifier reads what the caller sent, header included: a
+        # credential or personal marker in the block must still route the
+        # note to the personal vault (Copilot review of PR 67).
+        original_content = content
         inline, content = split_inline_frontmatter(content)
         for managed in _MANAGED_FM_KEYS:
             inline.pop(managed, None)
@@ -1517,7 +1522,9 @@ class Ompa:
             target_vault = self.vault if target == VaultTarget.SHARED else self.personal_vault
         else:
             # Auto-classify
-            target = self.dual_config.classify_content(content, tags=tags, file_path=file_path)
+            target = self.dual_config.classify_content(
+                original_content, tags=tags, file_path=file_path
+            )
             target_vault = self.vault if target == VaultTarget.SHARED else self.personal_vault
 
         # Build file path if not provided
@@ -2017,8 +2024,26 @@ class Ompa:
         if vault == "personal" and self.personal_gov is None:
             return {"success": False, "error": "no personal vault (not in dual-vault mode)"}
         names = [vault] if vault is not None else self._govs()
-        matches: list[tuple[str, Path, str]] = []
+        # Write permission on a vault before it is scanned, dry run included:
+        # the listing reveals note paths and tags (Copilot review of PR 67).
+        # A vault named explicitly raises AccessDeniedError; without one, a
+        # vault the principal may not write is skipped, as delete_note does,
+        # and the call raises only when no vault is left.
+        allowed: list[str] = []
+        denied: Exception | None = None
         for name in names:
+            try:
+                self._ctx(name)[0].require("write", "delete_notes_by_tag", f"tag:{want}")
+            except AccessDeniedError as e:
+                if vault is not None:
+                    raise
+                denied = e
+                continue
+            allowed.append(name)
+        if not allowed and denied is not None:
+            raise denied
+        matches: list[tuple[str, Path, str]] = []
+        for name in allowed:
             root = Path(self._ctx(name)[4]).resolve()
             for path, _ in walk_notes(root):
                 full = Path(path)

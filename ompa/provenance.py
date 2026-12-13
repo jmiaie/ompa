@@ -51,21 +51,22 @@ def _past_inner_block(text: str, body_off: int) -> int:
 
     ``ao_write`` before 1.5.0 stored content that began with its own
     ``---`` block as body text, so such notes have two blocks.  Excerpts skip
-    the inner one too, when every non-blank line in it reads ``key: value``
-    or is a list item or an indented continuation of one.
+    the inner one too, when YAML's safe loader reads it as a mapping.
     """
     if not body_off:
         return body_off
     m = _INNER_FM_RE.match(text, _body_start(text, body_off))
     if not m:
         return body_off
-    lines = [ln for ln in m.group(1).splitlines() if ln.strip()]
-    if not lines or not re.match(r"[\w-]+\s*:", lines[0]):
+    # Skipped only when it reads as a YAML mapping, as Ompa.write decides
+    # (a block that does not parse, or a horizontal rule, is body text).
+    import yaml
+
+    try:
+        fields = yaml.safe_load(m.group(1))
+    except yaml.YAMLError:
         return body_off
-    for ln in lines:
-        if not (re.match(r"[\w-]+\s*:", ln) or ln.startswith((" ", "\t", "-"))):
-            return body_off
-    return m.end()
+    return m.end() if isinstance(fields, dict) else body_off
 
 
 def _span(text: str, start: int, end: int) -> dict:

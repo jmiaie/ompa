@@ -561,3 +561,82 @@ def test_stdio_offline_warmup_falls_back_to_keyword(tmp_path):
     for line in s.lines + out.splitlines():
         if line.strip():
             json.loads(line)
+
+
+# ---------------------------------------------------------------------------
+# Fixes from the Copilot review of PR 67
+# ---------------------------------------------------------------------------
+
+
+def _dual(tmp_path, **kw):
+    return Ompa(
+        shared_vault_path=str(tmp_path / "shared"),
+        personal_vault_path=str(tmp_path / "personal"),
+        enable_semantic=False,
+        **kw,
+    )
+
+
+def test_a_credential_in_the_block_still_routes_the_note_to_personal(tmp_path):
+    ao = _dual(tmp_path)
+    r = ao.write(
+        "---\napi_key: sk-example\n---\nWe decided to deploy the new pipeline.",
+        file_path="work/deploy.md",
+    )
+    assert r["vault"] == "personal"
+    assert not (tmp_path / "shared" / "work" / "deploy.md").exists()
+
+
+def test_tag_dry_run_needs_write_permission(tmp_path):
+    from ompa import AccessDeniedError, AccessPolicy
+
+    owner = Ompa(tmp_path, enable_semantic=False, principal="alice", audit=True)
+    owner.write("secret plan", file_path="work/p.md", tags=["scratch"])
+    owner.set_acl(AccessPolicy.template("alice", readers=["bob"]))
+    bob = Ompa(tmp_path, enable_semantic=False, principal="bob", audit=True)
+    with pytest.raises(AccessDeniedError):
+        bob.delete_notes_by_tag("scratch")  # the dry run lists paths: write needed
+
+
+def test_tag_scan_skips_a_vault_the_principal_may_not_write(tmp_path):
+    from ompa import AccessPolicy
+
+    owner = _dual(tmp_path, principal="alice", audit=True)
+    owner.write("team", file_path="work/t.md", vault="shared", tags=["scratch"])
+    owner.write("mine", file_path="brain/m.md", vault="personal", tags=["scratch"])
+    owner.set_acl(AccessPolicy.template("alice", readers=["bob"]), vault="shared")
+    owner.set_acl(AccessPolicy.template("alice", writers=["bob"]), vault="personal")
+    bob = _dual(tmp_path, principal="bob", audit=True)
+    r = bob.delete_notes_by_tag("scratch")
+    assert r["would_delete"] == [{"vault": "personal", "path": "brain/m.md"}]
+
+
+def test_delete_by_absolute_path_in_a_vault_under_a_hidden_folder(tmp_path):
+    vault = tmp_path / ".claude" / "vault"
+    ao = Ompa(vault, enable_semantic=False)
+    r = ao.write("note", file_path="work/n.md")
+    out = handle_call_tool(
+        "ao_delete", {"vault_path": str(vault), "file_path": r["path"]}, profile="core"
+    )
+    assert out["success"], out
+    assert not (vault / "work" / "n.md").exists()
+
+
+@pytest.mark.parametrize(
+    "inner,kept",
+    [
+        ("---\nkey: [unclosed rollout\n---\n", True),  # does not parse: body text
+        ("---\n# a comment\ntitle: Legacy\n---\n", False),  # a mapping: skipped
+    ],
+)
+def test_legacy_inner_block_is_skipped_only_when_it_is_a_mapping(tmp_path, inner, kept):
+    ao = Ompa(tmp_path, enable_semantic=False)
+    note = tmp_path / "work" / "legacy.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(
+        "---\ndate: '2026-01-01'\n---\n\n" + inner + "Canary rollout on Tuesdays.\n",
+        encoding="utf-8",
+    )
+    (hit,) = [r for r in ao.search("canary rollout") if r.path.endswith("legacy.md")]
+    assert ("---" in hit.content_excerpt) is kept
+    assert "Canary rollout on Tuesdays." in hit.content_excerpt

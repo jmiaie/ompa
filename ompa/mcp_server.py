@@ -666,8 +666,11 @@ def ao_delete(arguments: dict) -> dict:
     if file_path is not None:
         # Same rule as ao_write, before any vault is opened: notes are .md
         # files outside hidden folders, and '..' never leaves the vault.
-        parts = Path(str(file_path)).parts
-        if ".." in parts or any(p.startswith(".") for p in parts):
+        # Absolute paths are checked against the vault in Ompa._note_to_delete:
+        # a vault may itself live under a hidden folder (~/.claude/vault).
+        given = Path(str(file_path))
+        parts = given.parts
+        if ".." in parts or (not given.is_absolute() and any(p.startswith(".") for p in parts)):
             return {
                 "success": False,
                 "error": "file_path must be a .md note outside hidden folders, without '..'.",
