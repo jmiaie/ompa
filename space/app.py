@@ -1417,11 +1417,31 @@ _sweep(everything=True)  # a restarted server starts with no sandboxes left over
 threading.Thread(target=_sweep_forever, daemon=True, name="sandbox-sweep").start()
 app = build()
 
-def _http_limited(path: str, method: str) -> bool:
-    """Routes that are not queued, or that admit work into the queue, so one script can fill them."""
+def _mcp_loopback_join(request) -> bool:
+    """True for Gradio's own MCP hop: ``queue/join`` from loopback with ``x-gradio-user: mcp``.
+
+    The MCP server already counted the call on ``/mcp``. It then posts ``queue/join``
+    to itself, copying the visitor's ``X-Forwarded-For`` and setting ``x-gradio-user``.
+    Counting that hop again halved the agent's HTTP budget. The header is trusted
+    only from a loopback socket peer, so a visitor cannot send it to skip the limit.
+    """
+    addr = _parse_ip(_client_host(request) or "")
+    if addr is None or not addr.is_loopback:
+        return False
+    return _header_map(request).get("x-gradio-user", "").strip().lower() == "mcp"
+
+
+def _http_limited(path: str, method: str, request=None) -> bool:
+    """Routes that are not queued, or that admit work into the queue, so one script can fill them.
+
+    A ``queue/join`` from Gradio's MCP client on loopback (see :func:`_mcp_loopback_join`)
+    is the same tool call already counted on ``/mcp``, so it is not counted again.
+    """
     if method.upper() != "POST":
         return False
     path = path.rstrip("/") or "/"
+    if path.endswith("/queue/join") and request is not None and _mcp_loopback_join(request):
+        return False
     if path.endswith("/upload") or path.endswith("/queue/join") or path.endswith("/mcp"):
         return True
     return "/mcp/" in path or "/call/" in path
@@ -1436,7 +1456,7 @@ def _install_http_limits(fastapi_app):
 
     @fastapi_app.middleware("http")
     async def ompa_demo_http_limit(request, call_next):
-        if _http_limited(request.url.path, request.method):
+        if _http_limited(request.url.path, request.method, request):
             owner = _owner(request, allow_session=False)
             keys = _limit_keys(request, owner, allow_session=False)
             if not keys:

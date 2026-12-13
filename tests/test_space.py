@@ -533,3 +533,69 @@ def test_launch_caps_uploads_and_the_upload_route_is_rate_limited(app, monkeypat
     assert client.post("/gradio_api/upload", headers={"x-forwarded-for": "1.1.1.1"}).status_code == 200
     for _ in range(5):
         assert client.get("/gradio_api/heartbeat").status_code == 200
+
+
+def _peer(host, header=None, path="/gradio_api/queue/join"):
+    """A request-shaped object: socket peer, optional ``x-gradio-user``, and a path."""
+
+    class _Client:
+        def __init__(self, host):
+            self.host = host
+
+    class _URL:
+        def __init__(self, path):
+            self.path = path
+
+    class _Request:
+        def __init__(self):
+            self.client = _Client(host)
+            self.headers = {"x-gradio-user": header} if header else {}
+            self.url = _URL(path)
+
+    return _Request()
+
+
+def test_mcp_loopback_queue_join_is_not_charged_twice(app, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    # The predicate: loopback plus the Gradio MCP header is skipped; a forged header is not.
+    for host in ("127.0.0.1", "::1"):
+        assert not app._http_limited("/gradio_api/queue/join", "POST", _peer(host, "mcp"))
+        assert not app._http_limited("/gradio_api/queue/join/", "POST", _peer(host, "MCP"))
+    forged = _peer("8.8.8.8", "mcp")
+    assert app._http_limited("/gradio_api/queue/join", "POST", forged)
+    assert app._http_limited("/gradio_api/queue/join", "POST", _peer("127.0.0.1", None))
+    assert app._http_limited(
+        "/gradio_api/mcp", "POST", _peer("127.0.0.1", "mcp", path="/gradio_api/mcp")
+    )
+
+    monkeypatch.setattr(app, "HTTP_LIMIT", 2)
+    api = FastAPI()
+
+    @api.post("/gradio_api/queue/join")
+    def join():
+        return {"ok": True}
+
+    @api.post("/gradio_api/mcp")
+    def mcp():
+        return {"ok": True}
+
+    app._install_http_limits(api)
+    loop = TestClient(api, client=("127.0.0.1", 50000))
+    public = TestClient(api, client=("8.8.8.8", 50000))
+    internal = {"x-gradio-user": "mcp", "x-forwarded-for": "9.9.9.9"}
+    # The loopback hop is free, including a differently cased header.
+    for _ in range(4):
+        assert loop.post("/gradio_api/queue/join", headers=internal).status_code == 200
+        assert loop.post("/gradio_api/queue/join", headers={"x-gradio-user": "MCP"}).status_code == 200
+    # /mcp itself is still charged once per tool call (the queue/join hop above was not).
+    mcp_call = {"x-gradio-user": "mcp", "x-forwarded-for": "1.0.0.1"}
+    assert loop.post("/gradio_api/mcp", headers=mcp_call).status_code == 200
+    assert loop.post("/gradio_api/mcp", headers=mcp_call).status_code == 200
+    assert loop.post("/gradio_api/mcp", headers=mcp_call).status_code == 429
+    # A non-loopback peer sending the same header is rate-limited.
+    spoofed = {"x-gradio-user": "mcp"}
+    assert public.post("/gradio_api/queue/join", headers=spoofed).status_code == 200
+    assert public.post("/gradio_api/queue/join", headers=spoofed).status_code == 200
+    assert public.post("/gradio_api/queue/join", headers=spoofed).status_code == 429
