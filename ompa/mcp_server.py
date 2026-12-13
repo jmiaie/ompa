@@ -31,6 +31,11 @@ from ompa.config import make_ompa
 from ompa.governance import AccessDeniedError, AccessPolicy, LegalHoldError
 from ompa.knowledge_graph import check_date
 
+# One JSON-RPC line. A max-size note (Ompa.MAX_NOTE_CHARS) of characters that
+# JSON escapes as ``\uXXXX`` is about 6 MB; 8 MB leaves room for the envelope
+# and still refuses the 10 MB line that a confused agent can send.
+MAX_STDIN_CHARS = 8_000_000
+
 # Principal for the tool call being handled.  If the server operator pins one
 # with $OMPA_PRINCIPAL, a client-supplied ``principal`` argument that differs is
 # rejected (MCP stdio has no authentication; see docs/AUDIT.md threat model).
@@ -1878,6 +1883,31 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     return args
 
 
+def _read_stdin_line(stream, limit: int | None = None) -> str | None:
+    """One line from *stream*, or None at EOF.
+
+    Raises ValueError when the line is longer than *limit* characters (default
+    ``MAX_STDIN_CHARS``). The rest of that line is discarded so the next read
+    starts at the next request.
+    """
+    if limit is None:
+        limit = MAX_STDIN_CHARS
+    line = stream.readline(limit + 1)
+    if not line:
+        return None
+    if line.endswith(("\n", "\r")):
+        if len(line.rstrip("\r\n")) > limit:
+            raise ValueError("request line exceeds the maximum length")
+        return line
+    if len(line) > limit:
+        while True:
+            extra = stream.readline(65536)
+            if not extra or extra.endswith(("\n", "\r")):
+                break
+        raise ValueError("request line exceeds the maximum length")
+    return line
+
+
 def main(argv: list[str] | None = None):
     """
     MCP server main loop.
@@ -1908,7 +1938,7 @@ def main(argv: list[str] | None = None):
     request = None  # Initialize to prevent NameError on malformed JSON
     while True:
         try:
-            line = sys.stdin.readline()
+            line = _read_stdin_line(sys.stdin)
             if not line:
                 break
 
