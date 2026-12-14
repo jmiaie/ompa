@@ -9,6 +9,20 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [1.5.0] - 2026-12-13
+
+Minor release. `ao_write` merges a note's own frontmatter block instead of storing a second one, `ao_delete` joins the default `core` profile and can delete by tag, core tool descriptions say which tools need `--profile full`, and the MCP Registry entry installs `ompa[semantic-lite]` with the model loaded in the background. Code and vaults from 1.4.1 keep working. Why 1.5.0: it adds a tool to the default list and new reply and argument fields, and removes nothing in `STABILITY.md`.
+
+The trash entries below (`ao_delete`, `ao_restore`, `ao_trash` and the related changes, PRs 62 to 64) were already in the 1.4.1 package on PyPI, though the 1.4.1 notes did not list them. They are listed here, with what 1.5.0 changes about them.
+
+### Upgrade notes
+- **The default `core` profile lists 9 tools:** `ao_delete` was added. A client that counts or pins the core list sees one more tool.
+- **`ao_delete` no longer requires `file_path`.** Pass `file_path` or `tag`, exactly one.
+- **Content that starts with a YAML frontmatter block is stored differently by `ao_write` / `Ompa.write`:** the block's fields become the note's frontmatter. A note stored before keeps its two blocks until it is written again; search excerpts already skip the inner one.
+- **With `ompa[semantic-lite]`, the first searches after the MCP server starts may be keyword-only** (`"search": "keyword"` with a `search_hint`) until the model is loaded, about 0.5 s with the model cached. `OMPA_SEMANTIC_WARMUP=0` restores the 1.4.1 behaviour of loading it during the first search.
+
 ### Added
 - **`ao_delete` is in the default `core` profile, and deletes by tag.** `ao_delete {"tag": "scratch"}` lists every note whose frontmatter tags hold the tag (case-insensitive, a leading `#` ignored) and deletes nothing; `"dry_run": false` moves them to the trash and returns each `trash_id`, plus `failed` for a note that could not be deleted (a legal hold, for example). By path, `dry_run: true` now previews too. Python: `Ompa.delete_notes_by_tag`. Why `core`: on the default profile an agent had no way to remove a note it wrote by mistake except `ao_forget`, the admin right-to-erasure tool, which is the wrong tool for routine cleanup; the maintainer asked for a lightweight delete in `core` on 2026-12-13. This reverses the "full profile only" decision recorded below for PR 63, because the delete it ships is reversible (nothing leaves the trash until an admin empties it). Why a dry run by default only for a tag: one tag can match many notes, while a path names one. Why the trash stays `.palace/trash/` and not `.trash/`: the existing trash (PR 63) already keeps a restorable record per note, and Obsidian empties `.trash` on its own schedule. A tag on more than `Ompa.DELETE_BY_TAG_MAX` (200) notes is refused whole. A tag call needs write permission on a vault before it scans it, dry run included, because the listing shows note paths and tags; in a dual-vault setup a vault the caller may not write is skipped. `ao_restore` and `ao_trash` stay in `full`. The core profile is now 9 tools.
 - **`ompa warmup`** downloads and loads the semantic-lite model ahead of time, for CI, container images, or before going offline.
