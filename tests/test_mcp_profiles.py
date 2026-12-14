@@ -35,6 +35,7 @@ EXPECTED_CORE = {
     "ao_kg_add",
     "ao_status",
     "ao_forget",
+    "ao_delete",
 }
 
 INIT = {
@@ -160,7 +161,7 @@ REQUIRED_PROPERTIES = {
     "ao_forget": ["subject"],
     "ao_as_of": ["when", "entity"],
     "ao_init": [],
-    "ao_delete": ["file_path"],
+    "ao_delete": [],  # file_path or tag, one of the two
     "ao_restore": ["trash_id"],
     "ao_trash": [],
 }
@@ -491,3 +492,26 @@ def test_hidden_tool_call_leaves_no_audit_entry(tmp_path, monkeypatch):
     )
     assert r["error"] == "Tool not in this profile"
     assert len(list(owner.gov.audit.entries())) == before
+
+
+def test_core_descriptions_mark_full_profile_tools():
+    """A core tool that names a tool core does not list says it needs --profile full.
+
+    1.5.0: a small model on the default profile read "use ao_as_of" and called
+    a tool it did not have.  Each mention is followed, within the sentence, by
+    "require(s) --profile full".
+    """
+    import re
+
+    full_only = set(TOOLS) - set(CORE_TOOLS)
+    for name in CORE_TOOLS:
+        texts = [TOOLS[name]["description"]] + [
+            p.get("description", "") for p in TOOLS[name]["input_schema"]["properties"].values()
+        ]
+        for text in texts:
+            for m in re.finditer(r"\bao_\w+", text):
+                if m.group() not in full_only:
+                    continue
+                rest = text[m.end() :]
+                sentence = re.split(r"(?<=[.;])\s", rest, maxsplit=1)[0]
+                assert re.search(r"requires? --profile full", sentence), (name, m.group())

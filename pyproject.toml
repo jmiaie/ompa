@@ -1,6 +1,6 @@
 [project]
 name = "ompa"
-version = "1.4.1"
+version = "1.5.0"
 description = "Universal AI agent memory layer — vault + palace + temporal knowledge graph"
 readme = "README.md"
 license = {text = "MIT"}

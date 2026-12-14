@@ -116,6 +116,28 @@ def status(
 
 
 @app.command()
+def warmup():
+    """Download and load the semantic-lite model now (for CI, images, or before going offline).
+
+    The MCP server does this in the background when it starts.  Running it
+    once ahead of time means the server's first searches are semantic at
+    once, and that the model is cached for HF_HUB_OFFLINE=1.  Exits 1 if the
+    model cannot be loaded, 2 if the semantic-lite extra is not installed.
+    """
+    from ompa.semantic_lite import INSTALL_HINT, Warmup, _cache_dir, installed
+
+    if not installed("fastembed"):
+        typer.echo(INSTALL_HINT, err=True)
+        raise typer.Exit(2)
+    w = Warmup()
+    state = w.run()
+    if state != "ready":
+        typer.echo(f"Model not loaded after {w.seconds()} s: {w.error}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"Semantic model ready in {w.seconds()} s (cache: {_cache_dir()})")
+
+
+@app.command()
 def session_start(
     vault_path: Path = Path("."),
 ):

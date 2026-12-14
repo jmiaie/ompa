@@ -61,11 +61,11 @@ claude mcp add ompa -e OMPA_VAULT_PATH=/path/to/vault -- ao-mcp
 | `ao_audit_export` | Exportable JSON evidence bundle |
 | `ao_forget` | Right-to-erasure (dry run by default) |
 | `ao_as_of` | What the agent knew at time T |
-| `ao_delete` | Move one note to the vault's trash (restorable) |
+| `ao_delete` | Move one note, or every note with a tag, to the vault's trash (restorable) |
 | `ao_restore` | Put a deleted note back where it was |
 | `ao_trash` | List deleted notes and their trash ids |
 
-`ao_delete`, `ao_restore` and `ao_trash` are in the `full` profile only. See
+`ao_delete` is in the `core` profile from 1.5.0; `ao_restore` and `ao_trash` are in the `full` profile only. See
 [Delete, restore and the trash](guides/delete-and-trash.md).
 
 ### Audit Memory (opt-in)

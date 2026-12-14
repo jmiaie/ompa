@@ -17,6 +17,7 @@ from .audit import utc_now
 from .classifier import Classification, MessageClassifier
 from .config import DualVaultConfig, IsolationMode, VaultTarget
 from .governance import (
+    AccessDeniedError,
     AccessPolicy,
     LegalHoldError,
     PointInTimeView,
@@ -140,6 +141,72 @@ def _valid_iso(value: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+# A frontmatter block at the start of the content passed to Ompa.write.  The
+# fence must be the first line and be closed; YAML that is not a mapping (a
+# markdown horizontal rule above a paragraph, say) is left as body text.
+_INLINE_FM_RE = re.compile(r"\A\ufeff?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
+
+# Frontmatter keys OMPA sets itself.  An inline block cannot set them.
+_MANAGED_FM_KEYS = frozenset({"vault"})
+
+
+def _fm_date(value: Any) -> str | None:
+    """A frontmatter date (YAML may parse it to ``date``/``datetime``) as text."""
+    if value is None:
+        return None
+    if hasattr(value, "isoformat"):
+        return value.isoformat()[:10]
+    return str(value).strip()
+
+
+def _tag_list(value: Any) -> list[str]:
+    """Tags from frontmatter or an argument: a list, or comma-separated text."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = value.split(",")
+    elif not isinstance(value, list | tuple | set):
+        value = [value]
+    return [str(t).strip() for t in value if str(t).strip()]
+
+
+def _dedupe(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def split_inline_frontmatter(content: str) -> tuple[dict[str, Any], str]:
+    """``(fields, body)`` for content that opens with a YAML frontmatter block.
+
+    Agents often pass a whole note, header included, to ``write``.  The block
+    used to be kept as body text, so the saved file had two ``---`` blocks and
+    search excerpts showed the inner one.  The block is read with YAML's safe
+    loader; content without one, or whose block is not a mapping or does not
+    parse, is returned unchanged with no fields.
+    """
+    if not isinstance(content, str):
+        return {}, content
+    m = _INLINE_FM_RE.match(content)
+    if not m:
+        return {}, content
+    import yaml
+
+    try:
+        fields = yaml.safe_load(m.group(1))
+    except yaml.YAMLError:
+        return {}, content
+    if fields is None:
+        fields = {}
+    if not isinstance(fields, dict):
+        return {}, content
+    return {str(k): v for k, v in fields.items()}, content[m.end() :].lstrip("\r\n")
 
 
 # Bounds of Ompa.retrieve / ao_retrieve.
@@ -1382,6 +1449,7 @@ class Ompa:
         tags: list[str] | None = None,
         vault: str = None,
         date: str | None = None,
+        valid_from: str | None = None,
     ) -> dict:
         """
         Write content to the appropriate vault.
@@ -1398,6 +1466,15 @@ class Ompa:
             date: frontmatter ``date`` as "YYYY-MM-DD" (default: today), e.g.
                 when the recorded conversation happened; used by date-aware
                 search (``search(..., temporal=True)``).
+            valid_from: frontmatter ``valid_from`` as "YYYY-MM-DD": when the
+                note's content became true, if not its date.  Citations report it.
+
+        Content that opens with a YAML frontmatter block is merged into the
+        note's frontmatter instead of being stored as a second block: its
+        fields replace the same fields of an existing note, ``date`` and
+        ``valid_from`` arguments replace the block's values, and the block's
+        tags are combined with ``tags`` (duplicates removed, block's first).
+        ``vault`` in the block is ignored; OMPA sets it.
 
         Returns:
             dict with {vault, path, classified_as}
@@ -1406,12 +1483,31 @@ class Ompa:
         """
         if isinstance(content, str) and len(content) > self.MAX_NOTE_CHARS:
             raise ValueError(f"note content exceeds {self.MAX_NOTE_CHARS} characters")
-        tags_given = tags is not None  # [] clears a note's tags; None leaves them
-        tags = tags or []
-        if date is not None and not (
-            isinstance(date, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) and _valid_iso(date)
-        ):
-            raise ValueError(f"date must be 'YYYY-MM-DD', got {date!r}")
+        # The classifier reads what the caller sent, header included: a
+        # credential or personal marker in the block must still route the
+        # note to the personal vault (Copilot review of PR 67).
+        original_content = content
+        inline, content = split_inline_frontmatter(content)
+        for managed in _MANAGED_FM_KEYS:
+            inline.pop(managed, None)
+        inline_tags = _tag_list(inline.pop("tags", None)) if "tags" in inline else None
+        # An argument beats the block; the block beats what the note had.
+        if date is None and "date" in inline:
+            date = _fm_date(inline.pop("date"))
+        inline.pop("date", None)
+        if valid_from is None and "valid_from" in inline:
+            valid_from = _fm_date(inline.pop("valid_from"))
+        inline.pop("valid_from", None)
+        tags_given = tags is not None or inline_tags is not None
+        # [] clears a note's tags; None leaves them
+        tags = _dedupe((inline_tags or []) + _tag_list(tags))
+        for field_name, value in (("date", date), ("valid_from", valid_from)):
+            if value is not None and not (
+                isinstance(value, str)
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+                and _valid_iso(value)
+            ):
+                raise ValueError(f"{field_name} must be 'YYYY-MM-DD', got {value!r}")
 
         # Determine target vault
         if not self.is_dual_vault:
@@ -1426,7 +1522,9 @@ class Ompa:
             target_vault = self.vault if target == VaultTarget.SHARED else self.personal_vault
         else:
             # Auto-classify
-            target = self.dual_config.classify_content(content, tags=tags, file_path=file_path)
+            target = self.dual_config.classify_content(
+                original_content, tags=tags, file_path=file_path
+            )
             target_vault = self.vault if target == VaultTarget.SHARED else self.personal_vault
 
         # Build file path if not provided
@@ -1491,6 +1589,9 @@ class Ompa:
             frontmatter["date"] = date or datetime.now().strftime("%Y-%m-%d")
         if tags_given or "tags" not in frontmatter:
             frontmatter["tags"] = tags
+        frontmatter.update(inline)
+        if valid_from:
+            frontmatter["valid_from"] = valid_from
         frontmatter["vault"] = target.value
         note = Note(path=full_path, frontmatter=frontmatter, content=content)
         target_kg = self.kg if target == VaultTarget.SHARED else self.personal_kg
@@ -1891,6 +1992,106 @@ class Ompa:
             "trash_id": entry.id,
             "facts_retracted": retracted,
         }
+
+    # The most notes one delete_notes_by_tag call moves to the trash.  A tag on
+    # more notes than this is refused whole, so a broad tag cannot empty a vault
+    # in one call; delete in smaller groups or by path instead.
+    DELETE_BY_TAG_MAX = 200
+
+    def delete_notes_by_tag(self, tag: str, vault: str | None = None, dry_run: bool = True) -> dict:
+        """Move every note tagged ``tag`` to the trash, or (``dry_run``) list them.
+
+        A note matches when its frontmatter ``tags`` holds ``tag``, compared
+        without case and without a leading ``#``.  Notes in folders search
+        leaves out (``thinking/``, hidden folders, ``.palace``) are never
+        matched.  Each match goes through :meth:`delete_note`, so the path
+        rules, legal holds, permissions, trash entry, index and graph cleanup
+        are the same as for one note; a note that fails is reported in
+        ``failed`` and the others are still deleted.  More than
+        ``DELETE_BY_TAG_MAX`` matches deletes nothing.
+
+        ``dry_run`` (the default) changes nothing and returns the paths that
+        would be deleted.
+        """
+        want = str(tag or "").strip().lstrip("#").strip().lower()
+        if not want:
+            return {"success": False, "error": "tag must name one tag"}
+        if vault is not None and vault not in ("shared", "personal"):
+            return {
+                "success": False,
+                "error": f"unknown vault {vault!r}: use 'shared' or 'personal'",
+            }
+        if vault == "personal" and self.personal_gov is None:
+            return {"success": False, "error": "no personal vault (not in dual-vault mode)"}
+        names = [vault] if vault is not None else self._govs()
+        # Write permission on a vault before it is scanned, dry run included:
+        # the listing reveals note paths and tags (Copilot review of PR 67).
+        # A vault named explicitly raises AccessDeniedError; without one, a
+        # vault the principal may not write is skipped, as delete_note does,
+        # and the call raises only when no vault is left.
+        allowed: list[str] = []
+        denied: Exception | None = None
+        for name in names:
+            try:
+                self._ctx(name)[0].require("write", "delete_notes_by_tag", f"tag:{want}")
+            except AccessDeniedError as e:
+                if vault is not None:
+                    raise
+                denied = e
+                continue
+            allowed.append(name)
+        if not allowed and denied is not None:
+            raise denied
+        matches: list[tuple[str, Path, str]] = []
+        for name in allowed:
+            root = Path(self._ctx(name)[4]).resolve()
+            for path, _ in walk_notes(root):
+                full = Path(path)
+                try:
+                    rel = full.resolve().relative_to(root).as_posix()
+                except (ValueError, OSError):
+                    continue
+                if note_path_problem(rel) is not None or full.is_symlink():
+                    continue
+                tags = _tag_list(Note.from_file(full).frontmatter.get("tags"))
+                if any(t.lstrip("#").lower() == want for t in tags):
+                    matches.append((name, full, rel))
+        matches.sort(key=lambda m: (m[0], m[2]))
+        result: dict[str, Any] = {
+            "success": True,
+            "dry_run": bool(dry_run),
+            "tag": want,
+            "matched": len(matches),
+        }
+        if len(matches) > self.DELETE_BY_TAG_MAX:
+            result.update(
+                success=False,
+                error=(
+                    f"{len(matches)} notes have this tag; one call deletes at most "
+                    f"{self.DELETE_BY_TAG_MAX}. Nothing was deleted."
+                ),
+                paths=[m[2] for m in matches[:20]],
+            )
+            return result
+        if dry_run:
+            result["would_delete"] = [{"vault": n, "path": r} for n, _, r in matches]
+            return result
+        deleted: list[dict] = []
+        failed: list[dict] = []
+        for name, full, rel in matches:
+            try:
+                r = self.delete_note(str(full), vault=name)
+            except Exception as e:  # a legal hold or a permission denial on one note
+                failed.append({"vault": name, "path": rel, "error": str(e)})
+                continue
+            if r.get("success"):
+                deleted.append({"vault": name, "path": rel, "trash_id": r["trash_id"]})
+            else:
+                failed.append({"vault": name, "path": rel, "error": r.get("error")})
+        result.update(deleted=deleted, failed=failed)
+        if failed and not deleted:
+            result["success"] = False
+        return result
 
     @staticmethod
     def _facts_sourced_from(kg, note: Path) -> list[str]:

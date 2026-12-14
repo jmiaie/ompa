@@ -11,7 +11,7 @@ Gives any AI agent persistent memory with:
 - **5 Lifecycle hooks**: session_start, user_message, post_tool, pre_compact, stop
 - **15 Message types**: with routing hints (DECISION, INCIDENT, WIN, etc.)
 - **Semantic search**: local sentence-transformers (zero API cost)
-- **MCP server**: 28 tools via Model Context Protocol; 8 are listed by default (the `core` profile), `--profile full` lists all
+- **MCP server**: 28 tools via Model Context Protocol; 9 are listed by default (the `core` profile), `--profile full` lists all
 
 ## Package Structure
 
@@ -68,9 +68,10 @@ claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ompa
 
 # Listed by default (core profile):
 # ao_session_start, ao_search, ao_retrieve, ao_write,
-# ao_kg_query, ao_kg_add, ao_status, ao_forget
+# ao_kg_query, ao_kg_add, ao_status, ao_forget, ao_delete
 # All 28 tools: add --profile full or set OMPA_MCP_PROFILE=full.
-# ao_delete / ao_restore / ao_trash are full-profile only: docs/guides/delete-and-trash.md
+# ao_delete is in core (by path, or by tag with a dry run first); ao_restore / ao_trash
+# are full-profile only: docs/guides/delete-and-trash.md
 # Full table: docs/features.md
 ```
 

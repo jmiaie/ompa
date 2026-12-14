@@ -1,6 +1,6 @@
 """
 OMPA MCP Server
-Provides 28 tools via the Model Context Protocol (8 listed by default; --profile full
+Provides 28 tools via the Model Context Protocol (9 listed by default; --profile full
 lists all of them).
 Works with Claude Desktop, Cursor, Windsurf, and any MCP-compatible client.
 
@@ -18,6 +18,7 @@ Usage:
 """
 
 import argparse
+import contextlib
 import contextvars
 import json
 import os
@@ -30,6 +31,7 @@ from ompa import __version__
 from ompa.config import make_ompa
 from ompa.governance import AccessDeniedError, AccessPolicy, LegalHoldError
 from ompa.knowledge_graph import check_date
+from ompa.semantic_lite import WARMUP, start_warmup
 
 # One JSON-RPC line. A max-size note (Ompa.MAX_NOTE_CHARS) of characters that
 # JSON escapes as ``\uXXXX`` is about 6 MB; 8 MB leaves room for the envelope
@@ -210,7 +212,8 @@ def ao_search(
     event_anchors: bool = False,
 ) -> dict:
     """Search the vault with hybrid semantic + keyword search."""
-    ao = Ompa(vault_path=vault_path, enable_semantic=True)
+    hint = _warmup_hint()
+    ao = Ompa(vault_path=vault_path, enable_semantic=hint is None)
     results = ao.search(
         query,
         limit=limit,
@@ -232,6 +235,7 @@ def ao_search(
         ]
     }
     out.update(_search_info(ao))
+    _apply_warmup_hint(out, hint)
     if not results:
         out["hint"] = _empty_result_hint(ao)
     return out
@@ -245,6 +249,38 @@ MODEL_FAILED_HINT = (
     "Keyword search only: semantic search is installed but its embedding model could "
     "not be loaded (the server log on stderr says why)."
 )
+
+
+WARMING_HINT = (
+    "Keyword search only for now: the semantic model is still loading in the background "
+    "(ao_status shows semantic_warmup). Searches use it once it is ready."
+)
+OFFLINE_HINT = (
+    "Keyword search only: the semantic model could not be downloaded or loaded (offline "
+    "on first use?). Run `ompa warmup` once with network access, then restart the server."
+)
+
+
+def _warmup_hint() -> str | None:
+    """Why this call must not wait for the embedding model, or None.
+
+    While the server's background warmup is loading the lite model, a search
+    that asked for it would wait on the model's lock (the first download is
+    about 90 MB).  Search and retrieve run keyword-only instead and say so.
+    """
+    state = WARMUP.state
+    if state == "warming":
+        return WARMING_HINT
+    if state == "unavailable":
+        return OFFLINE_HINT
+    return None
+
+
+def _apply_warmup_hint(out: dict, hint: str | None) -> dict:
+    if hint is not None:
+        out["search"] = "keyword"
+        out["search_hint"] = hint
+    return out
 
 
 def _search_info(ao: _Ompa) -> dict:
@@ -442,7 +478,8 @@ def ao_retrieve(
     event_anchors: bool = False,
 ) -> dict:
     """Search, then read a bounded slice of each hit. Caps are enforced in ``Ompa.retrieve``."""
-    ao = Ompa(vault_path=vault_path, enable_semantic=True)
+    hint = _warmup_hint()
+    ao = Ompa(vault_path=vault_path, enable_semantic=hint is None)
     out = ao.retrieve(
         query,
         limit=limit,
@@ -453,6 +490,7 @@ def ao_retrieve(
         event_anchors=event_anchors,
     )
     out.update(_search_info(ao))
+    _apply_warmup_hint(out, hint)
     if not out["hits"]:
         out["hint"] = _empty_result_hint(ao)
     return out
@@ -504,6 +542,7 @@ def ao_status(vault_path: str = ".") -> dict:
         "vault": ao.get_stats(),
         "palace": ao.palace.stats(),
         "kg": ao.kg.stats(),
+        "semantic_warmup": WARMUP.as_dict(),
     }
 
 
@@ -581,13 +620,14 @@ def ao_write(arguments: dict) -> dict:
         if isinstance(tags_raw, str):  # documented form: comma-separated
             tags_raw = tags_raw.split(",")
         tags = [str(t).strip() for t in tags_raw if str(t).strip()]
-    result = ao.write(
+    return ao.write(
         content,
         file_path=arguments.get("file_path"),
         tags=tags,
         vault=arguments.get("vault"),
+        date=arguments.get("date") or None,
+        valid_from=arguments.get("valid_from") or None,
     )
-    return result
 
 
 def ao_export(arguments: dict) -> dict:
@@ -610,11 +650,56 @@ def ao_import(arguments: dict) -> dict:
 
 
 def ao_delete(arguments: dict) -> dict:
-    """Move one note to the vault's trash (``Ompa.delete_note``)."""
+    """Move one note, or every note with a tag, to the vault's trash.
+
+    By path: ``Ompa.delete_note`` (``dry_run`` defaults to false).  By tag:
+    ``Ompa.delete_notes_by_tag``, which only lists the matches unless
+    ``dry_run`` is false.
+    """
+    file_path = arguments.get("file_path")
+    tag = arguments.get("tag")
+    if bool(file_path) == bool(tag):
+        return {
+            "success": False,
+            "error": "Pass exactly one of file_path (one note) or tag (every note with it).",
+        }
+    if file_path is not None:
+        # Same rule as ao_write, before any vault is opened: notes are .md
+        # files outside hidden folders, and '..' never leaves the vault.
+        # Absolute paths are checked against the vault in Ompa._note_to_delete:
+        # a vault may itself live under a hidden folder (~/.claude/vault).
+        given = Path(str(file_path))
+        parts = given.parts
+        if ".." in parts or (not given.is_absolute() and any(p.startswith(".") for p in parts)):
+            return {
+                "success": False,
+                "error": "file_path must be a .md note outside hidden folders, without '..'.",
+            }
     ao = _make_ompa(arguments, enable_semantic=False)
-    result = ao.delete_note(arguments["file_path"], vault=arguments.get("vault"))
+    vault = arguments.get("vault")
+    restore = "ao_restore (requires --profile full) with a trash_id puts a note back."
+    if tag:
+        dry_run = arguments.get("dry_run", True)
+        result = ao.delete_notes_by_tag(str(tag), vault=vault, dry_run=dry_run is not False)
+        if result.get("dry_run") and result.get("success"):
+            result["hint"] = "Nothing was deleted. Call again with dry_run false to delete these."
+        elif result.get("deleted"):
+            result["hint"] = restore
+        return result
+    if arguments.get("dry_run") is True:
+        target = ao._note_to_delete(str(file_path), vault)
+        if isinstance(target, str):
+            return {"success": False, "error": target}
+        name, _, rel = target
+        return {
+            "success": True,
+            "dry_run": True,
+            "would_delete": [{"vault": name, "path": rel}],
+            "hint": "Nothing was deleted. Call again without dry_run to delete it.",
+        }
+    result = ao.delete_note(str(file_path), vault=vault)
     if result.get("success"):
-        result["hint"] = "ao_restore with this trash_id puts the note back."
+        result["hint"] = restore
     return result
 
 
@@ -831,7 +916,7 @@ TOOLS = {
             "Return knowledge-graph facts about one entity (subject, predicate, object, "
             "valid_from, valid_to, citation). Use it for a named person, project, or note. "
             "To read the note that stated a fact use ao_retrieve; to replay what the audit "
-            "log knew at a past transaction time use ao_as_of. Names match exactly; when no "
+            "log knew at a past transaction time use ao_as_of (requires --profile full). Names match exactly; when no "
             "fact names the entity, names that differ only in letter case are used "
             "(matched_names), and otherwise facts is [] with up to 5 suggestions: entity "
             "names that contain the query, without their facts."
@@ -864,7 +949,7 @@ TOOLS = {
         "description": (
             "Record one subject-predicate-object fact in the knowledge graph. Use it for a "
             "single fact the user just stated. To extract facts from notes already in the "
-            "vault use ao_kg_populate. An overlapping open fact merges; with valid_from "
+            "vault use ao_kg_populate (requires --profile full). An overlapping open fact merges; with valid_from "
             "omitted, a later day opens another interval. With supersede true, other "
             "current values of that subject and predicate are "
             "closed (ao_kg_query can still show them); a value that started on the same "
@@ -997,7 +1082,8 @@ TOOLS = {
     "ao_status": {
         "description": (
             "Return three count blocks: vault (notes, orphans, folders, brain notes), palace "
-            "(wings, rooms, drawers, tunnels), and kg (the ao_kg_stats fields). Use it for a "
+            "(wings, rooms, drawers, tunnels), and kg (the fields of ao_kg_stats, which "
+            "requires --profile full). Use it for a "
             "health check. For the session narrative use ao_session_start; for one entity's "
             "facts use ao_kg_query."
         ),
@@ -1051,9 +1137,12 @@ TOOLS = {
         "description": (
             "Save a markdown note into the vault and index it. Use it when the user asks "
             "to remember something. To copy a note between a personal vault and a shared "
-            "vault use ao_export or ao_import. Omit file_path to let the classifier pick "
+            "vault use ao_export or ao_import (both require --profile full). Omit file_path to let the classifier pick "
             "the folder (text it cannot place goes to brain/, never thinking/). An existing "
             "file_path is replaced, and frontmatter fields this call does not set are kept. "
+            "Content may start with its own YAML frontmatter block (--- ... ---): its fields "
+            "are merged into the note's frontmatter, not stored as text; date and valid_from "
+            "arguments win over the block, and its tags are combined with tags. "
             "A path that is not a .md file outside hidden folders returns an error and "
             "writes nothing. Returns vault, path, and classified_as."
         ),
@@ -1075,7 +1164,17 @@ TOOLS = {
                 "tags": _prop(
                     "string",
                     "Comma-separated tags stored in frontmatter. Omit to keep an existing "
-                    "note's tags; pass an empty string to clear them.",
+                    "note's tags; pass an empty string to clear them. Tags in a frontmatter "
+                    "block at the start of content are added to these.",
+                ),
+                "date": _date(
+                    "Frontmatter date, YYYY-MM-DD: when the recorded event happened. Omit "
+                    "for today (or the date in content's frontmatter block, or the date an "
+                    "existing note has). Date-aware search uses it."
+                ),
+                "valid_from": _date(
+                    "Optional frontmatter valid_from, YYYY-MM-DD: when the note's content "
+                    "became true, if that differs from date. Citations report it."
                 ),
                 "file_path": _prop(
                     "string",
@@ -1237,7 +1336,8 @@ TOOLS = {
         "description": (
             "Erase one subject from notes, facts, indexes, and audit bodies, leaving a "
             "tombstone receipt. Use it only for a right-to-erasure request, not to edit a "
-            "note (that is ao_write). dry_run true, the default, reports what would change "
+            "note (that is ao_write) or to remove a note (that is ao_delete, which moves "
+            "it to a restorable trash). dry_run true, the default, reports what would change "
             "and writes nothing; pass false to erase. Erasure needs admin permission and "
             "is blocked by a legal hold. Returns receipts, one per vault, with the same "
             "counts for a dry run and a real one: delete (notes named after the subject), "
@@ -1306,17 +1406,21 @@ TOOLS = {
     },
     "ao_delete": {
         "description": (
-            "Move one note to the vault's trash, so search, ao_retrieve and the palace "
-            "no longer return it and the facts derived from its links, tags, folder and "
+            "Move notes to the vault's trash, so search, ao_retrieve and the palace no "
+            "longer return them and the facts derived from their links, tags, folder and "
             "date are closed. Facts recorded with ao_kg_add stay. Use it when the user "
-            "asks to delete a note; ao_restore with the returned trash_id puts it back "
-            "unchanged, and ao_trash lists what can be restored. To remove a person or "
-            "subject from every note use ao_forget instead; to change a note use "
-            "ao_write. Only one existing .md note outside hidden folders is accepted: a "
-            "folder, a pattern such as *.md, another file type or a missing note returns "
-            "success: false and changes nothing. A legal hold on the note, or no write "
-            "permission, returns an error. Returns success, vault, path, trash_id, and "
-            "facts_retracted."
+            "asks to delete a note (file_path) or every note with a tag (tag). By tag, "
+            "dry_run defaults to true: the first call only lists the matches; call again "
+            "with dry_run false to delete them. Deleting is reversible: ao_restore (requires "
+            "--profile full) with a returned trash_id puts a note back unchanged, and "
+            "ao_trash (requires --profile full) lists what can be restored. To remove a "
+            "person or subject from every note's text use ao_forget instead; to change a "
+            "note use ao_write. A path must be one existing .md note outside hidden "
+            "folders, without '..': a folder, a pattern such as *.md, another file type or "
+            "a missing note returns success: false and changes nothing. A legal hold or no "
+            "write permission returns an error. By path returns success, vault, path, "
+            "trash_id, and facts_retracted; by tag returns matched and would_delete, or "
+            "deleted (each with trash_id) and failed."
         ),
         "input_schema": {
             "type": "object",
@@ -1325,13 +1429,24 @@ TOOLS = {
                     "string",
                     "Path of the one note to delete, relative to the vault (for example "
                     "'work/old-plan.md'), as ao_search or ao_write returned it. An absolute "
-                    "path inside the vault is also accepted.",
+                    "path inside the vault is also accepted. Give this or tag, not both.",
+                ),
+                "tag": _prop(
+                    "string",
+                    "Delete every note whose frontmatter tags include this tag (case does "
+                    "not matter; a leading '#' is ignored). Give this or file_path, not both. "
+                    f"At most {_Ompa.DELETE_BY_TAG_MAX} notes per call.",
+                ),
+                "dry_run": _prop(
+                    "boolean",
+                    "When true, list what would be deleted and change nothing. Defaults to "
+                    "true with tag and false with file_path.",
                 ),
                 "vault": _prop(
                     "string",
                     "Dual-vault setup only: 'shared' or 'personal'. Omit to use the vault "
-                    "that holds the note; a note in both vaults is refused until you pick "
-                    "one. Each vault keeps its own trash.",
+                    "that holds the note (by tag: both vaults); a note in both vaults is "
+                    "refused until you pick one. Each vault keeps its own trash.",
                     enum=["shared", "personal"],
                 ),
                 "vault_path": _vault_path(),
@@ -1346,7 +1461,6 @@ TOOLS = {
                     "shared_vault_path. '~' is expanded.",
                 ),
             },
-            "required": ["file_path"],
         },
     },
     "ao_restore": {
@@ -1472,6 +1586,7 @@ CORE_TOOLS = (
     "ao_kg_add",
     "ao_status",
     "ao_forget",
+    "ao_delete",
 )
 
 PROFILES = {
@@ -1908,6 +2023,55 @@ def _read_stdin_line(stream, limit: int | None = None) -> str | None:
     return line
 
 
+# The JSON-RPC output stream, set by main().  Only _send writes to it.
+_RPC_OUT = None
+
+
+def _send(message: dict) -> None:
+    out = _RPC_OUT if _RPC_OUT is not None else sys.stdout
+    out.write(json.dumps(message) + "\n")
+    out.flush()
+
+
+def _claim_stdout():
+    """Keep stdout for JSON-RPC alone; returns a function that undoes this.
+
+    Anything else that prints (a library's download progress, a warning
+    written with print, a native library writing to file descriptor 1) would
+    corrupt the protocol stream.  The server writes its replies to a private
+    copy of stdout, and stdout itself, both ``sys.stdout`` and descriptor 1,
+    is pointed at stderr.  Under a test harness whose stdout is not a real
+    file, only ``sys.stdout`` is swapped.
+    """
+    global _RPC_OUT
+    original = sys.stdout
+    saved_fd = None
+    try:
+        fd = original.fileno()
+    except (AttributeError, OSError, ValueError):
+        fd = None
+    if fd == 1:
+        original.flush()
+        saved_fd = os.dup(1)
+        _RPC_OUT = os.fdopen(os.dup(saved_fd), "w", encoding="utf-8", newline="\n")
+        os.dup2(sys.stderr.fileno(), 1)
+    else:
+        _RPC_OUT = original
+    sys.stdout = sys.stderr
+
+    def restore() -> None:
+        global _RPC_OUT
+        sys.stdout = original
+        if saved_fd is not None:
+            with contextlib.suppress(OSError, AttributeError):
+                _RPC_OUT.close()  # type: ignore[union-attr]
+            os.dup2(saved_fd, 1)
+            os.close(saved_fd)
+        _RPC_OUT = None
+
+    return restore
+
+
 def main(argv: list[str] | None = None):
     """
     MCP server main loop.
@@ -1935,6 +2099,18 @@ def main(argv: list[str] | None = None):
             "for all of them.\n"
         )
         sys.stderr.flush()
+    restore_stdout = _claim_stdout()
+    try:
+        # After the stream is claimed, so nothing the model download prints
+        # can reach it, and before the first read, so the handshake never
+        # waits on it: the warmup runs on a daemon thread.
+        start_warmup()
+        _serve(profile)
+    finally:
+        restore_stdout()
+
+
+def _serve(profile: str) -> None:
     request = None  # Initialize to prevent NameError on malformed JSON
     while True:
         try:
@@ -1959,8 +2135,7 @@ def main(argv: list[str] | None = None):
                         },
                     },
                 }
-                sys.stdout.write(json.dumps(response) + "\n")
-                sys.stdout.flush()
+                _send(response)
 
             elif method == "tools/list":
                 response = {
@@ -1968,8 +2143,7 @@ def main(argv: list[str] | None = None):
                     "id": request_id,
                     "result": handle_list_tools(profile),
                 }
-                sys.stdout.write(json.dumps(response) + "\n")
-                sys.stdout.flush()
+                _send(response)
 
             elif method == "tools/call":
                 name = request["params"]["name"]
@@ -1986,14 +2160,12 @@ def main(argv: list[str] | None = None):
                 if isinstance(result, dict) and "error" in result:
                     payload["isError"] = True  # MCP: the call ran and failed
                 response = {"jsonrpc": "2.0", "id": request_id, "result": payload}
-                sys.stdout.write(json.dumps(response) + "\n")
-                sys.stdout.flush()
+                _send(response)
 
             elif method == "ping":
                 # Clients ping to check the server is alive; no answer reads as a hang.
                 response = {"jsonrpc": "2.0", "id": request_id, "result": {}}
-                sys.stdout.write(json.dumps(response) + "\n")
-                sys.stdout.flush()
+                _send(response)
 
             elif method in ("shutdown", "exit"):
                 break
@@ -2006,8 +2178,7 @@ def main(argv: list[str] | None = None):
                     "id": request_id,
                     "error": {"code": -32601, "message": f"Method not found: {method}"},
                 }
-                sys.stdout.write(json.dumps(response) + "\n")
-                sys.stdout.flush()
+                _send(response)
 
         except Exception as e:
             req_id = None
@@ -2018,8 +2189,7 @@ def main(argv: list[str] | None = None):
                 "id": req_id,
                 "error": {"code": -32603, "message": type(e).__name__},
             }
-            sys.stdout.write(json.dumps(error_response) + "\n")
-            sys.stdout.flush()
+            _send(error_response)
             request = None  # Reset for next iteration
 
 

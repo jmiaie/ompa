@@ -528,14 +528,17 @@ def test_single_vault_refuses_the_personal_vault(tmp_path):
 NEW_TOOLS = ("ao_delete", "ao_restore", "ao_trash")
 
 
-def test_core_profile_neither_lists_nor_runs_the_trash_tools(tmp_path):
+def test_core_profile_lists_delete_but_not_restore_or_trash(tmp_path):
+    # 1.5.0: ao_delete joined the core profile (routine note removal);
+    # ao_restore and ao_trash stay full-profile only.
     listed = {t["name"] for t in handle_list_tools("core")["tools"]}
-    assert listed == set(CORE_TOOLS) and len(CORE_TOOLS) == 8
+    assert listed == set(CORE_TOOLS) and len(CORE_TOOLS) == 9
+    assert "ao_delete" in CORE_TOOLS
     ao = _open(tmp_path)
     ao.write("x", file_path="brain/x.md")
-    for name in NEW_TOOLS:
+    for name in ("ao_restore", "ao_trash"):
         assert name not in CORE_TOOLS
-        args = {"vault_path": str(tmp_path), "file_path": "brain/x.md", "trash_id": "t-00000000"}
+        args = {"vault_path": str(tmp_path), "trash_id": "t-00000000"}
         r = handle_call_tool(name, args, profile="core")
         assert r["error"] == "Tool not in this profile", r
     assert (tmp_path / "brain" / "x.md").exists()
@@ -557,9 +560,9 @@ def test_full_profile_lists_them_with_permissions_and_annotations():
     assert restore["destructiveHint"] is False and restore["readOnlyHint"] is False
     assert trash["readOnlyHint"] is True and trash["destructiveHint"] is False
     assert all(tool_annotations(n)["idempotentHint"] for n in NEW_TOOLS)
-    assert listed["ao_delete"]["inputSchema"]["required"] == ["file_path"]
+    assert "required" not in listed["ao_delete"]["inputSchema"]  # file_path or tag
     assert listed["ao_restore"]["inputSchema"]["required"] == ["trash_id"]
-    assert "dry_run" not in listed["ao_delete"]["inputSchema"]["properties"]
+    assert listed["ao_delete"]["inputSchema"]["properties"]["dry_run"]["type"] == "boolean"
 
 
 def test_mcp_round_trip(tmp_path):
