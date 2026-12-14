@@ -1907,6 +1907,11 @@
 <td><code>agent</code></td>
 <td>Agent name for session hooks</td>
 </tr>
+<tr>
+<td><code>OMPA_SEMANTIC_WARMUP</code></td>
+<td><code>1</code></td>
+<td>With <code>ompa[semantic-lite]</code>, load the embedding model in the background at startup; searches are keyword-only until it is ready. <code>0</code> turns it off. See <a href="../semantic-lite/#background-warmup-in-the-mcp-server-150">background warmup</a></td>
+</tr>
 </tbody>
 </table>
 <h3 id="which-directories-the-server-will-open">Which directories the server will open<a class="headerlink" href="#which-directories-the-server-will-open" title="Permanent link">&para;</a></h3>
@@ -1937,7 +1942,7 @@ and in <code>brain/</code> when the classifier cannot place it. <code>thinking/<
 space that search leaves out, so <code>ao_write</code> never chooses it; before 1.2.1 it
 did, for most plain statements, and those notes could not be found again.</p>
 <h2 id="available-tools">Available tools<a class="headerlink" href="#available-tools" title="Permanent link">&para;</a></h2>
-<p>The server registers 28 tools; the default <code>core</code> profile lists 8 of them (see <a href="#tool-profiles">Tool profiles</a>). Names and descriptions are in the <a href="../../features/#mcp-server-28-tools">feature reference</a>. Session end is <code>ao_wrap_up</code> (in the <code>full</code> profile). <code>ao_retrieve</code> searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). <code>ao_search</code> and <code>ao_retrieve</code> take <code>time_expand</code> (default false). Set <code>OMPA_TIME_EXPAND=1</code> or <code>OMPA_CONTEXTUAL_INDEX=1</code> on the server to opt in for every call.</p>
+<p>The server registers 28 tools; the default <code>core</code> profile lists 9 of them (see <a href="#tool-profiles">Tool profiles</a>). Names and descriptions are in the <a href="../../features/#mcp-server-28-tools">feature reference</a>. Session end is <code>ao_wrap_up</code> (in the <code>full</code> profile). <code>ao_retrieve</code> searches and then reads a bounded slice of each hit (at most 5 hits, 4000 characters each, 12000 in total). <code>ao_search</code> and <code>ao_retrieve</code> take <code>time_expand</code> (default false). Set <code>OMPA_TIME_EXPAND=1</code> or <code>OMPA_CONTEXTUAL_INDEX=1</code> on the server to opt in for every call.</p>
 <h2 id="tool-profiles">Tool profiles<a class="headerlink" href="#tool-profiles" title="Permanent link">&para;</a></h2>
 <p>The server lists one of two tool sets:</p>
 <table>
@@ -1951,13 +1956,13 @@ did, for most plain statements, and those notes could not be found again.</p>
 <tbody>
 <tr>
 <td><code>core</code> (default)</td>
-<td><code>ao_session_start</code>, <code>ao_search</code>, <code>ao_retrieve</code>, <code>ao_write</code>, <code>ao_kg_query</code>, <code>ao_kg_add</code>, <code>ao_status</code>, <code>ao_forget</code></td>
-<td>Memory your agent writes and cites: start a session, find and read notes, write a note, record and look up facts, check the vault, and erase on request</td>
+<td><code>ao_session_start</code>, <code>ao_search</code>, <code>ao_retrieve</code>, <code>ao_write</code>, <code>ao_kg_query</code>, <code>ao_kg_add</code>, <code>ao_status</code>, <code>ao_forget</code>, <code>ao_delete</code></td>
+<td>Memory your agent writes and cites: start a session, find and read notes, write a note, record and look up facts, check the vault, erase on request, and move notes to the trash</td>
 </tr>
 <tr>
 <td><code>full</code></td>
 <td>All tools</td>
-<td>Everything in <code>core</code>, plus the palace, audit, dual-vault, sync and maintenance tools, and deleting and restoring notes (<code>ao_delete</code>, <code>ao_restore</code>, <code>ao_trash</code>; see <a href="../delete-and-trash/">Delete, restore and the trash</a>)</td>
+<td>Everything in <code>core</code>, plus the palace, audit, dual-vault, sync and maintenance tools, and restoring deleted notes (<code>ao_restore</code>, <code>ao_trash</code>; see <a href="../delete-and-trash/">Delete, restore and the trash</a>)</td>
 </tr>
 </tbody>
 </table>

@@ -1846,14 +1846,32 @@ live note. See <a href="../../AUDIT/#data-policies">AUDIT.md</a>.</p>
 <p>A delete needs no more than <code>write</code> because an overwrite, which <code>write</code>
 already allows, loses the old text for good, and a delete can be undone.</p>
 <h2 id="mcp">MCP<a class="headerlink" href="#mcp" title="Permanent link">&para;</a></h2>
-<p><code>ao_delete</code>, <code>ao_restore</code> and <code>ao_trash</code> are in the <code>full</code> profile only. The
-<code>core</code> profile neither lists nor runs them (the small local models it was
-tested with never see a delete tool).</p>
+<p><code>ao_delete</code> is in the default <code>core</code> profile from 1.5.0; <code>ao_restore</code> and
+<code>ao_trash</code> are in the <code>full</code> profile only.</p>
+<p>Why <code>ao_delete</code> moved into <code>core</code> (1.5.0): before, an agent on the default
+profile had no way to remove a note it wrote by mistake, so it either asked
+the user to start the server with <code>--profile full</code> or used <code>ao_forget</code>, which
+is a GDPR erasure tool (admin permission, tombstones, redaction across every
+note) and the wrong tool for routine cleanup. A delete is reversible, so the
+risk the full-profile limit guarded against (an agent following a planted
+"delete the notes about X") is bounded: nothing leaves the vault's trash
+until an admin empties it. Restoring stays in <code>full</code>; the user, or an agent
+started with <code>--profile full</code>, brings a note back.</p>
 <ul>
 <li><code>ao_delete {"file_path": "work/old-plan.md"}</code> returns the delete result plus
-  a <code>hint</code> naming ao_restore. It is not a dry run by default, unlike
+  a <code>hint</code> naming ao_restore. By path it is not a dry run by default, unlike
   <code>ao_forget</code>: its scope is the one note named in the call, and it can be
-  undone, so a preview would add a call without adding protection.</li>
+  undone, so a preview would add a call without adding protection. Pass
+  <code>"dry_run": true</code> to check the path without deleting.</li>
+<li><code>ao_delete {"tag": "scratch"}</code> lists every note whose frontmatter <code>tags</code>
+  hold <code>scratch</code> (case-insensitive, a leading <code>#</code> ignored) in <code>would_delete</code>
+  and deletes nothing: by tag, <code>dry_run</code> defaults to true because one tag can
+  match many notes. <code>ao_delete {"tag": "scratch", "dry_run": false}</code> moves
+  them to the trash and returns <code>deleted</code> (each with its <code>trash_id</code>) and
+  <code>failed</code> (a note under a legal hold, for example; the others are still
+  deleted). A tag on more than 200 notes is refused whole and deletes nothing.
+  Python: <code>ao.delete_notes_by_tag("scratch", dry_run=False)</code>.</li>
+<li>Pass exactly one of <code>file_path</code> and <code>tag</code>.</li>
 <li><code>ao_restore {"trash_id": "t-1a2b3c4d"}</code></li>
 <li><code>ao_trash {"limit": 20}</code> returns <code>count</code> and the newest <code>entries</code>. Add
   <code>"offset": 20</code> for the next page, or <code>"path": "work/old-plan.md"</code> to list
