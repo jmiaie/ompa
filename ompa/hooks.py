@@ -289,6 +289,8 @@ class PreCompactHook(Hook):
         super().__init__("pre_compact", token_budget)
 
     def execute(self, context: HookContext, **kwargs) -> HookResult:
+        if getattr(context.memory, "read_only", False):
+            return HookResult(hook_name=self.name, success=False, error="the vault is read-only")
         transcript = kwargs.get("transcript", "")
         try:
             session_log_path = context.vault_path / "thinking" / "session-logs"

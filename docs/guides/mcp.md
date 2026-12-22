@@ -56,6 +56,7 @@ llama.cpp, LM Studio, Jan, Open WebUI and Ollama are covered in [Local models](l
 |----------|---------|-------------|
 | `OMPA_VAULT_PATH` | `.` (current directory) | Path to the vault |
 | `OMPA_MCP_PROFILE` | `core` | Which tools the server lists: `core` or `full`. The `--profile` flag overrides it. See [Tool profiles](#tool-profiles) |
+| `OMPA_MCP_READ_ONLY` | `0` | `1` serves only the tools that change nothing, like the `--read-only` flag. See [Read-only mode](#read-only-mode) |
 | `OMPA_VAULT_ROOTS` | unset | Extra directories under which a tool call may name a vault, separated by `:` (`;` on Windows). Needed for dual-vault calls and for serving several vaults |
 | `OMPA_INDEX_REFRESH_SECONDS` | `1` | How often, at most, a search checks the vault for notes edited outside OMPA. `0` checks on every search |
 | `OMPA_ENABLE_SEMANTIC` | `false` | Enable semantic search |
@@ -136,11 +137,33 @@ When no profile is chosen, the server writes one line to stderr at startup sayin
 
 A profile only changes which tools are listed and callable. It is not a permission check: `acl.json` and the audit chain apply to every tool that runs, exactly as they do without a profile. A call to a tool outside the profile is refused before it runs, so it is not checked against `acl.json` and leaves no `access.denied` entry in the audit chain.
 
+### Read-only mode
+
+Start the server with `--read-only`, or set `OMPA_MCP_READ_ONLY=1`, when an agent or a workflow should find and cite notes and never change them. It needs no `acl.json`:
+
+```bash
+claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ompa-mcp --read-only
+# or, with the environment
+OMPA_MCP_READ_ONLY=1 OMPA_VAULT_PATH=/path/to/vault ompa-mcp
+```
+
+- **Listed and allowed:** the tools that need only `read` permission, within the active profile. In `core` those are `ao_session_start`, `ao_search`, `ao_retrieve`, `ao_kg_query` and `ao_status`. Calling any other tool returns an error with `isError: true` and `"read_only": true`.
+- **Never changed:** notes, facts, the palace, the trash, policies and the vault's folders. A plain folder of notes gets none of OMPA's folders, only `.palace/` with the search index. This holds for every vault a call names, too.
+- **Still written, under `.palace/`:** the search index, which has to follow the notes for a search to find an edited one, and an audit log the vault already has, which records exports and refused calls, those this mode refuses included. SQLite may leave `-shm` and `-wal` files next to a database it read; they hold nothing new. If the vault cannot be written to at all, for example on a read-only mount, the keyword index is kept in memory and nothing is written. A vault with an audit log needs that log to be writable.
+- **`ao_session_start` does not fill an empty fact graph** in this mode. If `ao_kg_query` finds nothing in a vault you never used with OMPA, run `ompa kg-populate` in it once (that is a normal write, so it also adds OMPA's folders).
+- **Either the flag or the variable turns it on, and neither turns the other off.** A misspelled flag such as `--readonly`, or a value that is not a yes or a no, stops the server instead of starting one that can write. So does a vault that does not exist.
+
+Check it from the client: `ao_status` returns `"read_only": true`. **Versions up to 1.5.0 ignore the flag and the variable, and can write,** so name the version you install (`ompa>=` the release that has it) if you rely on this.
+
+Each search hit's `citation` holds the note's path, line numbers and `content_sha256`, so a workflow's log can show later what was read. The hash is of the note as it was when the call ran; `stale: true` means it had changed since it was indexed. A Locus citation has the same `path`, `line_start`, `line_end` and `content_sha256`, but describes the version Locus indexed (`"basis": "indexed"`).
+
+Read-only mode is a permission check, unlike a profile. It covers this server only: another program with access to the folder can still change the notes. In Python, `Ompa(path, read_only=True)` raises `ReadOnlyError` for the same operations.
+
 ### Tool annotations
 
 Every tool in `tools/list` carries MCP `annotations`. Annotations were added to MCP in protocol version 2025-03-26, and this server still reports 2024-11-05, so some clients may ignore them. Clients that read them can, for example, auto-approve read-only tools:
 
-- `readOnlyHint: true` for every tool that needs `read` permission (`TOOL_PERMS` in `ompa/mcp_server.py`) except `ao_session_start`, which fills an empty knowledge graph from the vault's notes. The read-only tools never change a note or a fact. They may build or refresh the search index, and `ao_audit_export` records the export in the audit chain.
+- `readOnlyHint: true` for every tool that needs `read` permission (`TOOL_PERMS` in `ompa/mcp_server.py`) except `ao_session_start`, which fills an empty knowledge graph from the vault's notes (in [read-only mode](#read-only-mode) it does not, and is marked read-only). The read-only tools never change a note or a fact. They may build or refresh the search index, and `ao_audit_export` records the export in the audit chain.
 - `destructiveHint: true` for the write tools that can replace or remove existing data: `ao_write` (it rewrites a note when `file_path` names an existing one), `ao_export` and `ao_import` (they replace a note of the same name in the other vault), `ao_kg_add` (with `supersede: true` it closes the subject's other current values; `ao_kg_query` with `include_superseded` still shows them), `ao_sync` (rebuilding the palace resets the rooms of each wing it finds), `ao_forget`, and `ao_delete` (it takes a note out of the vault, into the trash). `ao_session_start`, `ao_kg_populate`, `ao_palace_tunnel`, `ao_wrap_up`, `ao_init` and `ao_restore` (it puts a note back only where nothing is in its way) carry `destructiveHint: false`.
 - `idempotentHint: false` for `ao_write`, `ao_export`, `ao_import`, `ao_kg_add` and `ao_forget`. The same arguments are not a no-op: a write replaces the note, an export or import replaces the copy in the other vault, `ao_kg_add` with `valid_from` omitted starts the fact today (a later call opens another interval), and `ao_forget` erases. Every other tool, including `ao_sync`, converges: calling it again leaves notes and current facts as the first call left them. A second `ao_delete` of the same path, or `ao_restore` of the same trash id, finds nothing and changes nothing.
 - `openWorldHint: false` for every tool. The MCP tools work on the local vault only; `ao_sync` over MCP rebuilds local indexes and does not push to a remote.

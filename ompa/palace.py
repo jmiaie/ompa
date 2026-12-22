@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
+from .knowledge_graph import ReadOnlyError
+
 HALL_TYPES = [
     "hall_facts",  # decisions made, choices locked
     "hall_events",  # sessions, milestones, debugging
@@ -52,9 +54,11 @@ class Palace:
     Storage: JSON file at .palace/palace.json
     """
 
-    def __init__(self, palace_path: str | Path):
+    def __init__(self, palace_path: str | Path, read_only: bool = False):
         self.palace_path = Path(palace_path)
-        self.palace_path.mkdir(parents=True, exist_ok=True)
+        self.read_only = bool(read_only)
+        if not self.read_only:
+            self.palace_path.mkdir(parents=True, exist_ok=True)
         self.data_file = self.palace_path / "palace.json"
         self._data = self._load()
 
@@ -67,6 +71,9 @@ class Palace:
 
     def _save(self) -> None:
         """Save palace data to disk."""
+        if self.read_only:
+            self._data = self._load()  # drop the change made in memory
+            raise ReadOnlyError("the palace was opened read-only")
         with open(self.data_file, "w") as f:
             json.dump(self._data, f, indent=2)
 

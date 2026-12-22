@@ -103,6 +103,8 @@ The MCP tools (`ao_session_start`, `ao_classify`, etc.; 25 as of 1.3.0) are stab
 
 From 1.3.0 the server lists the tools of the `core` profile by default (8 tools; 9 from 1.5.0, which adds `ao_delete`). Every tool is still served with `--profile full` or `OMPA_MCP_PROFILE=full`, with the same name, arguments and results.
 
+`--read-only` / `OMPA_MCP_READ_ONLY=1` serves only the tools whose permission is `read`. A tool that needs `write` or `admin` will not be served in that mode.
+
 ### Sync backends
 
 ```python

@@ -35,7 +35,7 @@ from .core import Ompa
 from .governance import AccessDeniedError, AccessPolicy, LegalHoldError, PointInTimeView
 from .hooks import Hook, HookContext, HookManager, HookResult
 from .keyword import KeywordIndex
-from .knowledge_graph import KnowledgeGraph
+from .knowledge_graph import KnowledgeGraph, ReadOnlyError
 from .palace import Palace
 from .semantic import SearchResult, SemanticIndex
 from .token_counter import count_tokens
@@ -72,6 +72,7 @@ __all__ = [
     "VerifyReport",
     "verify_bundle",
     "AccessDeniedError",
+    "ReadOnlyError",
     "AccessPolicy",
     "LegalHoldError",
     "PointInTimeView",

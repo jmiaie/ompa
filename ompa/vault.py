@@ -16,6 +16,8 @@ from pathlib import Path
 import frontmatter
 from frontmatter.default_handlers import YAMLHandler
 
+from .knowledge_graph import ReadOnlyError
+
 logger = logging.getLogger(__name__)
 
 # Shared exclude patterns for vault traversal
@@ -317,10 +319,22 @@ class Vault:
         ],
     }
 
-    def __init__(self, vault_path: str | Path):
+    def __init__(self, vault_path: str | Path, read_only: bool = False):
+        """``read_only``: create no folders; the vault has to exist already."""
         self.vault_path = Path(vault_path).resolve()
+        self.read_only = bool(read_only)
         self.config = VaultConfig(vault_path=self.vault_path)
-        self._ensure_structure()
+        if not self.read_only:
+            self._ensure_structure()
+        elif not self.vault_path.is_dir():
+            raise ReadOnlyError(
+                f"{self.vault_path} is not a folder. Read-only mode opens a vault that exists "
+                "and does not create one."
+            )
+
+    def _refuse_if_read_only(self, op: str) -> None:
+        if self.read_only:
+            raise ReadOnlyError(f"the vault was opened read-only ({op})")
 
     def _ensure_structure(self) -> None:
         """Create vault folder structure if it doesn't exist."""
@@ -463,6 +477,7 @@ class Vault:
 
     def update_brain_note(self, name: str, content: str, append: bool = False) -> None:
         """Update a brain note. Name is sanitized to prevent path traversal."""
+        self._refuse_if_read_only("update_brain_note")
         # Reject names with path separators or parent-dir references
         if "/" in name or "\\" in name or ".." in name:
             raise ValueError(f"Invalid brain note name: {name!r}")
@@ -485,6 +500,7 @@ class Vault:
 
     def create_from_template(self, template_name: str, target_name: str, **kwargs) -> Note:
         """Create a new note from a template. Both names are sanitized."""
+        self._refuse_if_read_only("create_from_template")
         # Sanitize template name
         safe_template = Path(template_name).name
         template_path = self.config.templates_folder / f"{safe_template}.md"

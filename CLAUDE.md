@@ -73,7 +73,10 @@ claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ompa
 # ao_delete is in core (by path, or by tag with a dry run first); ao_restore / ao_trash
 # are full-profile only: docs/guides/delete-and-trash.md
 # Full table: docs/features.md
+# --read-only or OMPA_MCP_READ_ONLY=1 serves only tools marked "read" in TOOL_PERMS
 ```
+
+**Read-only mode trusts `TOOL_PERMS`**: a new tool marked `read` is served by `--read-only`, so it may not change anything but the search index. `tests/test_read_only.py` calls every tool over stdio and compares the vault on disk. A new method that writes must call `gov.require("write", ...)` or `_refuse_if_read_only`.
 
 ## Architecture Decisions
 

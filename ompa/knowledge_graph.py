@@ -27,7 +27,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ompa._sqlite import enable_wal
+from ompa._sqlite import enable_wal, read_only_uri
 
 from .kg_schema import KG_SCHEMA_VERSION
 
@@ -135,6 +135,14 @@ class AccessDeniedError(PermissionError):
     """Raised when an access-control guard rejects an operation."""
 
 
+class ReadOnlyError(AccessDeniedError):
+    """A read-only ``Ompa`` was asked to change a vault, or cannot open it as it is."""
+
+
+# Columns added to ``triples`` after its first release, in place on open.
+_ADDED_COLUMNS = (("agent", "TEXT"), ("source_line", "INTEGER"), ("source_sha256", "TEXT"))
+
+
 @lru_cache(maxsize=65536)
 def _entity_id(name: str) -> str:
     """Stable entity id (pure function of the name; cached, it's on the write path)."""
@@ -142,9 +150,17 @@ def _entity_id(name: str) -> str:
 
 
 class KnowledgeGraph:
-    def __init__(self, db_path: str = None):
+    def __init__(self, db_path: str | None = None, read_only: bool = False):
+        """
+        ``read_only`` opens the file with SQLite's ``mode=ro``, so a write fails
+        in SQLite itself.  A file that does not exist is not created: the graph
+        is then empty.  One written by a version of OMPA whose table lacks a
+        column needs an upgrade first and raises :class:`ReadOnlyError`.
+        """
         self.db_path = Path(db_path or DEFAULT_KG_PATH).expanduser()
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.read_only = bool(read_only)
+        if not self.read_only:
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._local = threading.local()  # per-thread connection cache
         # Optional governance hooks, wired by Ompa when audit/ACL are enabled:
         #   audit: ompa.audit.AuditLog -- every mutation is appended to the chain
@@ -160,10 +176,61 @@ class KnowledgeGraph:
         # What the last add_triple(supersede=True) closed: {"closed": [(object,
         # ended)], "replaced": [object]}.  Read by the MCP tool for its reply.
         self.last_supersede: dict = {"closed": [], "replaced": []}
-        self._init_db()
+        if self.read_only:
+            self._check_schema()
+        else:
+            self._init_db()
+
+    def _read_only_connection(self) -> sqlite3.Connection:
+        """This thread's connection, opened again when it would miss a change.
+
+        SQLite follows other writers by itself, except where the file was not
+        there yet or was opened as ``immutable`` (see :func:`read_only_uri`).
+        """
+        uri, seen = "", None
+        if self.db_path.exists():
+            uri = read_only_uri(self.db_path)
+            if "immutable" in uri:
+                st = self.db_path.stat()
+                seen = (st.st_mtime_ns, st.st_size, st.st_ino)
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            if self._local.opened == (uri, seen):
+                return conn
+            conn.close()
+        if uri:
+            conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+        else:
+            conn = sqlite3.connect(":memory:", check_same_thread=False)
+            self._create_schema(conn)
+            conn.commit()
+            conn.execute("PRAGMA query_only = ON")
+        conn.row_factory = sqlite3.Row
+        self._local.conn = conn
+        self._local.opened = (uri, seen)
+        return conn
+
+    def _check_schema(self) -> None:
+        try:
+            with self._conn() as conn:
+                have = {r[1] for r in conn.execute("PRAGMA table_info(triples)")}
+        except sqlite3.OperationalError as e:
+            raise ReadOnlyError(
+                f"{self.db_path} cannot be read as it is ({e}). If a program that was writing to "
+                "it stopped halfway, open the vault once without read-only mode, where it can be "
+                "written to, for example with `ompa status`."
+            ) from e
+        if any(col not in have for col, _ in _ADDED_COLUMNS):
+            raise ReadOnlyError(
+                f"{self.db_path} was written by an older OMPA and has to be upgraded before it "
+                "can be read. Open the vault once without read-only mode, for example with "
+                "`ompa status`."
+            )
 
     def _get_connection(self) -> sqlite3.Connection:
         """Return a thread-local connection, creating one if needed."""
+        if self.read_only:
+            return self._read_only_connection()
         if not getattr(self._local, "conn", None):
             conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
             conn.row_factory = sqlite3.Row
@@ -189,66 +256,65 @@ class KnowledgeGraph:
     def _init_db(self) -> None:
         """Initialize the database schema and indexes."""
         with self._conn() as conn:
-            conn.executescript("""
-                CREATE TABLE IF NOT EXISTS entities (
-                    id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    type TEXT DEFAULT 'unknown',
-                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
-                );
+            self._create_schema(conn)
 
-                CREATE TABLE IF NOT EXISTS triples (
-                    id TEXT PRIMARY KEY,
-                    subject TEXT NOT NULL,
-                    predicate TEXT NOT NULL,
-                    object TEXT NOT NULL,
-                    valid_from TEXT,
-                    valid_to TEXT,
-                    confidence REAL DEFAULT 1.0,
-                    source_file TEXT,
-                    extracted_at TEXT DEFAULT CURRENT_TIMESTAMP
-                );
+    def _create_schema(self, conn: sqlite3.Connection) -> None:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS entities (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                type TEXT DEFAULT 'unknown',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
 
-                -- Basic lookup indexes
-                CREATE INDEX IF NOT EXISTS idx_triples_subject   ON triples(subject);
-                CREATE INDEX IF NOT EXISTS idx_triples_predicate ON triples(predicate);
-                CREATE INDEX IF NOT EXISTS idx_triples_object    ON triples(object);
+            CREATE TABLE IF NOT EXISTS triples (
+                id TEXT PRIMARY KEY,
+                subject TEXT NOT NULL,
+                predicate TEXT NOT NULL,
+                object TEXT NOT NULL,
+                valid_from TEXT,
+                valid_to TEXT,
+                confidence REAL DEFAULT 1.0,
+                source_file TEXT,
+                extracted_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
 
-                -- Composite indexes for timeline queries and reverse lookups
-                CREATE INDEX IF NOT EXISTS idx_triples_subject_date
-                    ON triples(subject, valid_from);
-                CREATE INDEX IF NOT EXISTS idx_triples_object_pred
-                    ON triples(object, predicate);
-                CREATE INDEX IF NOT EXISTS idx_triples_validity
-                    ON triples(valid_from, valid_to);
+            -- Basic lookup indexes
+            CREATE INDEX IF NOT EXISTS idx_triples_subject   ON triples(subject);
+            CREATE INDEX IF NOT EXISTS idx_triples_predicate ON triples(predicate);
+            CREATE INDEX IF NOT EXISTS idx_triples_object    ON triples(object);
 
-                -- Exact-fact lookup for add_triple's overlap check.  Without it
-                -- each write scans every row sharing the subject or the
-                -- (object, predicate) pair, i.e. O(fan-out) per insert.
-                CREATE INDEX IF NOT EXISTS idx_triples_spo
-                    ON triples(subject, predicate, object);
-            """)
-            # Provenance columns (added in place on pre-existing databases).
-            have = {r[1] for r in conn.execute("PRAGMA table_info(triples)")}
-            for col, decl in (
-                ("agent", "TEXT"),
-                ("source_line", "INTEGER"),
-                ("source_sha256", "TEXT"),
-            ):
-                if col not in have:
-                    conn.execute(f"ALTER TABLE triples ADD COLUMN {col} {decl}")  # nosec B608
-            # Stamp the interchange-contract version (docs/kg-schema-v1.md).
-            # 0 = created before stamping; same shape as v1, so upgrade in place.
-            version = conn.execute("PRAGMA user_version").fetchone()[0]
-            if version == 0:
-                conn.execute(f"PRAGMA user_version = {int(KG_SCHEMA_VERSION)}")
-            elif version > KG_SCHEMA_VERSION:
-                logger.warning(
-                    "%s has kg-schema v%d; this OMPA understands v%d",
-                    self.db_path,
-                    version,
-                    KG_SCHEMA_VERSION,
-                )
+            -- Composite indexes for timeline queries and reverse lookups
+            CREATE INDEX IF NOT EXISTS idx_triples_subject_date
+                ON triples(subject, valid_from);
+            CREATE INDEX IF NOT EXISTS idx_triples_object_pred
+                ON triples(object, predicate);
+            CREATE INDEX IF NOT EXISTS idx_triples_validity
+                ON triples(valid_from, valid_to);
+
+            -- Exact-fact lookup for add_triple's overlap check.  Without it
+            -- each write scans every row sharing the subject or the
+            -- (object, predicate) pair, i.e. O(fan-out) per insert.
+            CREATE INDEX IF NOT EXISTS idx_triples_spo
+                ON triples(subject, predicate, object);
+        """)
+        # Provenance columns (added in place on pre-existing databases).
+        have = {r[1] for r in conn.execute("PRAGMA table_info(triples)")}
+        for col, decl in _ADDED_COLUMNS:
+            if col not in have:
+                conn.execute(f"ALTER TABLE triples ADD COLUMN {col} {decl}")  # nosec B608
+        # Stamp the interchange-contract version (docs/kg-schema-v1.md).
+        # 0 = created before stamping; same shape as v1, so upgrade in place.
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version == 0:
+            conn.execute(f"PRAGMA user_version = {int(KG_SCHEMA_VERSION)}")
+        elif version > KG_SCHEMA_VERSION:
+            logger.warning(
+                "%s has kg-schema v%d; this OMPA understands v%d",
+                self.db_path,
+                version,
+                KG_SCHEMA_VERSION,
+            )
 
     def _entity_id(self, name: str) -> str:
         """Generate a stable ID for an entity."""
