@@ -20,8 +20,10 @@ Usage:
 import argparse
 import contextlib
 import contextvars
+import difflib
 import json
 import os
+import re
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -1826,6 +1828,28 @@ def _read_only_error(name: str) -> dict:
     }
 
 
+def _log_refusal(name: str, arguments: dict) -> None:
+    """Record a call refused by read-only mode, where the vault keeps an audit log.
+
+    The call is refused whether or not it can be recorded.
+    """
+    mode = _READ_ONLY.set(True)
+    try:
+        arguments = {"vault_path": default_vault_path(), **arguments}
+        for key in ("vault_path", "shared_vault_path", "personal_vault_path"):
+            raw = arguments.get(key)
+            if raw is not None and _vault_path_error(str(raw), expand_user=key != "vault_path"):
+                return
+        _PRINCIPAL.set(_resolve_principal(arguments))
+        _make_ompa(arguments).gov.require(TOOL_PERMS[name], "mcp:" + name)
+    except Exception as e:
+        # ReadOnlyError is the expected way out: require() logs, then raises it.
+        if not isinstance(e, ReadOnlyError):
+            sys.stderr.write(f"ompa-mcp: refused {name}, not recorded: {type(e).__name__}\n")
+    finally:
+        _READ_ONLY.reset(mode)
+
+
 def default_vault_path() -> str:
     """Vault used when a tool call omits vault_path: $OMPA_VAULT_PATH, else ".".
 
@@ -1895,10 +1919,12 @@ def handle_call_tool(
     _check_profile(profile)
     if name not in TOOLS:
         return {"error": f"Unknown tool: {name}"}
+    if read_only and not read_only_tool(name):
+        # Before the profile check: "start with --profile full" would not help.
+        _log_refusal(name, arguments)
+        return _read_only_error(name)
     if profile is not None and name not in PROFILES[profile]:
         return _hidden_tool_error(name, profile)
-    if read_only and not read_only_tool(name):
-        return _read_only_error(name)
 
     mode = _READ_ONLY.set(bool(read_only))
     try:
@@ -2054,6 +2080,18 @@ def handle_call_tool(
 # ---------------------------------------------------------------------------
 
 
+def _means_read_only(arg: str) -> bool:
+    """True if an argument the server does not know looks meant as ``--read-only``."""
+    name = re.sub(r"[^a-z]+", " ", arg.split("=")[0].lower()).split()
+    if not re.match(
+        r"[-\u2010-\u2015\u2212]", arg
+    ):  # no dash of any kind: only the switch itself, not a path or a word that has it in
+        return "".join(name) == "readonly"
+    if difflib.SequenceMatcher(None, "".join(name), "readonly").ratio() >= 0.75:
+        return True
+    return any(w.startswith(("read", "writ")) or w in {"ro", "rdonly"} for w in name)
+
+
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="ompa-mcp",
@@ -2081,8 +2119,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     for arg in unknown:
         # "--readonly" ignored like the rest would start a server that can write
         # for someone who asked for one that cannot.
-        name = arg.split("=")[0].lower().replace("_", "").replace("-", "")
-        if arg.startswith("-") and (name.startswith("read") or name in {"ro", "nowrite"}):
+        if _means_read_only(arg):
             parser.error(f"unrecognized argument {arg}; did you mean --read-only?")
     if unknown:
         sys.stderr.write(f"ompa-mcp: ignoring unrecognized arguments: {' '.join(unknown)}\n")

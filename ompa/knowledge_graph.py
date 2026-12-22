@@ -150,7 +150,7 @@ def _entity_id(name: str) -> str:
 
 
 class KnowledgeGraph:
-    def __init__(self, db_path: str = None, read_only: bool = False):
+    def __init__(self, db_path: str | None = None, read_only: bool = False):
         """
         ``read_only`` opens the file with SQLite's ``mode=ro``, so a write fails
         in SQLite itself.  A file that does not exist is not created: the graph
@@ -181,19 +181,45 @@ class KnowledgeGraph:
         else:
             self._init_db()
 
-    def _connect_read_only(self) -> sqlite3.Connection:
+    def _read_only_connection(self) -> sqlite3.Connection:
+        """This thread's connection, opened again when it would miss a change.
+
+        SQLite follows other writers by itself, except where the file was not
+        there yet or was opened as ``immutable`` (see :func:`read_only_uri`).
+        """
+        uri, seen = "", None
         if self.db_path.exists():
             uri = read_only_uri(self.db_path)
-            return sqlite3.connect(uri, uri=True, check_same_thread=False)
-        conn = sqlite3.connect(":memory:", check_same_thread=False)
-        self._create_schema(conn)
-        conn.commit()
-        conn.execute("PRAGMA query_only = ON")
+            if "immutable" in uri:
+                st = self.db_path.stat()
+                seen = (st.st_mtime_ns, st.st_size, st.st_ino)
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            if self._local.opened == (uri, seen):
+                return conn
+            conn.close()
+        if uri:
+            conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+        else:
+            conn = sqlite3.connect(":memory:", check_same_thread=False)
+            self._create_schema(conn)
+            conn.commit()
+            conn.execute("PRAGMA query_only = ON")
+        conn.row_factory = sqlite3.Row
+        self._local.conn = conn
+        self._local.opened = (uri, seen)
         return conn
 
     def _check_schema(self) -> None:
-        with self._conn() as conn:
-            have = {r[1] for r in conn.execute("PRAGMA table_info(triples)")}
+        try:
+            with self._conn() as conn:
+                have = {r[1] for r in conn.execute("PRAGMA table_info(triples)")}
+        except sqlite3.OperationalError as e:
+            raise ReadOnlyError(
+                f"{self.db_path} cannot be read as it is ({e}). If a program that was writing to "
+                "it stopped halfway, open the vault once without read-only mode, where it can be "
+                "written to, for example with `ompa status`."
+            ) from e
         if any(col not in have for col, _ in _ADDED_COLUMNS):
             raise ReadOnlyError(
                 f"{self.db_path} was written by an older OMPA and has to be upgraded before it "
@@ -203,12 +229,9 @@ class KnowledgeGraph:
 
     def _get_connection(self) -> sqlite3.Connection:
         """Return a thread-local connection, creating one if needed."""
+        if self.read_only:
+            return self._read_only_connection()
         if not getattr(self._local, "conn", None):
-            if self.read_only:
-                conn = self._connect_read_only()
-                conn.row_factory = sqlite3.Row
-                self._local.conn = conn
-                return conn
             conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
             conn.row_factory = sqlite3.Row
             # WAL mode: readers don't block writers; writers don't block readers.

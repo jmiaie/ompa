@@ -1,5 +1,6 @@
 """Read-only mode: --read-only / OMPA_MCP_READ_ONLY=1 / Ompa(read_only=True)."""
 
+import gc
 import hashlib
 import json
 import os
@@ -15,6 +16,7 @@ from ompa.mcp_server import (
     PROFILES,
     READ_ONLY_ENV,
     TOOLS,
+    _means_read_only,
     handle_call_tool,
     handle_list_tools,
     read_only_tool,
@@ -59,6 +61,7 @@ def vault(tmp_path):
 
 def tree(root, ignore=SEARCH_INDEX):
     """Every path under *root* with its content hash and modification time."""
+    gc.collect()  # closes the databases a test wrote, which moves their last changes into the file
     out = {}
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root).as_posix()
@@ -262,6 +265,34 @@ def test_a_write_protected_vault_is_read(write_protected):
     assert tree(write_protected, ignore=("nothing",)) == before
 
 
+def test_a_long_lived_reader_sees_new_facts(vault, monkeypatch):
+    """Also where the file is opened as immutable, or was not there at first."""
+    reader = Ompa(vault, enable_semantic=False, read_only=True)
+    monkeypatch.setattr("ompa._sqlite.can_write", lambda path: False)
+    writer = Ompa(vault, enable_semantic=False)
+    writer.kg.close()
+    del writer
+    gc.collect()
+    assert len(reader.kg_query("Kai")) == 1
+    for n in (2, 3):
+        writer = Ompa(vault, enable_semantic=False)
+        writer.kg_add("Kai", "knows", f"Person {n}")
+        writer.kg.close()
+        assert len(reader.kg_query("Kai")) == n
+    late = Ompa(vault.parent, enable_semantic=False, read_only=True)
+    assert late.kg_query("Kai") == []
+    writer = Ompa(vault.parent, enable_semantic=False)
+    writer.kg_add("Kai", "knows", "Mina")
+    assert len(late.kg_query("Kai")) == 1
+
+
+def test_a_fact_store_sqlite_cannot_open_is_named(vault):
+    (vault / ".palace" / "knowledge_graph.sqlite3").unlink()
+    (vault / ".palace" / "knowledge_graph.sqlite3").mkdir()
+    with pytest.raises(ReadOnlyError, match="cannot be read as it is"):
+        Ompa(vault, enable_semantic=False, read_only=True)
+
+
 def test_a_write_protected_audit_log_is_not_passed_over(vault, monkeypatch):
     Ompa(vault, enable_semantic=False).enable_audit()
     monkeypatch.setattr("ompa.governance.can_write", lambda path: False)
@@ -325,11 +356,22 @@ def test_acl_and_audit_still_apply(vault):
         assert not server.call("ao_search", {**search, "principal": "bob"})[0].get("isError")
         result, body = server.call("ao_search", {**search, "principal": "eve"})
         assert result["isError"] and body["error"] == "AccessDeniedError"
-        # admin permission does not reopen a write
+        # admin permission does not reopen a write, and the attempt is on record
         _, body = server.call("ao_delete", {"file_path": "x.md", "principal": "alice"})
         assert body["read_only"] is True
+        # refused all the same where it cannot be recorded
+        elsewhere = {"file_path": "x.md", "vault_path": "/nowhere"}
+        assert server.call("ao_delete", elsewhere)[1]["read_only"] is True
     log = Ompa(vault, enable_semantic=False, principal="alice").gov.audit
-    assert len(log) == entries + 1 and log.verify().ok
+    assert len(log) == entries + 2 and log.verify().ok
+    last = list(log.entries())[-1]
+    assert (last.action, last.actor, last.body["op"]) == ("access.denied", "alice", "mcp:ao_delete")
+
+
+def test_a_writer_outside_the_profile_is_refused_as_read_only(vault, monkeypatch):
+    monkeypatch.setenv("OMPA_VAULT_PATH", str(vault))
+    assert handle_call_tool("ao_sync", {}, "core", read_only=True)["read_only"] is True
+    assert "--profile full" in handle_call_tool("ao_orphans", {}, "core", read_only=True)["detail"]
 
 
 def test_no_audit_log_is_started(vault, monkeypatch):
@@ -375,9 +417,23 @@ def test_resolve_read_only():
 
 
 @pytest.mark.parametrize(
-    "typo",
-    ["--readonly", "--read_only", "--readOnly", "--read-only=yes", "--read-only-mode", "--ro"],
+    "arg",
+    ["--readonly", "--read_only", "--readOnly", "--read-only=yes", "--read-only-mode", "--ro"]
+    + ["--raed-only", "--reed-only", "--only-read", "--rdonly", "--no-writes", "--non-writable"]
+    + ["\u2014read-only", "\u2013\u2013read-only", "read-only", "ReadOnly"],
 )
+def test_what_is_taken_for_the_switch(arg):
+    assert _means_read_only(arg)
+
+
+@pytest.mark.parametrize(
+    "arg", ["--threads=4", "--log-level", "/srv/read-only/notes", "stdio", "--only", "-v", "--root"]
+)
+def test_what_is_not(arg):
+    assert not _means_read_only(arg)
+
+
+@pytest.mark.parametrize("typo", ["--readonly", "--read-only=yes", "\u2014read-only"])
 def test_a_misspelled_switch_does_not_start_a_server_that_can_write(vault, typo):
     run = start(vault, typo)
     assert run.returncode == 2 and "read-only" in run.stderr
@@ -428,6 +484,7 @@ def test_the_engine_refuses_every_writer(tmp_path):
     for i, write in enumerate(writers):
         with pytest.raises(ReadOnlyError):
             pytest.fail(f"writer {i} returned {write()!r}")
+    assert ao.hooks.run_pre_compact("transcript", ao).success is False
     # below every check, SQLite refuses as well
     with pytest.raises(sqlite3.OperationalError, match="readonly"):
         ao.kg.add_entity("x")
