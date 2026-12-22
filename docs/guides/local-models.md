@@ -29,7 +29,7 @@ To check a setup, ask for the vault status. An `Invalid vault_path` reply means 
 
 The workaround does not help when a model invents some other path. `"shared"`, `"vault"` and `"/path/to/vault"` were each seen; the server refuses them.
 
-This page describes 1.3.0 as released. **Fixed in 1.3.1:** the core tool list no longer lists `vault_path`, and no tool advertises `"."` as its default. The argument is still accepted, and `--profile full` still lists it. No folder setup is needed with the fix. How each model did with it is in [After the fix](#after-the-fix-131). If `uvx` already downloaded 1.3.0, run the server once as `uvx --from ompa@latest ompa-mcp`, or pin a release from 1.3.1 on, such as `uvx --from ompa==1.5.0 ompa-mcp`; plain `uvx --from ompa` can keep using the copy it has.
+This page describes 1.3.0 as released. **Fixed in 1.3.1:** the core tool list no longer lists `vault_path`, and no tool advertises `"."` as its default. The argument is still accepted, and `--profile full` still lists it. No folder setup is needed with the fix. How each model did with it is in [After the fix](#after-the-fix-131). If `uvx` already downloaded 1.3.0, run the server once as `uvx --from ompa@latest ompa-mcp`, or pin a release from 1.3.1 on, such as `uvx --from ompa==1.6.0 ompa-mcp`; plain `uvx --from ompa` can keep using the copy it has.
 
 ## After the fix (1.3.1)
 
