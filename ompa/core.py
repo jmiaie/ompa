@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ._sqlite import can_write
 from .audit import utc_now
 from .classifier import Classification, MessageClassifier
 from .config import DualVaultConfig, IsolationMode, VaultTarget
@@ -33,7 +34,7 @@ from .governance import (
 )
 from .hooks import HookManager, HookResult
 from .keyword import KeywordIndex
-from .knowledge_graph import KnowledgeGraph
+from .knowledge_graph import KnowledgeGraph, ReadOnlyError
 from .palace import Palace
 from .provenance import body_excerpt, cite
 from .semantic import (
@@ -273,6 +274,7 @@ class Ompa:
         contextual_index: bool = False,
         semantic_backend: str | None = None,  # "auto" | "lite"; None reads $OMPA_SEMANTIC_BACKEND
         semantic_min_similarity: float | None = None,  # None reads $OMPA_SEMANTIC_MIN_SIMILARITY
+        read_only: bool = False,
     ):
         """
         Embedding args:
@@ -327,8 +329,20 @@ class Ompa:
                 date windows and extra month-name query terms.
             contextual_index: prepend source, title and date to each note
                 before keyword indexing. The note file is not modified.
+
+        Read-only mode:
+            read_only: refuse every operation that needs ``write`` or ``admin``
+                permission, with or without an ``acl.json``, by raising
+                :class:`ompa.ReadOnlyError`.  The vault has to exist; no
+                folder, note, fact, palace entry or trash entry is created,
+                changed or removed.  Two files under ``.palace/`` may still
+                change: the search index, which is rebuilt from the notes and
+                has to follow them for a search to find an edited note, and an
+                audit log the vault already has, which records denials and
+                exports.  See docs/guides/mcp.md#read-only-mode.
         """
         self.agent_name = agent_name
+        self.read_only = bool(read_only)
         self.temporal_ranking = bool(temporal_ranking)
         self.temporal_depth = max(1, min(int(temporal_depth), 100))
         self.time_expand = bool(time_expand)
@@ -367,25 +381,28 @@ class Ompa:
             self.vault_path = self.dual_config.shared_path  # primary for hooks
 
             # Shared vault systems
-            self.vault = Vault(self.dual_config.shared_path)
-            self.palace = Palace(self.dual_config.shared_path / ".palace")
+            self.vault = Vault(self.dual_config.shared_path, read_only)
+            self.palace = Palace(self.dual_config.shared_path / ".palace", read_only)
             self.kg = KnowledgeGraph(
-                db_path=str(self.dual_config.shared_path / ".palace" / "knowledge_graph.sqlite3")
+                db_path=str(self.dual_config.shared_path / ".palace" / "knowledge_graph.sqlite3"),
+                read_only=read_only,
             )
 
             # Personal vault systems
-            self.personal_vault = Vault(self.dual_config.personal_path)
-            self.personal_palace = Palace(self.dual_config.personal_path / ".palace")
+            self.personal_vault = Vault(self.dual_config.personal_path, read_only)
+            self.personal_palace = Palace(self.dual_config.personal_path / ".palace", read_only)
             self.personal_kg = KnowledgeGraph(
-                db_path=str(self.dual_config.personal_path / ".palace" / "knowledge_graph.sqlite3")
+                db_path=str(self.dual_config.personal_path / ".palace" / "knowledge_graph.sqlite3"),
+                read_only=read_only,
             )
         else:
             # Single-vault mode (legacy / backward compatible)
             self.vault_path = Path(vault_path or ".")
-            self.vault = Vault(self.vault_path)
-            self.palace = Palace(self.vault_path / ".palace")
+            self.vault = Vault(self.vault_path, read_only)
+            self.palace = Palace(self.vault_path / ".palace", read_only)
             self.kg = KnowledgeGraph(
-                db_path=str(self.vault_path / ".palace" / "knowledge_graph.sqlite3")
+                db_path=str(self.vault_path / ".palace" / "knowledge_graph.sqlite3"),
+                read_only=read_only,
             )
             self.personal_vault = None
             self.personal_palace = None
@@ -395,11 +412,18 @@ class Ompa:
         self.principal = principal or os.environ.get("OMPA_PRINCIPAL") or agent_name
         signer = self._resolve_signer(audit_key)
         self._signer = signer
-        self.gov = VaultGovernance(self.vault_path, self.principal, audit, signer, "shared")
+        self.gov = VaultGovernance(
+            self.vault_path, self.principal, audit, signer, "shared", read_only
+        )
         self.personal_gov: VaultGovernance | None = None
         if self.personal_kg is not None:
             self.personal_gov = VaultGovernance(
-                self.dual_config.personal_path, self.principal, audit, signer, "personal"
+                self.dual_config.personal_path,
+                self.principal,
+                audit,
+                signer,
+                "personal",
+                read_only,
             )
         for gov, kg in ((self.gov, self.kg), (self.personal_gov, self.personal_kg)):
             if gov is None:
@@ -437,9 +461,14 @@ class Ompa:
             return load_key(audit_key)
         return audit_key
 
+    def _refuse_if_read_only(self, op: str) -> None:
+        """For the writers that no permission covers (see VaultGovernance.require)."""
+        if self.read_only:
+            raise ReadOnlyError(f"this Ompa is read-only ({op})")
+
     def _wire_kg(self, kg: KnowledgeGraph, gov: VaultGovernance) -> None:
         kg.audit = gov.audit
-        kg.guard = gov.kg_guard if gov.acl is not None else None
+        kg.guard = gov.kg_guard if gov.acl is not None or gov.read_only else None
         kg.agent = self.principal
         kg.hold_check = gov.check_hold_fact
 
@@ -468,30 +497,42 @@ class Ompa:
         """True if dual-vault mode is active."""
         return self.dual_config.is_dual_vault
 
+    # Keyword indexes of vaults that are opened read-only and cannot be written
+    # to (a read-only mount), kept for the life of the process: the MCP server
+    # builds an Ompa per call and would otherwise index the vault every time.
+    _memory_keyword: dict[tuple[str, bool], KeywordIndex] = {}
+
+    def _open_keyword(self, root: Path) -> KeywordIndex:
+        """The keyword index of the vault at ``root``: on disk, or in memory if it has to be."""
+        db_path = root / ".palace" / "keyword_index.sqlite3"
+        if not self.read_only or can_write(db_path):
+            return KeywordIndex(db_path, contextual=self.contextual_index)
+        key = (_same_place(db_path), self.contextual_index)
+        held = self._memory_keyword.get(key)
+        if held is None:
+            held = KeywordIndex(db_path, contextual=self.contextual_index, in_memory=True)
+            held.refresh(_index_root(root))
+            self._memory_keyword[key] = held
+        return held
+
     @property
     def keyword(self) -> KeywordIndex:
         """Lazy-open the BM25 keyword index (kept fresh by search/write)."""
         if self._keyword is None:
-            self._keyword = KeywordIndex(
-                self.vault_path / ".palace" / "keyword_index.sqlite3",
-                contextual=self.contextual_index,
-            )
+            self._keyword = self._open_keyword(self.vault_path)
         return self._keyword
 
     @property
     def personal_keyword(self) -> KeywordIndex | None:
         """Lazy-open the personal vault's keyword index (dual-vault mode only)."""
         if self._personal_keyword is None and self.dual_config.personal_path:
-            self._personal_keyword = KeywordIndex(
-                self.dual_config.personal_path / ".palace" / "keyword_index.sqlite3",
-                contextual=self.contextual_index,
-            )
+            self._personal_keyword = self._open_keyword(self.dual_config.personal_path)
         return self._personal_keyword
 
     # Vaults whose loaded semantic index a shared ``semantic_cache`` holds.
     SEMANTIC_CACHE_VAULTS = 4
 
-    def _open_semantic(self, root: Path, keyword: KeywordIndex) -> SemanticIndex:
+    def _open_semantic(self, root: Path, keyword: KeywordIndex) -> SemanticIndex | None:
         """The semantic index of the vault at ``root``: loaded, or built if absent.
 
         With a ``semantic_cache``, an index another instance in this process
@@ -501,6 +542,11 @@ class Ompa:
         the index is loaded again.
         """
         index_path = root / ".palace" / "semantic_index"
+        meta = index_path / META_FILE
+        if self.read_only and not meta.exists() and not can_write(meta):
+            # Nowhere to keep the vectors, and embedding every note on each
+            # call is no substitute: search by keyword.
+            return None
         cache = self._semantic_cache
         key = _same_place(index_path)
         if cache is not None:
@@ -568,12 +614,13 @@ class Ompa:
         """
         Run session start hook.
         Loads ~2K tokens: vault listing, North Star, active work, palace wings, KG stats.
-        Auto-populates KG from vault if empty. Builds semantic index if missing.
+        Auto-populates KG from vault if empty (not in read-only mode).
+        Builds semantic index if missing.
         """
         # Auto-populate KG if empty
         try:
             kg_stats = self.kg.stats()
-            if kg_stats["triple_count"] == 0:
+            if kg_stats["triple_count"] == 0 and not self.read_only:
                 with self.gov.txn():
                     count = self.kg.populate_from_vault(self.vault_path)
                 logger.info("Auto-populated KG with %d triples on session start", count)
@@ -661,6 +708,7 @@ class Ompa:
 
     def pre_compact(self, transcript: str) -> HookResult:
         """Run pre-compact hook before context compaction."""
+        self._refuse_if_read_only("pre_compact")
         return self.hooks.run_pre_compact(transcript, self)
 
     def stop(self) -> HookResult:
@@ -2710,6 +2758,7 @@ class Ompa:
         Returns:
             dict with migration stats
         """
+        self._refuse_if_read_only("migrate_to_dual_vault")
         shared_path = Path(shared_path).expanduser()
         personal_path = Path(personal_path).expanduser()
 

@@ -154,9 +154,11 @@ def _fts_query(query: str) -> str:
 class KeywordIndex:
     """BM25 full-text index over a vault's markdown notes (one row per note)."""
 
-    def __init__(self, db_path: Path | str, contextual: bool = False):
+    def __init__(self, db_path: Path | str, contextual: bool = False, in_memory: bool = False):
+        """``in_memory``: keep the index in this process and leave ``db_path`` alone."""
         self.db_path = Path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        if not in_memory:
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.contextual = bool(contextual)
         self._lock = threading.RLock()
         self.available = fts5_available()
@@ -166,7 +168,8 @@ class KeywordIndex:
         self._common: dict[str, bool] = {}
         self._common_stamp: tuple | None = None
         if self.available:
-            self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False, timeout=30)
+            target = ":memory:" if in_memory else str(self.db_path)
+            self._conn = sqlite3.connect(target, check_same_thread=False, timeout=30)
             enable_wal(self._conn)
             self._conn.execute("PRAGMA synchronous=NORMAL")
             self._conn.executescript(

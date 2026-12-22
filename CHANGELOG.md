@@ -9,6 +9,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Read-only mode: `ompa-mcp --read-only`, or `OMPA_MCP_READ_ONLY=1`.** The server lists only the tools that need no more than `read` permission, in whichever profile is active (5 of 9 in `core`, 16 of 28 in `full`), and refuses the others if they are called anyway, with `isError` and `"read_only": true`. No note, fact, palace entry, trash entry or folder is created, changed or removed, in the server's own vault or in one that a call names. `ao_status` reports `read_only`. In Python: `Ompa(path, read_only=True)`, whose writing methods raise the new `ompa.ReadOnlyError` (a subclass of `AccessDeniedError`). Why: a workflow that only needs retrieval could be held to it before, but only by writing an `acl.json` into the vault and pinning `OMPA_PRINCIPAL`, and even then opening the vault created its folders. The default is unchanged. Guide: `docs/guides/mcp.md#read-only-mode`. The decisions, each with its reason:
+  - *Same switch as Locus* (`--read-only`, `LOCUS_MCP_READ_ONLY`), with the same accepted values and the same shape of refusal, so a client that uses both servers needs one check.
+  - *The flag and the variable each turn it on, and neither turns the other off,* so a client that adds arguments cannot loosen what the operator set.
+  - *A misspelled switch stops the server.* Arguments the server does not know are ignored, as before, but `--readonly` and the like exit with an error, and so does an unknown value of the variable: ignoring them would start a server that can write for someone who asked for one that cannot. **Versions up to 1.5.0 ignore `--read-only` for the same reason,** so pin the version that has it, and check `ao_status`.
+  - *Refused in three layers:* before the tool runs, by the permission check that every writing method already goes through, and by SQLite, which opens the fact store with `mode=ro`. The vault a call names in its own arguments passes through the same place, so an override cannot leave the mode.
+  - *`ao_session_start` is served.* It normally fills an empty fact graph from the notes; in this mode it does not, and its `readOnlyHint` is then `true`. A vault whose facts were never built answers `ao_kg_query` with none until `ompa kg-populate` or a normal session start has run once.
+  - *The search index is still kept up to date.* `.palace/keyword_index.sqlite3` and `.palace/semantic_index/` hold nothing that is not in the notes, and a search that could not refresh them would miss notes edited since. Locus writes nothing at all in this mode, because its index is the store.
+  - *A vault that cannot be written to at all, such as one on a read-only mount, works too:* the keyword index is then built in memory, once per process.
+  - *ACLs and the audit log still apply.* The mode narrows an ACL and never widens it. An existing audit log goes on recording denied calls and exports, so it has to be writable; none is started.
+  - *A vault that does not exist, or whose fact store an older OMPA wrote, is an error* at startup, because creating or upgrading it would be a write.
+
 ---
 
 ## [1.5.0] - 2026-12-13

@@ -27,8 +27,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from ._sqlite import can_write
 from .audit import AuditLog, sha256_hex, utc_now
-from .knowledge_graph import AccessDeniedError, KnowledgeGraph
+from .knowledge_graph import AccessDeniedError, KnowledgeGraph, ReadOnlyError
 from .palace import HALL_TYPES
 
 logger = logging.getLogger(__name__)
@@ -468,21 +469,31 @@ class VaultGovernance:
         audit: bool | None = None,
         signer=None,
         name: str = "shared",
+        read_only: bool = False,
     ):
         self.vault_path = Path(vault_path).resolve()
         self._root_prefix = str(self.vault_path) + os.sep
         self.palace = self.vault_path / ".palace"
         self.principal = principal
         self.name = name
+        self.read_only = bool(read_only)
         self.acl = AccessPolicy.load(self.palace / ACL_FILE)
         db = self.palace / AUDIT_FILE
         head = db.with_name(db.name + ".head.json")
         # a head file without its DB means the log was deleted: open it so that
         # AuditLog refuses loudly instead of silently running unaudited
-        want = (
-            audit if audit is not None else (db.exists() or head.exists() or self.acl is not None)
-        )
-        if not want and self.acl is not None:
+        exists = db.exists() or head.exists()
+        want = audit if audit is not None else (exists or self.acl is not None)
+        if self.read_only:
+            # An existing log still records exports and denials.  A new one is
+            # not started: its baseline is written from every note and fact.
+            want = exists and (want or self.acl is not None)
+            if want and not can_write(db):
+                raise ReadOnlyError(
+                    f"{db} cannot be written. A vault with an audit log records denied calls "
+                    "and exports in it, in read-only mode as well."
+                )
+        elif not want and self.acl is not None:
             logger.warning("acl.json present: audit forced on for %s (denials are logged)", name)
             want = True
         self.created = bool(want) and not db.exists()
@@ -516,14 +527,21 @@ class VaultGovernance:
             self.audit.append_durable(action, body, actor=self.principal)
 
     def require(self, perm: str, op: str, target: str | Path | None = None) -> None:
-        """Raise AccessDeniedError (after logging ``access.denied``) unless allowed."""
-        if self.acl is None or self.acl.allows(self.principal, perm):
+        """Raise AccessDeniedError (after logging ``access.denied``) unless allowed.
+
+        Read-only mode allows ``read`` alone, whatever the ACL grants, and
+        raises :class:`ReadOnlyError`.
+        """
+        refused = self.read_only and perm != "read"
+        if not refused and (self.acl is None or self.acl.allows(self.principal, perm)):
             return
         if isinstance(target, Path):
             target = self.rel(target)
         self.log_durable(
             "access.denied", {"perm": perm, "op": op, "vault": self.name, "target": target}
         )
+        if refused:
+            raise ReadOnlyError(f"the {self.name} vault was opened read-only ({op})")
         raise AccessDeniedError(f"{self.principal!r} lacks {perm!r} on {self.name} vault ({op})")
 
     def kg_guard(self, op: str) -> None:

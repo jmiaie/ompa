@@ -30,7 +30,7 @@ from ompa import Ompa as _Ompa
 from ompa import __version__
 from ompa.config import make_ompa
 from ompa.governance import AccessDeniedError, AccessPolicy, LegalHoldError
-from ompa.knowledge_graph import check_date
+from ompa.knowledge_graph import ReadOnlyError, check_date
 from ompa.semantic_lite import WARMUP, start_warmup
 
 # One JSON-RPC line. A max-size note (Ompa.MAX_NOTE_CHARS) of characters that
@@ -45,6 +45,11 @@ _PRINCIPAL: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "ompa_principal", default=None
 )
 
+
+# True while a call to a read-only server is handled (see handle_call_tool).
+# Every vault a tool opens goes through Ompa() or _make_ompa() below, which read
+# it, so a vault named in the call's own arguments is opened read-only too.
+_READ_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar("ompa_read_only", default=False)
 
 # When each vault was last checked for notes edited outside OMPA.  Every tool
 # call builds its own Ompa, so without a clock that outlives the call each
@@ -80,6 +85,7 @@ def Ompa(*args, **kwargs) -> _Ompa:  # noqa: N802 - drop-in for the class inside
     features on for every tool call. Unset, both stay off.
     """
     kwargs.setdefault("principal", _PRINCIPAL.get())
+    kwargs.setdefault("read_only", _READ_ONLY.get())
     kwargs.setdefault("refresh_clock", _REFRESH_CLOCK)
     kwargs.setdefault("semantic_cache", _SEMANTIC_CACHE)
     kwargs.setdefault("index_refresh_interval", _refresh_interval())
@@ -97,6 +103,7 @@ def _make_ompa(arguments: dict, enable_semantic: bool = False) -> _Ompa:
         personal_vault_path=arguments.get("personal_vault_path"),
         enable_semantic=enable_semantic,
         principal=_PRINCIPAL.get(),
+        read_only=_READ_ONLY.get(),
         refresh_clock=_REFRESH_CLOCK,
         semantic_cache=_SEMANTIC_CACHE,
         index_refresh_interval=_refresh_interval(),
@@ -304,12 +311,18 @@ EMPTY_VAULT_HINT = (
     "No notes in this vault yet. Add one with the ao_write tool, "
     "or save a .md file in the vault folder; the next search picks it up."
 )
+EMPTY_VAULT_HINT_READ_ONLY = (
+    "No notes in this vault yet. This server is read-only; save a .md file in the vault "
+    "folder and the next search picks it up."
+)
 NO_MATCH_HINT = "No matches. Try fewer or different words."
 
 
 def _empty_result_hint(ao: _Ompa) -> str:
     """Why a search came back empty: an empty vault, or nothing matched."""
-    return NO_MATCH_HINT if ao.has_notes() else EMPTY_VAULT_HINT
+    if ao.has_notes():
+        return NO_MATCH_HINT
+    return EMPTY_VAULT_HINT_READ_ONLY if ao.read_only else EMPTY_VAULT_HINT
 
 
 def _fact_dict(t, with_flag: bool) -> dict:
@@ -543,6 +556,7 @@ def ao_status(vault_path: str = ".") -> dict:
         "palace": ao.palace.stats(),
         "kg": ao.kg.stats(),
         "semantic_warmup": WARMUP.as_dict(),
+        "read_only": ao.read_only,
     }
 
 
@@ -806,14 +820,23 @@ def _event_anchors() -> dict:
     )
 
 
+# What ao_session_start's description says of an empty knowledge graph, and what
+# it says instead when the server is read-only.
+_SESSION_START_FILLS = (
+    "When the knowledge graph has no facts yet, this call fills it from "
+    "the notes; a later call leaves those facts in place. "
+)
+_SESSION_START_READ_ONLY = (
+    "This server is read-only, so a knowledge graph with no facts stays empty. "
+)
+
 TOOLS = {
     "ao_session_start": {
         "description": (
             "Load session context (about 2K tokens): file listing, North Star, active work, "
             "palace wings, and knowledge-graph counts. Call it once at the start of a "
             "conversation. For counts only use ao_status; to find notes use ao_search or "
-            "ao_retrieve. When the knowledge graph has no facts yet, this call fills it from "
-            "the notes; a later call leaves those facts in place. Returns success, output, "
+            "ao_retrieve. " + _SESSION_START_FILLS + "Returns success, output, "
             "and tokens."
         ),
         "input_schema": {
@@ -1599,6 +1622,10 @@ PROFILES = {
 DEFAULT_PROFILE = "core"
 PROFILE_ENV = "OMPA_MCP_PROFILE"
 
+# --read-only, or this variable set to 1, serves only the tools that change
+# nothing, in whichever profile is active.
+READ_ONLY_ENV = "OMPA_MCP_READ_ONLY"
+
 # Write tools that can replace or remove what is already there: ao_write
 # rewrites a note when file_path names an existing one, ao_export and
 # ao_import replace a note of the same name in the other vault, ao_kg_add
@@ -1663,15 +1690,42 @@ _TITLES = {
 }
 
 
-def tool_annotations(name: str) -> dict:
+def read_only_tool(name: str) -> bool:
+    """True if a read-only server serves ``name``: the tool needs only ``read`` permission.
+
+    That includes ao_session_start, which leaves the knowledge graph as it is
+    when the server is read-only.
+    """
+    return TOOL_PERMS[name] == "read"
+
+
+def resolve_read_only(flag: bool = False, env: Mapping[str, str] | None = None) -> bool:
+    """True if ``--read-only`` was given or $OMPA_MCP_READ_ONLY says so.
+
+    Either one turns it on and neither turns the other off, so a client that
+    adds arguments cannot loosen what the environment fixed.  Raises
+    ``ValueError`` for a value that is not a yes or a no: a typo must not
+    start a server that can write.
+    """
+    environ: Mapping[str, str] = os.environ if env is None else env
+    raw = (environ.get(READ_ONLY_ENV) or "").strip().lower()
+    if raw not in {"", "0", "false", "no", "off", "1", "true", "yes", "on"}:
+        raise ValueError(f"unknown {READ_ONLY_ENV} value {raw!r}; use 1 or 0")
+    return bool(flag) or raw in {"1", "true", "yes", "on"}
+
+
+def tool_annotations(name: str, read_only: bool = False) -> dict:
     """MCP tool annotations for ``name``, derived from :data:`TOOL_PERMS`.
 
     ``read`` tools are read-only, except those in :data:`NOT_READ_ONLY`.  A
     read-only tool may build or refresh the search index, and ao_audit_export
     records the export in the audit chain, but none changes a note or a fact.
     ``idempotentHint`` is false only for :data:`NOT_IDEMPOTENT`.
+
+    ``read_only`` describes the tool on a read-only server, where
+    ao_session_start is read-only as well.
     """
-    read_only = TOOL_PERMS[name] == "read" and name not in NOT_READ_ONLY
+    read_only = read_only_tool(name) and (read_only or name not in NOT_READ_ONLY)
     return {
         "title": _TITLES[name],
         "readOnlyHint": read_only,
@@ -1713,18 +1767,24 @@ def _check_profile(profile: str | None) -> None:
         raise ProfileError(f"unknown profile {profile!r}. Choose one of: {choices}.")
 
 
-def handle_list_tools(profile: str | None = None):
+def handle_list_tools(profile: str | None = None, read_only: bool = False):
     """Handle tool list request.
 
     ``profile`` limits the list to that profile's tools.  ``None`` lists every
     tool (what the Python API has always returned); the server passes the
-    profile it was started with.
+    profile it was started with.  ``read_only`` leaves out every tool that can
+    change something.
     """
     _check_profile(profile)
     names = PROFILES[profile] if profile is not None else tuple(TOOLS)
     tools = []
     for name in names:
+        if read_only and not read_only_tool(name):
+            continue
         spec = TOOLS[name]
+        description = str(spec["description"])
+        if read_only:
+            description = description.replace(_SESSION_START_FILLS, _SESSION_START_READ_ONLY)
         schema = json.loads(json.dumps(spec["input_schema"]))
         if profile == "core":
             # The core profile serves the configured vault.  Listing the
@@ -1740,9 +1800,9 @@ def handle_list_tools(profile: str | None = None):
         tools.append(
             {
                 "name": name,
-                "description": spec["description"],
+                "description": description,
                 "inputSchema": schema,
-                "annotations": tool_annotations(name),
+                "annotations": tool_annotations(name, read_only),
             }
         )
     return {"tools": tools}
@@ -1753,6 +1813,16 @@ def _hidden_tool_error(name: str, profile: str) -> dict:
         "error": "Tool not in this profile",
         "detail": f"{name} is not in the {profile} profile this server was started with. "
         f"Restart the server with --profile full (or set {PROFILE_ENV}=full) to use it.",
+    }
+
+
+def _read_only_error(name: str) -> dict:
+    # Same shape as Locus's --read-only, so one client check covers both servers.
+    return {
+        "error": f"{name} is not available: this OMPA MCP server is read-only. "
+        f"To allow changes, restart it without --read-only and without {READ_ONLY_ENV}.",
+        "tool": name,
+        "read_only": True,
     }
 
 
@@ -1811,18 +1881,26 @@ def _vault_path_error(raw: str, expand_user: bool = False) -> dict | None:
     }
 
 
-def handle_call_tool(name: str, arguments: dict, profile: str | None = None) -> dict:
+def handle_call_tool(
+    name: str, arguments: dict, profile: str | None = None, read_only: bool = False
+) -> dict:
     """Handle tool call request.
 
     With ``profile`` set, a tool outside that profile is refused before it
     runs.  ``None`` allows every tool, as the Python API always has.
+
+    With ``read_only``, a tool that can change something is refused before it
+    runs, and every vault the call names is opened read-only.
     """
     _check_profile(profile)
     if name not in TOOLS:
         return {"error": f"Unknown tool: {name}"}
     if profile is not None and name not in PROFILES[profile]:
         return _hidden_tool_error(name, profile)
+    if read_only and not read_only_tool(name):
+        return _read_only_error(name)
 
+    mode = _READ_ONLY.set(bool(read_only))
     try:
         # Extract and validate vault_path ($OMPA_VAULT_PATH when omitted)
         if "vault_path" not in arguments:
@@ -1967,6 +2045,8 @@ def handle_call_tool(name: str, arguments: dict, profile: str | None = None) -> 
     except Exception as e:
         # The message lets the model correct its call ("date must be 'YYYY-MM-DD'").
         return {"error": type(e).__name__, "detail": str(e)[:300]}
+    finally:
+        _READ_ONLY.reset(mode)
 
 
 # ---------------------------------------------------------------------------
@@ -1990,9 +2070,20 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         help=f"tools to serve: core (the default, {len(CORE_TOOLS)} memory tools) or full "
         f"(all {len(TOOLS)}). Overrides ${PROFILE_ENV}.",
     )
+    parser.add_argument(
+        "--read-only",
+        action="store_true",
+        help=f"serve only the tools that change nothing. Same as {READ_ONLY_ENV}=1.",
+    )
     # A client may launch the server with arguments of its own.  Those are
     # ignored, as they always were, rather than stopping the server.
     args, unknown = parser.parse_known_args(argv)
+    for arg in unknown:
+        # "--readonly" ignored like the rest would start a server that can write
+        # for someone who asked for one that cannot.
+        name = arg.split("=")[0].lower().replace("_", "").replace("-", "")
+        if arg.startswith("-") and (name.startswith("read") or name in {"ro", "nowrite"}):
+            parser.error(f"unrecognized argument {arg}; did you mean --read-only?")
     if unknown:
         sys.stderr.write(f"ompa-mcp: ignoring unrecognized arguments: {' '.join(unknown)}\n")
     return args
@@ -2078,7 +2169,8 @@ def main(argv: list[str] | None = None):
     Reads JSON-RPC requests from stdin, writes responses to stdout.
     Installed as ``ompa-mcp`` and ``ao-mcp``. ``--version`` prints the version and exits.
     ``--profile {core,full}`` (or ``$OMPA_MCP_PROFILE``) picks the tools served;
-    the default is ``core``.
+    the default is ``core``.  ``--read-only`` (or ``$OMPA_MCP_READ_ONLY=1``) serves
+    only the tools that change nothing.
     """
     args = _parse_args(sys.argv[1:] if argv is None else argv)
     if args.version:
@@ -2091,6 +2183,15 @@ def main(argv: list[str] | None = None):
         sys.stderr.write(f"ompa-mcp: {e}\n")
         sys.stderr.flush()
         sys.exit(2)
+    try:
+        read_only = resolve_read_only(args.read_only)
+        if read_only:
+            # Now, not on the first call: the vault is there and can be read as it is.
+            _Ompa(default_vault_path(), enable_semantic=False, read_only=True)
+    except (ValueError, ReadOnlyError) as e:
+        sys.stderr.write(f"ompa-mcp: {e}\n")
+        sys.stderr.flush()
+        sys.exit(2)
     if not chosen and len(PROFILES[profile]) < len(TOOLS):
         # stderr only: stdout carries the JSON-RPC stream.
         sys.stderr.write(
@@ -2099,18 +2200,25 @@ def main(argv: list[str] | None = None):
             "for all of them.\n"
         )
         sys.stderr.flush()
+    if read_only:
+        served = sum(read_only_tool(name) for name in PROFILES[profile])
+        sys.stderr.write(
+            f"ompa-mcp: read-only mode; {served} of the {profile} profile's "
+            f"{len(PROFILES[profile])} tools are served.\n"
+        )
+        sys.stderr.flush()
     restore_stdout = _claim_stdout()
     try:
         # After the stream is claimed, so nothing the model download prints
         # can reach it, and before the first read, so the handshake never
         # waits on it: the warmup runs on a daemon thread.
         start_warmup()
-        _serve(profile)
+        _serve(profile, read_only)
     finally:
         restore_stdout()
 
 
-def _serve(profile: str) -> None:
+def _serve(profile: str, read_only: bool = False) -> None:
     request = None  # Initialize to prevent NameError on malformed JSON
     while True:
         try:
@@ -2141,14 +2249,14 @@ def _serve(profile: str) -> None:
                 response = {
                     "jsonrpc": "2.0",
                     "id": request_id,
-                    "result": handle_list_tools(profile),
+                    "result": handle_list_tools(profile, read_only),
                 }
                 _send(response)
 
             elif method == "tools/call":
                 name = request["params"]["name"]
                 arguments = request["params"].get("arguments", {})
-                result = handle_call_tool(name, arguments, profile)
+                result = handle_call_tool(name, arguments, profile, read_only)
                 payload: dict = {
                     "content": [
                         {

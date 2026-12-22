@@ -85,6 +85,7 @@ class AsyncOmpa:
         personal_vault_path: str | Path = None,
         isolation_mode: str = "strict",
         max_workers: int = 4,
+        read_only: bool = False,
     ):
         from .core import Ompa
 
@@ -96,6 +97,7 @@ class AsyncOmpa:
             shared_vault_path=shared_vault_path,
             personal_vault_path=personal_vault_path,
             isolation_mode=isolation_mode,
+            read_only=read_only,
         )
         self._executor = ThreadPoolExecutor(
             max_workers=max_workers,
