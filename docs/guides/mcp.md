@@ -139,10 +139,10 @@ A profile only changes which tools are listed and callable. It is not a permissi
 
 ### Read-only mode
 
-Start the server with `--read-only`, or set `OMPA_MCP_READ_ONLY=1`, when an agent or a workflow should find and cite notes and never change them. It needs no `acl.json`:
+From 1.6.0. Start the server with `--read-only`, or set `OMPA_MCP_READ_ONLY=1`, when an agent or a workflow should find and cite notes and never change them. It needs no `acl.json`:
 
 ```bash
-claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ompa-mcp --read-only
+claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from "ompa>=1.6.0" ompa-mcp --read-only
 # or, with the environment
 OMPA_MCP_READ_ONLY=1 OMPA_VAULT_PATH=/path/to/vault ompa-mcp
 ```
@@ -153,7 +153,7 @@ OMPA_MCP_READ_ONLY=1 OMPA_VAULT_PATH=/path/to/vault ompa-mcp
 - **`ao_session_start` does not fill an empty fact graph** in this mode. If `ao_kg_query` finds nothing in a vault you never used with OMPA, run `ompa kg-populate` in it once (that is a normal write, so it also adds OMPA's folders).
 - **Either the flag or the variable turns it on, and neither turns the other off.** A misspelled flag such as `--readonly`, or a value that is not a yes or a no, stops the server instead of starting one that can write. So does a vault that does not exist.
 
-Check it from the client: `ao_status` returns `"read_only": true`. **Versions up to 1.5.0 ignore the flag and the variable, and can write,** so name the version you install (`ompa>=` the release that has it) if you rely on this.
+Check it from the client: `ao_status` returns `"read_only": true`. **Versions up to 1.5.0 ignore the flag and the variable, and can write,** so ask for `ompa>=1.6.0` if you rely on this.
 
 Each search hit's `citation` holds the note's path, line numbers and `content_sha256`, so a workflow's log can show later what was read. The hash is of the note as it was when the call ran; `stale: true` means it had changed since it was indexed. A Locus citation has the same `path`, `line_start`, `line_end` and `content_sha256`, but describes the version Locus indexed (`"basis": "indexed"`).
 

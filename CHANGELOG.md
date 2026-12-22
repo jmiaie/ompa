@@ -9,6 +9,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [1.6.0] - 2026-12-21
+
+Minor release. `--read-only` starts an MCP server that cannot change a note or a fact, with no `acl.json` needed. Code and vaults from 1.5.0 keep working, and nothing changes unless the switch is on. Why 1.6.0: it adds an option and one field in `ao_status`, and removes nothing in `STABILITY.md`.
+
 ### Added
 - **Read-only mode: `ompa-mcp --read-only`, or `OMPA_MCP_READ_ONLY=1`.** The server lists only the tools that need no more than `read` permission, in whichever profile is active (5 of 9 in `core`, 16 of 28 in `full`), and refuses the others if they are called anyway, with `isError` and `"read_only": true`. No note, fact, palace entry, trash entry or folder is created, changed or removed, in the server's own vault or in one that a call names. `ao_status` reports `read_only`. In Python: `Ompa(path, read_only=True)`, whose writing methods raise the new `ompa.ReadOnlyError` (a subclass of `AccessDeniedError`). Why: a workflow that only needs retrieval could be held to it before, but only by writing an `acl.json` into the vault and pinning `OMPA_PRINCIPAL`, and even then opening the vault created its folders. The default is unchanged. Guide: `docs/guides/mcp.md#read-only-mode`. The decisions, each with its reason:
   - *Same switch as Locus* (`--read-only`, `LOCUS_MCP_READ_ONLY`), with the same accepted values and the same shape of refusal, so a client that uses both servers needs one check.

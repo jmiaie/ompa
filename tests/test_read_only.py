@@ -287,6 +287,7 @@ def test_a_long_lived_reader_sees_new_facts(vault, monkeypatch):
 
 
 def test_a_fact_store_sqlite_cannot_open_is_named(vault):
+    gc.collect()  # Windows cannot delete a database that a connection still has open
     (vault / ".palace" / "knowledge_graph.sqlite3").unlink()
     (vault / ".palace" / "knowledge_graph.sqlite3").mkdir()
     with pytest.raises(ReadOnlyError, match="cannot be read as it is"):
