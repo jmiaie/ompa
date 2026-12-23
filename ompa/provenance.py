@@ -7,7 +7,11 @@ read from, and author / time metadata.  Citations are computed when a result
 is returned, from the note file itself, so they always describe the content a
 reader can open and re-hash.  ``stale=True`` means the note changed after it
 was indexed (the score may describe older text; the span describes the
-current file).
+current file).  For ``ao_search`` in read-only mode, the excerpt comes from the
+keyword index, so right after an edit it can be older than the hash even when
+``stale`` is False: for about a second, when another search ran within about a
+second before the edit, and after a same-size edit that keeps the old
+modification time, until the size or modification time changes.
 
 Times: ``recorded_at`` is transaction time (when the content was written, from
 the audit log when enabled, else the file mtime); ``valid_from`` /

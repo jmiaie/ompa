@@ -155,7 +155,7 @@ OMPA_MCP_READ_ONLY=1 OMPA_VAULT_PATH=/path/to/vault ompa-mcp
 
 Check it from the client: `ao_status` returns `"read_only": true`. **Versions up to 1.5.0 ignore the flag and the variable, and can write,** so ask for `ompa>=1.6.0` if you rely on this.
 
-Each search hit's `citation` holds the note's path, line numbers and `content_sha256`, so a workflow's log can show later what was read. The hash is of the note as it was when the call ran; `stale: true` means it had changed since it was indexed. A Locus citation has the same `path`, `line_start`, `line_end` and `content_sha256`, but describes the version Locus indexed (`"basis": "indexed"`).
+Each search hit's `citation` holds the note's path, line numbers and `content_sha256`, so a workflow's log can show later what was read. The hash is of the note file as it is when the call ran. In read-only mode, the excerpt of an ao_search hit comes from the keyword index, so right after an edit it can be older than that hash: for about a second, when another search ran within about a second before the edit, and after a same-size edit that keeps the old modification time, until the size or modification time changes. `ao_retrieve` reads the current file. Do not rely on `stale` to detect edits; compare hashes instead. A Locus citation has the same `path`, `line_start`, `line_end` and `content_sha256`, but describes the version Locus indexed (`"basis": "indexed"`).
 
 Read-only mode is a permission check, unlike a profile. It covers this server only: another program with access to the folder can still change the notes. In Python, `Ompa(path, read_only=True)` raises `ReadOnlyError` for the same operations.
 
