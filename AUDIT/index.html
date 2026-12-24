@@ -2121,7 +2121,13 @@ log; rate-limit untrusted callers upstream.</p>
   <code>raw[byte_start:byte_end]</code>.</li>
 <li><code>content_sha256</code> is the hash of the file <em>as read now</em>. <code>matches_audit</code>
   says whether that equals the last audited version. <code>stale</code> means the note
-  changed after it was indexed.</li>
+  changed after it was indexed. For <code>ao_search</code> in read-only mode, the
+  excerpt comes from the keyword index, so right after an edit it can be older
+  than that hash: for about a second, when another search ran within about a
+  second before the edit, and after a same-size edit that keeps the old
+  modification time, until the size or modification time changes.
+  <code>ao_retrieve</code> reads the current file, and <code>stale</code> should not be relied on to
+  detect edits; compare hashes instead.</li>
 <li><code>recorded_at</code>/<code>recorded_by</code> (transaction time) come from the audit log, or
   from the file mtime when audit is off (<code>recorded_source: "mtime"</code>).
   <code>valid_from</code>/<code>valid_to</code> (valid time) come from frontmatter

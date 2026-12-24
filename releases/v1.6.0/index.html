@@ -1508,7 +1508,7 @@
 
 
 <h1 id="ompa-160">OMPA 1.6.0<a class="headerlink" href="#ompa-160" title="Permanent link">&para;</a></h1>
-<p>A minor release with one feature: an MCP server that can search and cite a vault and cannot change it. Code and vaults from 1.5.0 keep working, and nothing changes unless the switch is on.</p>
+<p>A minor release with one feature: an MCP server that can search and cite a vault without changing any note or fact. On a writable vault it may still write its own search index files under <code>.palace</code>. Code and vaults from 1.5.0 keep working, and nothing changes unless the switch is on.</p>
 <h2 id="before-you-upgrade">Before you upgrade<a class="headerlink" href="#before-you-upgrade" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>OMPA 1.5.0 and older ignore <code>--read-only</code> and can write.</strong> If you rely on the switch, ask for <code>ompa&gt;=1.6.0</code> and check that <code>ao_status</code> returns <code>"read_only": true</code>.</li>
@@ -1529,7 +1529,7 @@
 <h2 id="what-read-only-mode-still-writes">What read-only mode still writes<a class="headerlink" href="#what-read-only-mode-still-writes" title="Permanent link">&para;</a></h2>
 <p>Under <code>.palace/</code> only: the search index, which has to follow the notes for a search to find an edited one; an audit log the vault already has, which goes on recording exports and refused calls; and the empty side files SQLite may leave next to a database. If the vault cannot be written to at all, the keyword index is kept in memory.</p>
 <p><code>ao_session_start</code> does not fill an empty fact graph in this mode. Run <code>ompa kg-populate</code> once for a vault that has never been used with OMPA.</p>
-<p>Citations are unchanged: <code>content_sha256</code> is of the note as it is when the call runs, with <code>stale</code> when it changed since it was indexed. Guide: <a href="https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md#read-only-mode">read-only mode</a>.</p>
+<p>Citations are unchanged: <code>content_sha256</code> is of the note file as it is when the call runs. In read-only mode, the excerpt of an ao_search hit comes from the keyword index, so right after an edit it can be older than that hash: for about a second, when another search ran within about a second before the edit, and after a same-size edit that keeps the old modification time, until the size or modification time changes. <code>ao_retrieve</code> reads the current file. Do not rely on <code>stale</code> to detect edits; compare hashes instead. Guide: <a href="https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md#read-only-mode">read-only mode</a>.</p>
 <p>Full list: <a href="https://github.com/jmiaie/ompa/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 
 
