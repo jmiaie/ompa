@@ -9,6 +9,9 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **An `ao_search` excerpt could be older than the hit's `content_sha256`.** Search excerpts come from the search index, which follows the notes by modification time and size and is checked at most once per refresh interval (1 second by default). After an edit made right after a search, or a same-size edit that kept the old modification time, a hit could show the older excerpt beside the current file's hash, with `stale: false`. This happened in read-only mode and in the default mode when a note was edited outside OMPA. Each hit's note is now read once, the indexed text is compared with it, and when they differ the excerpt is built from the file, in the same form as before (a keyword snippet, or the semantic chunk). The excerpt and `content_sha256` then come from the same bytes, and `stale` is true, because the score may come from the older text. Which notes a search finds still depends on the index: a note changed by a same-size edit that keeps its modification time is found by its old words until its size or modification time changes. A hit with a chunk excerpt (semantic search, or hybrid search found by the semantic side) is checked against the same chunk of the current file, so a semantic index that is behind is caught even when the keyword index is current. The text a keyword excerpt came from is read in the same transaction as the excerpt, so another connection that re-indexes the note in between cannot make an old excerpt look current. If the stored text cannot be checked, the excerpt is built from the file and `stale` is true. A note deleted or unreadable since it was indexed is still returned with its indexed excerpt and no citation, as before.
+
 ---
 
 ## [1.6.0] - 2026-12-21

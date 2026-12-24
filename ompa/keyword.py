@@ -324,6 +324,62 @@ class KeywordIndex:
             conn.commit()
         return stats
 
+    def indexed_note(self, path: Path | str) -> tuple[bool, str | None]:
+        """What the index holds for the note at ``path``: ``(indexed, text)``.
+
+        ``text`` is the note as it was read when it was indexed, without a
+        contextual prefix (see :mod:`ompa.context`), or None when the index does
+        not hold it.  ``indexed`` is False when there is no full-text index to
+        ask (SQLite without FTS5).
+        """
+        if self._conn is None and not self.available:
+            return False, None
+        with self._lock:
+            conn = self._conn
+            if conn is None:  # closed: let the caller treat the text as unchecked
+                raise sqlite3.ProgrammingError("keyword index is closed")
+            row = conn.execute(
+                "SELECT fts_rowid FROM files WHERE path = ?", (str(Path(path)),)
+            ).fetchone()
+            if row is None:
+                return True, None
+            body = conn.execute("SELECT body FROM notes_fts WHERE rowid = ?", (row[0],)).fetchone()
+        if body is None:
+            return True, None
+        text = body[0]
+        return True, text
+
+    def snippet_of(self, text: str, query: str) -> str:
+        """The excerpt :meth:`search` would build for a note whose text is ``text``.
+
+        Built the same way (FTS5 ``snippet`` over the same tokenizer, 48 tokens),
+        for a note that changed after it was indexed: its excerpt is then made
+        from the text the note has now.
+        """
+        fts_q = _fts_query(query)
+        try:
+            conn = sqlite3.connect(":memory:")
+            try:
+                conn.execute(
+                    "CREATE VIRTUAL TABLE t USING fts5("
+                    "path UNINDEXED, body, tokenize = 'porter unicode61')"
+                )
+                conn.execute("INSERT INTO t (path, body) VALUES ('', ?)", (text,))
+                row = None
+                if fts_q:
+                    row = conn.execute(
+                        "SELECT snippet(t, 1, '', '', '...', 48) FROM t WHERE t MATCH ?",
+                        (fts_q,),
+                    ).fetchone()
+                if row is None:
+                    row = conn.execute("SELECT snippet(t, 1, '', '', '...', 48) FROM t").fetchone()
+            finally:
+                conn.close()
+        except sqlite3.Error as e:
+            logger.debug("Excerpt from current text failed: %s", e)
+            row = None
+        return row[0] if row is not None and row[0] is not None else text[:300]
+
     def index_vault(self, vault_path: Path | str, exclude_patterns: list | None = None) -> int:
         """Full (re)build of the index for a vault.  Returns the number of notes indexed."""
         self.clear()
@@ -392,35 +448,59 @@ class KeywordIndex:
         need = _content_query(words)
         # The statement's arguments: the query, the content-word filter if any.
         match = (fts_q,) if need is None else (fts_q, need)
+        bodies: dict[str, str] = {}
         with self._lock:
             conn = self._conn
             try:
-                ranked = self._ranked_by_rare_words(conn, words, fts_q, limit, need)
-                if ranked is None and excerpts and not self._long_notes(conn):
-                    sql = _ONE_QUERY_SQL if need is None else _ONE_QUERY_FILTERED_SQL
-                    rows = conn.execute(sql, (*match, limit)).fetchall()
-                else:
-                    if ranked is None:
-                        sql = _RANK_SQL if need is None else _RANK_FILTERED_SQL
-                        ranked = conn.execute(sql, (*match, limit)).fetchall()
-                    rowids = [rowid for rowid, _ in ranked]
-                    found = (
-                        self._excerpts(conn, fts_q, rowids)
-                        if excerpts
-                        else self._paths(conn, rowids)
-                    )
-                    rows = [
-                        (found[rowid][0], s, found[rowid][1])
-                        for rowid, s in ranked
-                        if rowid in found
-                    ]
+                # One read transaction, so the stored text recorded for each hit
+                # is the text its excerpt and rank came from, even if another
+                # connection re-indexes the note meanwhile.
+                conn.execute("BEGIN")
+                try:
+                    rows = self._search_rows(conn, words, fts_q, limit, need, match, excerpts)
+                    bodies = self._bodies(conn, [p for p, _, _ in rows])
+                finally:
+                    conn.execute("COMMIT")
             except sqlite3.Error as e:
                 logger.warning("Keyword search failed: %s", e)
                 return []
         return [
-            SearchResult(path=p, content_excerpt=snip, score=-float(s), match_type="keyword")
+            SearchResult(
+                path=p,
+                content_excerpt=snip,
+                score=-float(s),
+                match_type="keyword",
+                indexed_text=bodies.get(p),
+            )
             for p, s, snip in rows
         ]
+
+    def _search_rows(self, conn, words, fts_q, limit, need, match, excerpts):
+        ranked = self._ranked_by_rare_words(conn, words, fts_q, limit, need)
+        if ranked is None and excerpts and not self._long_notes(conn):
+            sql = _ONE_QUERY_SQL if need is None else _ONE_QUERY_FILTERED_SQL
+            rows = conn.execute(sql, (*match, limit)).fetchall()
+        else:
+            if ranked is None:
+                sql = _RANK_SQL if need is None else _RANK_FILTERED_SQL
+                ranked = conn.execute(sql, (*match, limit)).fetchall()
+            rowids = [rowid for rowid, _ in ranked]
+            found = self._excerpts(conn, fts_q, rowids) if excerpts else self._paths(conn, rowids)
+            rows = [(found[rowid][0], s, found[rowid][1]) for rowid, s in ranked if rowid in found]
+        return rows
+
+    @staticmethod
+    def _bodies(conn: sqlite3.Connection, paths: list[str]) -> dict[str, str]:
+        """``{path: stored text}`` for the notes at ``paths`` that the index holds."""
+        out: dict[str, str] = {}
+        for path in paths:
+            row = conn.execute("SELECT fts_rowid FROM files WHERE path = ?", (path,)).fetchone()
+            if row is None:
+                continue
+            body = conn.execute("SELECT body FROM notes_fts WHERE rowid = ?", (row[0],)).fetchone()
+            if body is not None:
+                out[path] = body[0]
+        return out
 
     def _common_words(self, conn: sqlite3.Connection, words: list[str], half: int) -> set[str]:
         """The ``words`` found in at least ``half`` of the rows.

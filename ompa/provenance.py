@@ -7,11 +7,10 @@ read from, and author / time metadata.  Citations are computed when a result
 is returned, from the note file itself, so they always describe the content a
 reader can open and re-hash.  ``stale=True`` means the note changed after it
 was indexed (the score may describe older text; the span describes the
-current file).  For ``ao_search`` in read-only mode, the excerpt comes from the
-keyword index, so right after an edit it can be older than the hash even when
-``stale`` is False: for about a second, when another search ran within about a
-second before the edit, and after a same-size edit that keeps the old
-modification time, until the size or modification time changes.
+current file).  A search excerpt comes from the search index, which can lag
+behind the file; ``Ompa.search`` compares the indexed text of each hit with the
+file and builds the excerpt from the file when they differ, so the excerpt
+and ``content_sha256`` describe the same content.
 
 Times: ``recorded_at`` is transaction time (when the content was written, from
 the audit log when enabled, else the file mtime); ``valid_from`` /
@@ -22,6 +21,7 @@ the audit log when enabled, else the file mtime); ``valid_from`` /
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -104,8 +104,17 @@ def _body_start(text: str, body_off: int) -> int:
     return i if i < len(text) else body_off
 
 
-def body_excerpt(path: str | Path, excerpt: str, chunk_index: int | None = None) -> str:
+def body_excerpt(
+    path: str | Path,
+    excerpt: str,
+    chunk_index: int | None = None,
+    *,
+    text: str | None = None,
+) -> str:
     """``excerpt`` without the note's YAML frontmatter.
+
+    ``text`` is the note as ``Path.read_text`` returns it, when the caller has
+    already read it; otherwise the note is read here.
 
     Search excerpts come from the indexed text, which includes the
     frontmatter: a keyword snippet of a short note was the whole file, fence
@@ -115,10 +124,11 @@ def body_excerpt(path: str | Path, excerpt: str, chunk_index: int | None = None)
     has no frontmatter, when it does not overlap it, or when it cannot be
     found in the file (for example a contextual-index prefix, see below).
     """
-    try:
-        text = Path(path).read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return excerpt
+    if text is None:
+        try:
+            text = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return excerpt
     _, body_off = _frontmatter_fields(text)
     body_off = _past_inner_block(text, body_off)
     if body_off == 0 or not excerpt:
@@ -184,6 +194,18 @@ def _query_span(text: str, body_off: int, excerpt: str | None, query: str | None
     return body_off, len(text)
 
 
+def read_note(path: str | Path) -> tuple[bytes, os.stat_result]:
+    """The bytes of the note at ``path`` and the ``stat`` of the file they came from.
+
+    One open, so the two describe the same file even if it is replaced meanwhile.
+    Raises ``OSError`` if the note cannot be read.
+    """
+    with open(path, "rb") as f:
+        raw = f.read()
+        st = os.fstat(f.fileno())
+    return raw, st
+
+
 def cite(
     path: str | Path,
     *,
@@ -192,17 +214,22 @@ def cite(
     query: str | None = None,
     indexed_sig: list[int] | None = None,
     recorded: dict | None = None,
+    raw: bytes | None = None,
+    stat_result: os.stat_result | None = None,
 ) -> dict | None:
     """Build a citation for a hit in ``path`` (None if the file is unreadable).
 
     ``recorded`` is the latest audit record for the note (``{"ts", "actor", "digest"}``).
+    ``raw`` and ``stat_result`` are the note's bytes and ``os.stat`` result when
+    the caller has already read them; otherwise the note is read here.
     """
     p = Path(path)
-    try:
-        raw = p.read_bytes()
-        st = p.stat()
-    except OSError:
-        return None
+    if raw is None or stat_result is None:
+        try:
+            raw, stat_result = read_note(p)
+        except OSError:
+            return None
+    st = stat_result
     text = raw.decode("utf-8", errors="replace")
     fields, body_off = _frontmatter_fields(text)
     span = _chunk_span(text, chunk_index) if chunk_index is not None else None

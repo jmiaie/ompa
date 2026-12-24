@@ -36,8 +36,10 @@ from .hooks import HookManager, HookResult
 from .keyword import KeywordIndex
 from .knowledge_graph import KnowledgeGraph, ReadOnlyError
 from .palace import Palace
-from .provenance import body_excerpt, cite
+from .provenance import body_excerpt, cite, read_note
 from .semantic import (
+    CHUNK_WORDS,
+    EXCERPT_CHARS,
     LEGACY_FILE,
     META_FILE,
     SearchResult,
@@ -57,6 +59,15 @@ from .trash import TRASH_ID, Trash, move_no_clobber, note_path_problem
 from .vault import Note, Vault, _safe_resolve, is_excluded, walk_notes
 
 logger = logging.getLogger(__name__)
+
+
+def _text_as_indexed(raw: bytes) -> str | None:
+    """The note's bytes as the search index reads them (``Path.read_text``), or None."""
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _index_root(vault_path: Path | str) -> Path:
@@ -924,10 +935,7 @@ class Ompa:
             )
             results = rerank_by_time(results, pool, windows, self._note_date, limit)
         for r in results:
-            r.content_excerpt = body_excerpt(r.path, r.content_excerpt, r.chunk_index)
-        if citations:
-            for r in results:
-                self._attach_citation(r, query)
+            self._finish_result(r, query, query_used, citations)
         return results
 
     def _gather(
@@ -1128,7 +1136,35 @@ class Ompa:
             self._note_dates = NoteDateCache(roots)
         return self._note_dates.get(path)
 
-    def _attach_citation(self, r: SearchResult, query: str) -> None:
+    def _finish_result(
+        self, r: SearchResult, query: str, excerpt_query: str, citations: bool
+    ) -> None:
+        """Make one hit's excerpt, and its citation, describe the note as it is now.
+
+        The note is read once.  Search excerpts come from the search index, which
+        follows the notes by modification time and size, and at most once per
+        ``index_refresh_interval``: an edit in the last moment, or a same-size edit
+        that keeps the modification time, leaves the indexed text behind.  The
+        indexed text is compared with the file, and when they differ the excerpt
+        is built from the file instead.  The excerpt and the citation's
+        ``content_sha256`` then come from the same bytes.
+        """
+        try:
+            raw, st = read_note(r.path)
+        except OSError:
+            # Deleted or unreadable: the excerpt stays as indexed, and there is
+            # no citation (cite returns None for a file it cannot read).
+            r.content_excerpt = body_excerpt(r.path, r.content_excerpt, r.chunk_index)
+            return
+        text = _text_as_indexed(raw)
+        behind = self._indexed_text_behind(r, text)
+        shown = text if text is not None else raw.decode("utf-8", errors="replace")
+        if behind or behind is None:
+            # Behind, or not checkable: the excerpt comes from the file.
+            r.content_excerpt = self._excerpt_of_current(r, shown, excerpt_query)
+        r.content_excerpt = body_excerpt(r.path, r.content_excerpt, r.chunk_index, text=shown)
+        if not citations:
+            return
         personal = r.match_type.startswith("personal:")
         gov = self.personal_gov if personal else self.gov
         sem = self._personal_semantic if personal else self._semantic
@@ -1143,9 +1179,92 @@ class Ompa:
                 query=query,
                 indexed_sig=sem.file_mtimes.get(r.path) if sem is not None else None,
                 recorded=recorded,
+                raw=raw,
+                stat_result=st,
             )
         except Exception as e:  # provenance must never break retrieval
             logger.debug("Citation failed for %s: %s", r.path, e)
+        if (behind or behind is None) and r.citation is not None:
+            # The score may come from the older text, as after any edit the
+            # index has not followed; a same-size edit with the old
+            # modification time does not show in the stored signature.
+            r.citation["stale"] = True
+
+    def _indexed_text_behind(self, r: SearchResult, text: str | None) -> bool | None:
+        """Whether the text this hit's excerpt came from is older than the file.
+
+        ``text`` is the note as the index reads it, or None if it is not UTF-8
+        (the index skips such a note and keeps what it held before).  True or
+        False when that can be told; None when the indexed text could not be
+        checked (the keyword index failed), in which case the caller builds the
+        excerpt from the file.
+
+        A hit with a chunk excerpt (semantic, or hybrid found by the semantic
+        side) is compared with the same chunk of the current file, whatever the
+        keyword index holds: the two indexes can be behind at different times.
+        A keyword excerpt is compared with the text the keyword index held when
+        the hit was ranked, read in the same transaction (``indexed_text``).
+        """
+        kind = r.match_type.split(":")[-1]
+        if kind == "name":
+            return False  # read from the file when the search ran
+        if text is None:
+            return True
+        behind = False
+        if r.chunk_index is not None:
+            behind = self._chunk_behind(r, text)
+        if behind or (r.chunk_index is not None and kind == "semantic"):
+            return behind
+        stored = r.indexed_text
+        if stored is None:
+            personal = r.match_type.startswith("personal:")
+            keyword = self.personal_keyword if personal else self._keyword
+            if keyword is None:
+                keyword = self.keyword
+            try:
+                available, stored = keyword.indexed_note(r.path)
+            except Exception as e:  # locked, closed or damaged index
+                logger.debug("Indexed text of %s could not be read: %s", r.path, e)
+                return None
+            if not available:
+                # No full-text index: keyword search scans the files themselves.
+                return behind if r.chunk_index is not None else False
+            if stored is None:
+                return True
+        if stored == text:
+            return behind
+        from .context import extractive_context
+
+        if stored == extractive_context(r.path, text) + text:
+            return behind
+        return True
+
+    @staticmethod
+    def _chunk_behind(r: SearchResult, text: str) -> bool:
+        """Whether a chunk excerpt is not the excerpt of that chunk of ``text``."""
+        from .semantic import _chunk_texts, _excerpt
+
+        chunk = dict(_chunk_texts(text)).get(r.chunk_index)
+        if chunk is None:
+            return True
+        return r.content_excerpt != _excerpt(chunk)
+
+    def _excerpt_of_current(self, r: SearchResult, text: str, query: str) -> str:
+        """The excerpt for this hit, built from the note's current text."""
+        if r.chunk_index is not None:
+            from .semantic import _chunk_texts
+
+            chunks = dict(_chunk_texts(text))
+            chunk = chunks.get(r.chunk_index)
+            if chunk is None:
+                # The note is shorter now: show its start.
+                chunk = " ".join(text.split()[:CHUNK_WORDS])
+            return chunk[:EXCERPT_CHARS] + "..." if len(chunk) > EXCERPT_CHARS else chunk
+        personal = r.match_type.startswith("personal:")
+        keyword = self.personal_keyword if personal else self._keyword
+        if keyword is None:
+            keyword = self.keyword
+        return keyword.snippet_of(text, query)
 
     def _search_vault(
         self,

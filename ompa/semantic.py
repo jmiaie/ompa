@@ -301,6 +301,9 @@ class SearchResult:
     # author, recorded_at, valid_from/valid_to.  See ompa.provenance.
     citation: dict | None = None
     chunk_index: int | None = field(default=None, repr=False)
+    # Keyword index: the stored text of the note, read in the same transaction as
+    # the excerpt (KeywordIndex.search). None when not read. See Ompa._finish_result.
+    indexed_text: str | None = field(default=None, repr=False, compare=False)
 
 
 class SemanticIndex:
@@ -900,10 +903,18 @@ def fuse_rrf(
             scores[r.path] = scores.get(r.path, 0.0) + 1.0 / (k + rank + 1)
             if r.path not in fused:
                 fused[r.path] = SearchResult(
-                    r.path, r.content_excerpt, 0.0, kind, chunk_index=r.chunk_index
+                    r.path,
+                    r.content_excerpt,
+                    0.0,
+                    kind,
+                    chunk_index=r.chunk_index,
+                    indexed_text=r.indexed_text,
                 )
-            elif fused[r.path].match_type != kind:
-                fused[r.path].match_type = "hybrid"
+            else:
+                if kind == "keyword":
+                    fused[r.path].indexed_text = r.indexed_text
+                if fused[r.path].match_type != kind:
+                    fused[r.path].match_type = "hybrid"
     for path, s in scores.items():
         fused[path].score = s
     return sorted(fused.values(), key=lambda r: r.score, reverse=True)[:limit]
