@@ -9,9 +9,12 @@ import logging
 import os
 import re
 import shutil
+import sqlite3
 import time
 from pathlib import Path
 from typing import Any
+
+import frontmatter
 
 from ._sqlite import can_write
 from .audit import utc_now
@@ -59,6 +62,19 @@ from .trash import TRASH_ID, Trash, move_no_clobber, note_path_problem
 from .vault import Note, Vault, _safe_resolve, is_excluded, walk_notes
 
 logger = logging.getLogger(__name__)
+
+
+def _name_excerpt(text: str) -> str:
+    """The excerpt of a note-name match: the note body, stripped, first 200 characters.
+
+    As ``Note.from_file`` gives it (``search_by_name``), from text read the way
+    the index reads a note.
+    """
+    try:
+        content = frontmatter.loads(text).content.strip()
+    except Exception:  # frontmatter parsing failed: the raw text, as Note.from_file does
+        content = text
+    return content[:200]
 
 
 def _text_as_indexed(raw: bytes) -> str | None:
@@ -1158,8 +1174,15 @@ class Ompa:
             return
         text = _text_as_indexed(raw)
         behind = self._indexed_text_behind(r, text)
-        shown = text if text is not None else raw.decode("utf-8", errors="replace")
-        if behind or behind is None:
+        shown = (
+            text
+            if text is not None
+            else raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+        )
+        if r.match_type.split(":")[-1] == "name":
+            # Always from this read, so the excerpt and the hash are the same bytes.
+            r.content_excerpt = _name_excerpt(shown)
+        elif behind or behind is None:
             # Behind, or not checkable: the excerpt comes from the file.
             r.content_excerpt = self._excerpt_of_current(r, shown, excerpt_query)
         r.content_excerpt = body_excerpt(r.path, r.content_excerpt, r.chunk_index, text=shown)
@@ -1207,7 +1230,9 @@ class Ompa:
         """
         kind = r.match_type.split(":")[-1]
         if kind == "name":
-            return False  # read from the file when the search ran
+            # Read from the file when the search ran, but possibly before this
+            # result's own read: compare, so an edit in between is noticed.
+            return r.content_excerpt != _name_excerpt(text) if text is not None else True
         if text is None:
             return True
         behind = False
@@ -1223,7 +1248,7 @@ class Ompa:
                 keyword = self.keyword
             try:
                 available, stored = keyword.indexed_note(r.path)
-            except Exception as e:  # locked, closed or damaged index
+            except (sqlite3.Error, OSError) as e:  # locked, closed or damaged index
                 logger.debug("Indexed text of %s could not be read: %s", r.path, e)
                 return None
             if not available:
@@ -1241,12 +1266,24 @@ class Ompa:
 
     @staticmethod
     def _chunk_behind(r: SearchResult, text: str) -> bool:
-        """Whether a chunk excerpt is not the excerpt of that chunk of ``text``."""
+        """Whether the matched chunk, as indexed, differs from that chunk of ``text``.
+
+        This is about the matched chunk only.  A change elsewhere in the note
+        does not make a semantic hit stale here; a keyword or hybrid hit is
+        also compared by the whole stored note text.
+
+        The index stores a SHA-256 of the full chunk text, so an edit past the
+        300 characters kept for display is caught too.  An index written before
+        that hash was stored has only the 300-character excerpt, and only that
+        part can be compared.
+        """
         from .semantic import _chunk_texts, _excerpt
 
         chunk = dict(_chunk_texts(text)).get(r.chunk_index)
         if chunk is None:
             return True
+        if r.chunk_sha256 is not None:
+            return r.chunk_sha256 != hashlib.sha256(chunk.encode("utf-8")).hexdigest()
         return r.content_excerpt != _excerpt(chunk)
 
     def _excerpt_of_current(self, r: SearchResult, text: str, query: str) -> str:

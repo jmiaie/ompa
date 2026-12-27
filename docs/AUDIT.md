@@ -220,8 +220,14 @@ log; rate-limit untrusted callers upstream.
   changed after it was indexed. The excerpt of an `ao_search` hit describes
   the same file as `content_sha256`: when the search index still holds older
   text for a note, the excerpt is built from the note file instead, and
-  `stale` is true because the score may come from the older text. (In 1.6.0,
-  in read-only mode, the excerpt could be older than the hash.)
+  `stale` is true because the score may come from the older text. (In 1.6.0, the excerpt could be older than the hash: in read-only
+  mode, and in the default mode when a note was edited outside OMPA.)
+  For a semantic hit, `stale` compares the matched chunk with the same chunk
+  of the file as it is now (by a hash of the whole chunk, for indexes written
+  by this version), not the whole note: an edit in another chunk of the same
+  note, of the same size and keeping the modification time, can leave it
+  false. The excerpt shown is still from the current file. A keyword or
+  hybrid hit is compared by the whole stored note text.
   `ao_retrieve` reads the current file. To detect edits, compare hashes.
 * `recorded_at`/`recorded_by` (transaction time) come from the audit log, or
   from the file mtime when audit is off (`recorded_source: "mtime"`).

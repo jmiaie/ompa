@@ -327,9 +327,9 @@ class KeywordIndex:
     def indexed_note(self, path: Path | str) -> tuple[bool, str | None]:
         """What the index holds for the note at ``path``: ``(indexed, text)``.
 
-        ``text`` is the note as it was read when it was indexed, without a
-        contextual prefix (see :mod:`ompa.context`), or None when the index does
-        not hold it.  ``indexed`` is False when there is no full-text index to
+        ``text`` is the note as it was stored when it was indexed, including the
+        contextual prefix when contextual indexing is on (see :mod:`ompa.context`),
+        or None when the index does not hold it.  ``indexed`` is False when there is no full-text index to
         ask (SQLite without FTS5).
         """
         if self._conn is None and not self.available:
@@ -372,7 +372,12 @@ class KeywordIndex:
                         (fts_q,),
                     ).fetchone()
                 if row is None:
-                    row = conn.execute("SELECT snippet(t, 1, '', '', '...', 48) FROM t").fetchone()
+                    # The query no longer matches the note (an edit removed its words),
+                    # or has no words.  Show the start of the text.  Not an FTS5
+                    # snippet() without MATCH: that raised MemoryError on SQLite
+                    # 3.55 (Python 3.12.16).
+                    plain = text[:300] + ("..." if len(text) > 300 else "")
+                    row = (plain,)
             finally:
                 conn.close()
         except sqlite3.Error as e:
@@ -455,12 +460,25 @@ class KeywordIndex:
                 # One read transaction, so the stored text recorded for each hit
                 # is the text its excerpt and rank came from, even if another
                 # connection re-indexes the note meanwhile.
-                conn.execute("BEGIN")
+                # A transaction left open on this connection (an earlier write
+                # that failed before its commit) is joined, not restarted.
+                own = not conn.in_transaction
+                if own:
+                    conn.execute("BEGIN")
                 try:
                     rows = self._search_rows(conn, words, fts_q, limit, need, match, excerpts)
                     bodies = self._bodies(conn, [p for p, _, _ in rows])
+                    # excerpts=False (hybrid search): the excerpts of the hits
+                    # that are kept are built now, from the stored text read in
+                    # this transaction, not by a later read of the index.
+                    early = (
+                        self._snapshot_excerpts(conn, fts_q, query, rows, bodies)
+                        if not excerpts
+                        else {}
+                    )
                 finally:
-                    conn.execute("COMMIT")
+                    if own:
+                        conn.execute("COMMIT")
             except sqlite3.Error as e:
                 logger.warning("Keyword search failed: %s", e)
                 return []
@@ -471,6 +489,7 @@ class KeywordIndex:
                 score=-float(s),
                 match_type="keyword",
                 indexed_text=bodies.get(p),
+                indexed_excerpt=early.get(p),
             )
             for p, s, snip in rows
         ]
@@ -614,11 +633,38 @@ class KeywordIndex:
         page_size = conn.execute("PRAGMA page_size").fetchone()[0]
         return pages * page_size >= notes * _LONG_NOTE_BYTES
 
+    def _snapshot_excerpts(self, conn, fts_q: str, query: str, rows, bodies: dict[str, str]):
+        """``{path: excerpt}`` for ranked ``rows``, from the state this transaction sees.
+
+        The same FTS5 snippet as :meth:`search` builds, for a hit whose excerpt
+        is filled in later (hybrid search).  A note whose stored text no longer
+        matches the query (changed since it was ranked) gets the excerpt
+        :meth:`snippet_of` builds from the stored text read in this transaction.
+        """
+        rowids = {}
+        for p, _, _ in rows:
+            row = conn.execute("SELECT fts_rowid FROM files WHERE path = ?", (p,)).fetchone()
+            if row is not None:
+                rowids[row[0]] = p
+        found = self._excerpts(conn, fts_q, list(rowids)) if rowids else {}
+        out = {rowids[rowid]: snip for rowid, (_, snip) in found.items()}
+        for p in rowids.values():
+            if p not in out and p in bodies:
+                out[p] = self.snippet_of(bodies[p], query)
+        return out
+
     def fill_excerpts(self, query: str, results: list) -> None:
         """Set ``content_excerpt`` on the *results* that :meth:`search` left without one."""
         fts_q = _fts_query(query)
         wanted = [r for r in results if not r.content_excerpt]
         if self._conn is None or not fts_q or not wanted:
+            return
+        # Excerpts built inside the ranking transaction (search(excerpts=False)).
+        for result in list(wanted):
+            if result.indexed_excerpt is not None:
+                result.content_excerpt = result.indexed_excerpt
+                wanted.remove(result)
+        if not wanted:
             return
         with self._lock:
             try:
