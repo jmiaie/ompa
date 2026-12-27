@@ -1292,6 +1292,8 @@ class Ompa:
         """
         from .semantic import _chunk_texts, _excerpt
 
+        if r.chunk_index is None:
+            return True
         chunk = dict(_chunk_texts(text)).get(r.chunk_index)
         if chunk is None:
             return True
