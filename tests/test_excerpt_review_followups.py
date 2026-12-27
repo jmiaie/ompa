@@ -232,3 +232,87 @@ def test_invalid_utf8_crlf_note_excerpt_has_no_carriage_returns(vault):
     h = hit(ao.search("alpha"), "a.md")
     assert "\r" not in h.content_excerpt
     assert h.citation["content_sha256"] == sha(note)
+
+
+@needs_lite
+def test_legacy_pre_digest_semantic_index_is_stale_until_rebuilt(tmp_path, monkeypatch):
+    """A persisted semantic index without chunk hashes: freshness is unverified."""
+    import json
+
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    (tmp_path / "work").mkdir()
+    words = ["alpha"] + [f"word{i}" for i in range(300)]
+    note = tmp_path / "work" / "long.md"
+    note.write_text(" ".join(words) + "\n")
+    assert len(" ".join(words[:60])) > 300
+    w = Ompa(tmp_path, enable_semantic=True, semantic_backend="lite")
+    w.search("alpha")
+    if w.semantic is None or not w.semantic.available:
+        pytest.skip("semantic model not available")
+    del w
+
+    # Persist the legacy pre-digest format: drop every stored chunk hash.
+    meta_file = tmp_path / ".palace" / "semantic_index" / "index_meta.json"
+    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    assert meta["chunks"] and all("chunk_sha256" in c for c in meta["chunks"])
+    for c in meta["chunks"]:
+        del c["chunk_sha256"]
+    meta_file.write_text(json.dumps(meta, separators=(",", ":")), encoding="utf-8")
+
+    def tail_edit(last):
+        words[-1] = last  # same length, past character 300 of the chunk
+        write_same_signature(note, " ".join(words) + "\n")
+
+    def snapshot():
+        out = {}
+        for p in sorted(tmp_path.rglob("*")):
+            # SQLite's -shm/-wal files are its own bookkeeping beside an open
+            # database; the database files themselves are compared.
+            if p.is_file() and not p.name.endswith(("-shm", "-wal")):
+                st = p.stat()
+                out[str(p.relative_to(tmp_path))] = (sha(p), st.st_mtime_ns, st.st_size)
+        return out
+
+    tail_edit("werd300")
+    before = snapshot()
+    ao = Ompa(
+        tmp_path,
+        enable_semantic=True,
+        semantic_backend="lite",
+        read_only=True,
+        index_refresh_interval=3600,
+    )
+    h = hit(ao.search("alpha", hybrid=False), "long.md")
+    if ao.last_search_mode != "semantic":
+        pytest.skip("semantic search not available")
+    assert h.match_type == "semantic"
+    assert snapshot() == before  # read-only: nothing written, index not rebuilt
+    stored = json.loads(meta_file.read_text(encoding="utf-8"))
+    assert all("chunk_sha256" not in c for c in stored["chunks"])
+    assert h.citation["content_sha256"] == sha(note)
+    assert "werd300" not in h.content_excerpt  # the shown part is the unchanged prefix
+    assert h.content_excerpt.startswith("alpha word0")
+    assert h.citation["stale"] is True
+    del ao
+
+    # An explicit rebuild by a writable instance stores the chunk hashes.
+    writer = Ompa(tmp_path, enable_semantic=True, semantic_backend="lite")
+    writer.rebuild_index()
+    stored = json.loads(meta_file.read_text(encoding="utf-8"))
+    assert stored["chunks"] and all("chunk_sha256" in c for c in stored["chunks"])
+    del writer
+
+    reader_ = Ompa(
+        tmp_path,
+        enable_semantic=True,
+        semantic_backend="lite",
+        read_only=True,
+        index_refresh_interval=3600,
+    )
+    unchanged = hit(reader_.search("alpha", hybrid=False), "long.md")
+    assert unchanged.citation["stale"] is False
+    tail_edit("xerd300")
+    edited = hit(reader_.search("alpha", hybrid=False), "long.md")
+    assert edited.content_excerpt == unchanged.content_excerpt
+    assert edited.citation["content_sha256"] == sha(note)
+    assert edited.citation["stale"] is True

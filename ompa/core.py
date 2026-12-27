@@ -1273,9 +1273,22 @@ class Ompa:
         also compared by the whole stored note text.
 
         The index stores a SHA-256 of the full chunk text, so an edit past the
-        300 characters kept for display is caught too.  An index written before
-        that hash was stored has only the 300-character excerpt, and only that
-        part can be compared.
+        300 characters kept for display is caught too.
+
+        A semantic index written before that hash was stored (a legacy
+        pre-digest index) keeps only the 300-character excerpt of each chunk.
+        The rest of the chunk cannot be checked, so a semantic hit from such an
+        index is reported as behind (``stale: true``): its full-chunk freshness
+        is unverified, even when the shown part matches.  The excerpt is then
+        built from the current file, and nothing is written.  An explicit
+        rebuild by a writable instance (``ao rebuild-index``, or
+        ``Ompa.rebuild_index()``) stores the chunk hashes, and full-chunk
+        verification applies from then on.  Read-only mode never rebuilds or
+        writes the index for this.
+
+        A hybrid hit found by the semantic side is also compared by the whole
+        stored note text of the keyword index, so for it a legacy chunk without
+        a hash is still compared by its shown part.
         """
         from .semantic import _chunk_texts, _excerpt
 
@@ -1284,6 +1297,8 @@ class Ompa:
             return True
         if r.chunk_sha256 is not None:
             return r.chunk_sha256 != hashlib.sha256(chunk.encode("utf-8")).hexdigest()
+        if r.match_type.split(":")[-1] == "semantic":
+            return True  # legacy pre-digest index: full-chunk freshness unverified
         return r.content_excerpt != _excerpt(chunk)
 
     def _excerpt_of_current(self, r: SearchResult, text: str, query: str) -> str:
