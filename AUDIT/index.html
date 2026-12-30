@@ -2058,8 +2058,7 @@ next <code>verify</code>, subject to the conditions below.</p>
    alone.</strong> No local-only hash chain can prevent it, and we test this limit
    explicitly (<code>test_full_rehash_needs_anchor_or_key</code>, MC mode
    <code>unsigned_rehash</code>: 0% detected without an anchor, 100% with one).</li>
-<li><strong>External anchors defeat full rewrites.</strong> Periodically store <code>ao audit
-   head</code> output somewhere the attacker cannot write: a ticket, a WORM bucket,
+<li><strong>External anchors defeat full rewrites.</strong> Periodically store <code>ao audit head</code> output somewhere the attacker cannot write: a ticket, a WORM bucket,
    another system's log, email to yourself. Pass the saved heads to
    <code>verify --anchor</code>. Any rewrite of history before an anchored head is
    detected.</li>
@@ -2121,13 +2120,30 @@ log; rate-limit untrusted callers upstream.</p>
   <code>raw[byte_start:byte_end]</code>.</li>
 <li><code>content_sha256</code> is the hash of the file <em>as read now</em>. <code>matches_audit</code>
   says whether that equals the last audited version. <code>stale</code> means the note
-  changed after it was indexed. For <code>ao_search</code> in read-only mode, the
-  excerpt comes from the keyword index, so right after an edit it can be older
-  than that hash: for about a second, when another search ran within about a
-  second before the edit, and after a same-size edit that keeps the old
-  modification time, until the size or modification time changes.
-  <code>ao_retrieve</code> reads the current file, and <code>stale</code> should not be relied on to
-  detect edits; compare hashes instead.</li>
+  changed after it was indexed. The excerpt of an <code>ao_search</code> hit describes
+  the same file as <code>content_sha256</code>: when the search index still holds older
+  text for a note, the excerpt is built from the note file instead, and
+  <code>stale</code> is true because the score may come from the older text. (In 1.6.0, the excerpt could be older than the hash: in read-only
+  mode, and in the default mode when a note was edited outside OMPA.)
+  For a semantic hit, <code>stale</code> compares the matched chunk with the same chunk
+  of the file as it is now (by a hash of the whole chunk, for indexes written
+  by this version), not the whole note: an edit in another chunk of the same
+  note, of the same size and keeping the modification time, can leave it
+  false. The excerpt shown is still from the current file. A keyword or
+  hybrid hit is compared by the whole stored note text.
+  A semantic index written before the chunk hash was stored (a legacy
+  pre-digest index) keeps only the first 300 characters of each chunk, so the
+  rest of the matched chunk cannot be checked. A semantic hit, or a hybrid
+  hit found by the semantic side, from such an index reports <code>stale: true</code>,
+  in the shared and the personal vault, because its full-chunk freshness is
+  unverified, even when the note has not changed. This holds for a hybrid hit
+  even when the keyword index holds the current note. A keyword-only hit is
+  still compared with the keyword index. The excerpt and <code>content_sha256</code> are
+  still from the current file. To restore full-chunk verification, rebuild the
+  index explicitly from a writable instance (<code>ao rebuild-index</code>, or
+  <code>Ompa.rebuild_index()</code>), which stores the chunk hashes. Read-only mode never
+  rebuilds or writes the index for this.
+  <code>ao_retrieve</code> reads the current file. To detect edits, compare hashes.</li>
 <li><code>recorded_at</code>/<code>recorded_by</code> (transaction time) come from the audit log, or
   from the file mtime when audit is off (<code>recorded_source: "mtime"</code>).
   <code>valid_from</code>/<code>valid_to</code> (valid time) come from frontmatter
@@ -2157,8 +2173,7 @@ that entry's body.</p>
 <h2 id="data-policies">Data policies<a class="headerlink" href="#data-policies" title="Permanent link">&para;</a></h2>
 <p><code>.palace/policies.json</code> (mode 0600). Changes require <code>admin</code> and are logged as
 <code>policy.change</code>.</p>
-<p><strong>Retention</strong>: <code>add_retention_rule(ttl_days, tag=… | folder=… | predicate=… |
-all=True)</code>, then <code>apply_retention(dry_run=False)</code> (CLI: <code>ao retention apply</code>).
+<p><strong>Retention</strong>: <code>add_retention_rule(ttl_days, tag=… | folder=… | predicate=… | all=True)</code>, then <code>apply_retention(dry_run=False)</code> (CLI: <code>ao retention apply</code>).
 Run it from cron or CI; nothing expires automatically in the background.</p>
 <ul>
 <li>Notes are aged by when they were last written: the file's mtime, or the last
@@ -2177,8 +2192,7 @@ Run it from cron or CI; nothing expires automatically in the background.</p>
   way, by the path and tags they had, and removed from the trash
   (<code>trash.purge</code>, reason <code>retention</code>); the receipt's <code>trash</code> field lists them.</li>
 </ul>
-<p><strong>Legal hold</strong>: <code>add_legal_hold(value, kind="subject"|"path"|"tag",
-reason=…)</code>. A covered note cannot be deleted, overwritten, expired or erased.
+<p><strong>Legal hold</strong>: <code>add_legal_hold(value, kind="subject"|"path"|"tag", reason=…)</code>. A covered note cannot be deleted, overwritten, expired or erased.
 Blocked attempts raise <code>LegalHoldError</code> and are logged (<code>hold.blocked</code>,
 <code>forget.blocked</code>). A note deleted to the trash before a hold covered it stays
 in the trash until the hold is released: <code>empty_trash()</code> and retention skip
