@@ -230,9 +230,12 @@ log; rate-limit untrusted callers upstream.
   hybrid hit is compared by the whole stored note text.
   A semantic index written before the chunk hash was stored (a legacy
   pre-digest index) keeps only the first 300 characters of each chunk, so the
-  rest of the matched chunk cannot be checked. A semantic hit from such an
-  index reports `stale: true`, because its full-chunk freshness is unverified,
-  even when the note has not changed. Its excerpt and `content_sha256` are
+  rest of the matched chunk cannot be checked. A semantic hit, or a hybrid
+  hit found by the semantic side, from such an index reports `stale: true`,
+  in the shared and the personal vault, because its full-chunk freshness is
+  unverified, even when the note has not changed. This holds for a hybrid hit
+  even when the keyword index holds the current note. A keyword-only hit is
+  still compared with the keyword index. The excerpt and `content_sha256` are
   still from the current file. To restore full-chunk verification, rebuild the
   index explicitly from a writable instance (`ao rebuild-index`, or
   `Ompa.rebuild_index()`), which stores the chunk hashes. Read-only mode never

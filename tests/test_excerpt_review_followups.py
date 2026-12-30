@@ -316,3 +316,127 @@ def test_legacy_pre_digest_semantic_index_is_stale_until_rebuilt(tmp_path, monke
     assert edited.content_excerpt == unchanged.content_excerpt
     assert edited.citation["content_sha256"] == sha(note)
     assert edited.citation["stale"] is True
+
+
+@needs_lite
+@pytest.mark.parametrize("personal", [False, True], ids=["hybrid", "personal-hybrid"])
+def test_legacy_pre_digest_hybrid_index_is_stale_until_rebuilt(tmp_path, monkeypatch, personal):
+    """Default hybrid search: a current keyword index does not verify a legacy chunk."""
+    import json
+
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    vault = tmp_path / "personal" if personal else tmp_path / "shared"
+    vaults = [tmp_path / "shared", tmp_path / "personal"] if personal else [vault]
+    for v in vaults:
+        (v / "work").mkdir(parents=True)
+    words = ["alpha"] + [f"word{i}" for i in range(300)]
+    note = vault / "work" / "long.md"
+    note.write_text(" ".join(words) + "\n", encoding="utf-8")
+    only = vault / "work" / "keywordonly.md"
+    only.write_text("Unchanged alpha note found by keyword only.\n", encoding="utf-8")
+    prefix = "personal:" if personal else ""
+    search_args = {"vaults": ["personal"]} if personal else {}
+
+    def open_reader():
+        kw = dict(
+            enable_semantic=True,
+            semantic_backend="lite",
+            read_only=True,
+            index_refresh_interval=3600,
+        )
+        if personal:
+            ao = Ompa(
+                shared_vault_path=tmp_path / "shared",
+                personal_vault_path=tmp_path / "personal",
+                **kw,
+            )
+        else:
+            ao = Ompa(vault, **kw)
+        sem = ao.personal_semantic if personal else ao.semantic
+        assert sem is not None
+        real = sem._semantic_ranked
+        # The semantic side still ranks with the real model; leave out one note
+        # from its results so that the same search also returns a keyword-only hit.
+        monkeypatch.setattr(
+            sem,
+            "_semantic_ranked",
+            lambda *a, **k: [r for r in real(*a, **k) if Path(r.path).name != "keywordonly.md"],
+        )
+        return ao
+
+    def snapshot():
+        out = {}
+        for p in sorted(tmp_path.rglob("*")):
+            if p.is_file() and not p.name.endswith(("-shm", "-wal")):
+                st = p.stat()
+                out[str(p.relative_to(tmp_path))] = (sha(p), st.st_mtime_ns, st.st_size)
+        return out
+
+    w = Ompa(vault, enable_semantic=True, semantic_backend="lite")
+    w.rebuild_index()
+    if w.semantic is None or not w.semantic.available:
+        pytest.skip("semantic model not available")
+    del w
+
+    meta_file = vault / ".palace" / "semantic_index" / "index_meta.json"
+    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    assert meta["chunks"] and all("chunk_sha256" in c for c in meta["chunks"])
+    for c in meta["chunks"]:
+        del c["chunk_sha256"]
+    meta_file.write_text(json.dumps(meta, separators=(",", ":")), encoding="utf-8")
+
+    def tail_edit(last):
+        words[-1] = last  # same length, past character 300 of the chunk
+        write_same_signature(note, " ".join(words) + "\n")
+
+    tail_edit("werd300")
+    legacy_bytes = meta_file.read_bytes()
+    # Refresh only the keyword index: the legacy semantic index stays as it was.
+    Ompa(vault, enable_semantic=False).rebuild_index()
+    assert meta_file.read_bytes() == legacy_bytes
+
+    before = snapshot()
+    ao = open_reader()
+    results = ao.search("alpha", **search_args)  # default search: hybrid
+    if ao.last_search_mode != "hybrid":
+        pytest.skip("hybrid search not available")
+    h = hit(results, "long.md")
+    k = hit(results, "keywordonly.md")
+    assert snapshot() == before  # read-only: nothing written, index not rebuilt
+    assert meta_file.read_bytes() == legacy_bytes
+    assert h.match_type == prefix + "hybrid"
+    assert h.chunk_index is not None and h.chunk_sha256 is None
+    assert h.indexed_text == note.read_text(encoding="utf-8")  # keyword index is current
+    assert k.match_type == prefix + "keyword"
+    assert k.chunk_index is None
+    assert k.citation["stale"] is False
+    assert k.content_excerpt.strip() == "Unchanged alpha note found by keyword only."
+    assert k.citation["content_sha256"] == sha(only)
+    assert h.citation["content_sha256"] == sha(note)
+    assert "werd300" not in h.content_excerpt
+    assert h.content_excerpt.startswith("alpha word0")
+    assert h.citation["stale"] is True
+    del ao
+
+    writer = Ompa(vault, enable_semantic=True, semantic_backend="lite")
+    writer.rebuild_index()
+    stored = json.loads(meta_file.read_text(encoding="utf-8"))
+    assert stored["chunks"] and all("chunk_sha256" in c for c in stored["chunks"])
+    del writer
+
+    after = open_reader()
+    results = after.search("alpha", **search_args)
+    rebuilt = hit(results, "long.md")
+    assert rebuilt.match_type == prefix + "hybrid"
+    assert rebuilt.chunk_sha256 is not None
+    assert rebuilt.citation["stale"] is False
+    assert rebuilt.citation["content_sha256"] == sha(note)
+    assert hit(results, "keywordonly.md").citation["stale"] is False
+
+    tail_edit("xerd300")
+    Ompa(vault, enable_semantic=False).rebuild_index()
+    edited = hit(open_reader().search("alpha", **search_args), "long.md")
+    assert edited.match_type == prefix + "hybrid"
+    assert edited.content_excerpt == rebuilt.content_excerpt
+    assert edited.citation["content_sha256"] == sha(note)
+    assert edited.citation["stale"] is True
