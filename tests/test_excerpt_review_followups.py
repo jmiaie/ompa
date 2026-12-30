@@ -440,3 +440,162 @@ def test_legacy_pre_digest_hybrid_index_is_stale_until_rebuilt(tmp_path, monkeyp
     assert edited.content_excerpt == rebuilt.content_excerpt
     assert edited.citation["content_sha256"] == sha(note)
     assert edited.citation["stale"] is True
+
+
+@needs_lite
+@pytest.mark.parametrize("personal", [False, True])
+@pytest.mark.parametrize("semantic_alias", [False, True])
+@pytest.mark.parametrize("keyword_wins", [False, True])
+def test_persisted_hybrid_alias_freshness(
+    tmp_path, monkeypatch, personal, semantic_alias, keyword_wins
+):
+    import json
+    import sqlite3
+
+    import ompa.core as core
+
+    shared, private = tmp_path / "shared", tmp_path / "personal"
+    for root in (shared, private):
+        (root / "work").mkdir(parents=True)
+    vault = private if personal else shared
+    note = vault / "work/long.md"
+    alias = str(note.parent / "../work/long.md")
+    sem_path, kw_path = (alias, str(note)) if semantic_alias else (str(note), alias)
+    only = note.with_name("keywordonly.md")
+    only.write_text("alpha unchanged keyword note " + "padding " * (600 if keyword_wins else 1))
+    note.with_name("distractor.md").write_text("A semantic distractor about Greek letters.")
+    body = "alpha " + "word " * 290
+    note.write_text(body + "tail")
+    options = dict(enable_semantic=True, semantic_backend="lite")
+    writer = Ompa(vault, **options)
+    writer.rebuild_index()
+    if writer.semantic is None or not writer.semantic.available:
+        pytest.skip("semantic model not available")
+
+    palace = vault / ".palace"
+    meta_path = palace / "semantic_index/index_meta.json"
+    meta = json.loads(meta_path.read_text())
+    for chunk in meta["chunks"]:
+        if chunk["path"] == str(note):
+            chunk["path"] = sem_path
+            del chunk["chunk_sha256"]
+    meta_path.write_text(json.dumps(meta))
+    write_same_signature(note, body + "edit")
+    Ompa(vault, enable_semantic=False).rebuild_index()
+
+    def reader_for_vault():
+        ao = Ompa(
+            shared_vault_path=shared,
+            personal_vault_path=private,
+            read_only=True,
+            index_refresh_interval=3600,
+            **options,
+        )
+        sem = ao.personal_semantic if personal else ao.semantic
+        real = sem._semantic_ranked
+
+        def ranked(query, limit, floor):
+            # Use real scored rows, controlling rank independently of model variation.
+            rows = [r for r in real(query, limit, -1) if Path(r.path) != only]
+            return sorted(rows, key=lambda r: (Path(r.path).name == "long.md") == keyword_wins)
+
+        monkeypatch.setattr(sem, "_semantic_ranked", ranked)
+        return ao
+
+    def snapshot():
+        return {
+            p: (sha(p), p.stat().st_mtime_ns)
+            for p in tmp_path.rglob("*")
+            if p.is_file() and not p.name.endswith(("-shm", "-wal"))
+        }
+
+    def search(ao, stale):
+        before = snapshot()
+        results = ao.search("alpha", vaults=["personal" if personal else "shared"])
+        assert snapshot() == before
+        assert hit(results, "keywordonly.md").citation["stale"] is False
+        assert hit(results, "distractor.md").match_type.endswith("semantic")
+        matches = [r for r in results if Path(r.path).resolve() == note]
+        assert len(matches) == 1
+        h = matches[0]
+        assert h.match_type == ("personal:" if personal else "") + "hybrid"
+        assert h.citation["content_sha256"] == sha(note)
+        assert h.content_excerpt.startswith("alpha word")
+        assert h.citation["stale"] is stale
+        return h
+
+    ao = reader_for_vault()
+    # The first scan replaces noncanonical files rows. Warm the refresh clock
+    # before installing the persisted keyword alias, then search within the interval.
+    ao.search("alpha", vaults=["personal" if personal else "shared"])
+    if not semantic_alias:
+        with sqlite3.connect(palace / "keyword_index.sqlite3") as db:
+            for table in ("files", "notes_fts"):
+                assert (
+                    db.execute(
+                        f"UPDATE {table} SET path=? WHERE path=?", (alias, str(note))
+                    ).rowcount
+                    == 1
+                )
+
+    original = core._one_per_note
+    seen = []
+
+    def spy(rows):
+        seen.append(
+            {
+                r.path: (r.match_type.split(":")[-1], r.score)
+                for r in rows
+                if Path(r.path).resolve() == note
+            }
+        )
+        return original(rows)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(core, "_one_per_note", spy)
+        winner = search(ao, True)
+    assert seen
+    for pair in seen:
+        assert set(pair) == {sem_path, kw_path}
+        assert pair[sem_path][0] == "semantic" and pair[kw_path][0] == "keyword"
+        assert pair[kw_path][1] != pair[sem_path][1]
+        assert (pair[kw_path][1] > pair[sem_path][1]) == keyword_wins
+    assert winner.path == (kw_path if keyword_wins else sem_path)
+
+    Ompa(vault, **options).rebuild_index()
+    search(reader_for_vault(), False)
+    write_same_signature(note, body + "next")
+    Ompa(vault, enable_semantic=False).rebuild_index()
+    search(reader_for_vault(), True)
+
+
+@pytest.mark.parametrize("discarded", ["current", "stale", "legacy"])
+def test_dedupe_checks_discarded_semantic_chunk(tmp_path, discarded):
+    import hashlib
+
+    from ompa.core import _one_per_note
+    from ompa.semantic import CHUNK_WORDS, SearchResult, _chunk_texts
+
+    text = "first " * CHUNK_WORDS + "second chunk with a different ending"
+    first, second = _chunk_texts(text)
+    note = tmp_path / "note.md"
+    winner = SearchResult(
+        str(note),
+        first[1][:300],
+        2,
+        "semantic",
+        chunk_index=first[0],
+        chunk_sha256=hashlib.sha256(first[1].encode()).hexdigest(),
+    )
+    digest = hashlib.sha256(second[1].encode()).hexdigest()
+    other = SearchResult(
+        str(tmp_path / "work/../note.md"),
+        second[1],
+        1,
+        "semantic",
+        chunk_index=second[0],
+        chunk_sha256={"current": digest, "stale": "0" * 64, "legacy": None}[discarded],
+    )
+    (merged,) = _one_per_note([other, winner])
+    assert merged is winner
+    assert Ompa(tmp_path)._indexed_text_behind(merged, text) is (discarded != "current")

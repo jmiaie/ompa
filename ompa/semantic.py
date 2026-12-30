@@ -311,6 +311,10 @@ class SearchResult:
     # (the stored excerpt keeps only its first 300 characters).  None when the
     # index does not have it (written before it was stored).
     chunk_sha256: str | None = field(default=None, repr=False, compare=False)
+    # All ranked chunks after path deduplication, including the winning chunk.
+    merged_chunks: list[tuple[int | None, str | None]] = field(
+        default_factory=list, repr=False, compare=False
+    )
 
 
 class SemanticIndex:

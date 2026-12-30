@@ -127,6 +127,15 @@ def _merged_type(a: str, b: str) -> str:
     return prefix + "hybrid"
 
 
+def _chunk_evidence(hit: SearchResult) -> list[tuple[int | None, str | None]]:
+    """All ranked chunks, including unverified hits with missing metadata."""
+    if hit.merged_chunks:
+        return hit.merged_chunks
+    if hit.chunk_index is not None or hit.match_type.split(":")[-1] in ("semantic", "hybrid"):
+        return [(hit.chunk_index, hit.chunk_sha256)]
+    return []
+
+
 def _one_per_note(results: list[SearchResult]) -> list[SearchResult]:
     """Each note once: its best-scoring result, with the match types merged.
 
@@ -145,6 +154,11 @@ def _one_per_note(results: list[SearchResult]) -> list[SearchResult]:
             order.append(key)
             continue
         keep, other = (r, held) if r.score > held.score else (held, r)
+        # Keep the winner's excerpt and chunk location, but verify every
+        # semantic contribution and retain the keyword transaction's text.
+        keep.merged_chunks = _chunk_evidence(keep) + _chunk_evidence(other)
+        if keep.merged_chunks and keep.indexed_text is None:
+            keep.indexed_text = other.indexed_text
         keep.match_type = _merged_type(keep.match_type, other.match_type)
         best[key] = keep
     return [best[key] for key in order]
@@ -1235,10 +1249,8 @@ class Ompa:
             return r.content_excerpt != _name_excerpt(text) if text is not None else True
         if text is None:
             return True
-        behind = False
-        if r.chunk_index is not None:
-            behind = self._chunk_behind(r, text)
-        if behind or (r.chunk_index is not None and kind == "semantic"):
+        behind = self._chunk_behind(r, text) if kind != "keyword" else False
+        if behind or kind == "semantic":
             return behind
         stored = r.indexed_text
         if stored is None:
@@ -1266,9 +1278,9 @@ class Ompa:
 
     @staticmethod
     def _chunk_behind(r: SearchResult, text: str) -> bool:
-        """Whether the matched chunk, as indexed, differs from that chunk of ``text``.
+        """Whether any ranked chunk differs from its counterpart in ``text``.
 
-        This is about the matched chunk only.  A change elsewhere in the note
+        Only matched chunks are checked.  A change elsewhere in the note
         does not make a semantic hit stale here; a keyword or hybrid hit is
         also compared by the whole stored note text.
 
@@ -1294,14 +1306,16 @@ class Ompa:
         """
         from .semantic import _chunk_texts
 
-        if r.chunk_index is None:
-            return True
-        chunk = dict(_chunk_texts(text)).get(r.chunk_index)
-        if chunk is None:
-            return True
-        if r.chunk_sha256 is not None:
-            return r.chunk_sha256 != hashlib.sha256(chunk.encode("utf-8")).hexdigest()
-        return True  # legacy pre-digest index: full-chunk freshness unverified
+        evidence = _chunk_evidence(r)
+        if not evidence:
+            return False
+        chunks = dict(_chunk_texts(text))
+        for index, digest in evidence:
+            if index is None or digest is None or index not in chunks:
+                return True
+            if digest != hashlib.sha256(chunks[index].encode("utf-8")).hexdigest():
+                return True
+        return False
 
     def _excerpt_of_current(self, r: SearchResult, text: str, query: str) -> str:
         """The excerpt for this hit, built from the note's current text."""
