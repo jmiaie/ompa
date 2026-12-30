@@ -301,6 +301,20 @@ class SearchResult:
     # author, recorded_at, valid_from/valid_to.  See ompa.provenance.
     citation: dict | None = None
     chunk_index: int | None = field(default=None, repr=False)
+    # Keyword index: the stored text of the note, read in the same transaction as
+    # the excerpt (KeywordIndex.search). None when not read. See Ompa._finish_result.
+    indexed_text: str | None = field(default=None, repr=False, compare=False)
+    # Keyword index, search(excerpts=False): the excerpt of the stored text, built
+    # in the ranking transaction.  See KeywordIndex.fill_excerpts.
+    indexed_excerpt: str | None = field(default=None, repr=False, compare=False)
+    # Semantic index: SHA-256 of the full text of the matched chunk as indexed
+    # (the stored excerpt keeps only its first 300 characters).  None when the
+    # index does not have it (written before it was stored).
+    chunk_sha256: str | None = field(default=None, repr=False, compare=False)
+    # All ranked chunks after path deduplication, including the winning chunk.
+    merged_chunks: list[tuple[int | None, str | None]] = field(
+        default_factory=list, repr=False, compare=False
+    )
 
 
 class SemanticIndex:
@@ -463,6 +477,7 @@ class SemanticIndex:
                     "path": path_str,
                     "chunk_index": i,
                     "text": _excerpt(text),
+                    "chunk_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
                 }
                 self._store.add(meta, v)
             self.file_mtimes.update(sigs)
@@ -778,6 +793,7 @@ class SemanticIndex:
                             score=float(scores[int(i)]),
                             match_type="semantic",
                             chunk_index=m.get("chunk_index"),
+                            chunk_sha256=m.get("chunk_sha256"),
                         )
                     )
                     if len(out) >= limit:
@@ -900,10 +916,21 @@ def fuse_rrf(
             scores[r.path] = scores.get(r.path, 0.0) + 1.0 / (k + rank + 1)
             if r.path not in fused:
                 fused[r.path] = SearchResult(
-                    r.path, r.content_excerpt, 0.0, kind, chunk_index=r.chunk_index
+                    r.path,
+                    r.content_excerpt,
+                    0.0,
+                    kind,
+                    chunk_index=r.chunk_index,
+                    indexed_text=r.indexed_text,
+                    indexed_excerpt=r.indexed_excerpt,
+                    chunk_sha256=r.chunk_sha256,
                 )
-            elif fused[r.path].match_type != kind:
-                fused[r.path].match_type = "hybrid"
+            else:
+                if kind == "keyword":
+                    fused[r.path].indexed_text = r.indexed_text
+                    fused[r.path].indexed_excerpt = r.indexed_excerpt
+                if fused[r.path].match_type != kind:
+                    fused[r.path].match_type = "hybrid"
     for path, s in scores.items():
         fused[path].score = s
     return sorted(fused.values(), key=lambda r: r.score, reverse=True)[:limit]

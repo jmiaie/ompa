@@ -217,13 +217,30 @@ log; rate-limit untrusted callers upstream.
   `raw[byte_start:byte_end]`.
 * `content_sha256` is the hash of the file *as read now*. `matches_audit`
   says whether that equals the last audited version. `stale` means the note
-  changed after it was indexed. For `ao_search` in read-only mode, the
-  excerpt comes from the keyword index, so right after an edit it can be older
-  than that hash: for about a second, when another search ran within about a
-  second before the edit, and after a same-size edit that keeps the old
-  modification time, until the size or modification time changes.
-  `ao_retrieve` reads the current file, and `stale` should not be relied on to
-  detect edits; compare hashes instead.
+  changed after it was indexed. The excerpt of an `ao_search` hit describes
+  the same file as `content_sha256`: when the search index still holds older
+  text for a note, the excerpt is built from the note file instead, and
+  `stale` is true because the score may come from the older text. (In 1.6.0, the excerpt could be older than the hash: in read-only
+  mode, and in the default mode when a note was edited outside OMPA.)
+  For a semantic hit, `stale` compares the matched chunk with the same chunk
+  of the file as it is now (by a hash of the whole chunk, for indexes written
+  by this version), not the whole note: an edit in another chunk of the same
+  note, of the same size and keeping the modification time, can leave it
+  false. The excerpt shown is still from the current file. A keyword or
+  hybrid hit is compared by the whole stored note text.
+  A semantic index written before the chunk hash was stored (a legacy
+  pre-digest index) keeps only the first 300 characters of each chunk, so the
+  rest of the matched chunk cannot be checked. A semantic hit, or a hybrid
+  hit found by the semantic side, from such an index reports `stale: true`,
+  in the shared and the personal vault, because its full-chunk freshness is
+  unverified, even when the note has not changed. This holds for a hybrid hit
+  even when the keyword index holds the current note. A keyword-only hit is
+  still compared with the keyword index. The excerpt and `content_sha256` are
+  still from the current file. To restore full-chunk verification, rebuild the
+  index explicitly from a writable instance (`ao rebuild-index`, or
+  `Ompa.rebuild_index()`), which stores the chunk hashes. Read-only mode never
+  rebuilds or writes the index for this.
+  `ao_retrieve` reads the current file. To detect edits, compare hashes.
 * `recorded_at`/`recorded_by` (transaction time) come from the audit log, or
   from the file mtime when audit is off (`recorded_source: "mtime"`).
   `valid_from`/`valid_to` (valid time) come from frontmatter
