@@ -1546,6 +1546,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ompa-kg-view" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ompa kg-view
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ao-kg-stats" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2180,6 +2191,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ompa-kg-view" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ompa kg-view
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ao-kg-stats" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2459,54 +2481,71 @@
 <p>Get the full timeline of events for an entity.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>ao<span class="w"> </span>kg-timeline<span class="w"> </span>auth-service
 </code></pre></div>
+<h3 id="ompa-kg-view"><code>ompa kg-view</code><a class="headerlink" href="#ompa-kg-view" title="Permanent link">&para;</a></h3>
+<p>See the knowledge graph as a picture (<code>ao kg-view</code> is the same command).</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>ompa<span class="w"> </span>kg-view<span class="w">                     </span><span class="c1"># the whole graph</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>ompa<span class="w"> </span>kg-view<span class="w"> </span>Leo<span class="w"> </span>Brandt<span class="w">          </span><span class="c1"># start at one entity</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>ompa<span class="w"> </span>kg-view<span class="w"> </span>--out<span class="w"> </span>../graph.html<span class="w"> </span><span class="c1"># write it somewhere else</span>
+</code></pre></div>
+<p>The command writes one HTML page, <code>.palace/kg-view.html</code>, and opens it in your browser. <code>--no-open</code> skips that, and so do SSH sessions and computers without a desktop. The address is printed either way.</p>
+<p><img alt="The graph page: entities as dots, labelled arrows for facts, and the chosen entity's facts beside them" src="https://raw.githubusercontent.com/jmiaie/ompa/main/docs/assets/kg-view.png" /></p>
+<ul>
+<li><strong>Pick an entity</strong> in the picture or in the list to see its facts, their dates and the notes they came from. Then <em>1 step around</em> and <em>2 steps around</em> draw only its surroundings.</li>
+<li><strong>Facts true on</strong> chooses the day. Solid lines are true on that day. Tick <em>Also show ended and future facts</em> to add ended ones (dashed) and ones that have not started (dotted). Without dated facts these controls are hidden.</li>
+<li><strong>Move around</strong> by dragging, and zoom with the wheel, a pinch or the buttons. Zooming in makes room for more labels. With the keyboard, focus the picture and use the arrow keys, <code>+</code>, <code>-</code> and <code>0</code>. The list beside it gives the facts of any entity as text.</li>
+<li><strong>Large graphs</strong> open with 150 entities: the best connected one, then its best connected neighbours, and so on. <em>Show more</em> goes up to 600, and the search box finds any of the others.</li>
+<li><strong>Relations</strong> chooses which kinds of fact to draw. <code>in_folder</code>, <code>in_subfolder</code> and <code>created_on</code> start switched off, because they join nearly every note to the same few dots.</li>
+</ul>
+<p>The page is a copy of the graph from when you ran the command: run it again for newer facts. It works offline and contacts nothing. It does hold facts from your notes, so share it with the same care. <code>ompa forget</code>, <code>ompa retention apply</code> and <code>ompa trash empty</code> delete the page in the vault, because it may show what they erase, and <code>ompa sync</code> never sends it anywhere. A page saved elsewhere with <code>--out</code> is yours to delete.</p>
+<p>If your browser cannot open the file (browsers installed as a Linux snap cannot read hidden folders such as <code>.palace</code>), use <code>--out</code> with a normal folder.</p>
 <h3 id="ao-kg-stats"><code>ao kg-stats</code><a class="headerlink" href="#ao-kg-stats" title="Permanent link">&para;</a></h3>
 <p>Show knowledge graph statistics.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>ao<span class="w"> </span>kg-stats
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>ao<span class="w"> </span>kg-stats
 </code></pre></div>
 <h3 id="ao-kg-populate"><code>ao kg-populate</code><a class="headerlink" href="#ao-kg-populate" title="Permanent link">&para;</a></h3>
 <p>Populate the KG from all vault notes (wikilinks, tags, folders).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>ao<span class="w"> </span>kg-populate
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>ao<span class="w"> </span>kg-populate
 </code></pre></div>
 <h2 id="palace">Palace<a class="headerlink" href="#palace" title="Permanent link">&para;</a></h2>
 <h3 id="ao-wings"><code>ao wings</code><a class="headerlink" href="#ao-wings" title="Permanent link">&para;</a></h3>
 <p>List all palace wings.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>ao<span class="w"> </span>wings
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>ao<span class="w"> </span>wings
 </code></pre></div>
 <h3 id="ao-rooms"><code>ao rooms</code><a class="headerlink" href="#ao-rooms" title="Permanent link">&para;</a></h3>
 <p>List rooms in a wing.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>ao<span class="w"> </span>rooms<span class="w"> </span>Orion
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>ao<span class="w"> </span>rooms<span class="w"> </span>Orion
 </code></pre></div>
 <h3 id="ao-tunnel"><code>ao tunnel</code><a class="headerlink" href="#ao-tunnel" title="Permanent link">&para;</a></h3>
 <p>Find tunnels between two wings.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>ao<span class="w"> </span>tunnel<span class="w"> </span>Kai<span class="w"> </span>Orion
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>ao<span class="w"> </span>tunnel<span class="w"> </span>Kai<span class="w"> </span>Orion
 </code></pre></div>
 <h2 id="index-and-sync">Index and sync<a class="headerlink" href="#index-and-sync" title="Permanent link">&para;</a></h2>
 <h3 id="ao-rebuild-index"><code>ao rebuild-index</code><a class="headerlink" href="#ao-rebuild-index" title="Permanent link">&para;</a></h3>
 <p>Rebuild the semantic search index.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>ao<span class="w"> </span>rebuild-index
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>ao<span class="w"> </span>rebuild-index
 </code></pre></div>
 <h3 id="ao-sync"><code>ao sync</code><a class="headerlink" href="#ao-sync" title="Permanent link">&para;</a></h3>
 <p>Full sync: rebuild KG, palace, and semantic index from vault.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>ao<span class="w"> </span>sync
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>ao<span class="w"> </span>sync<span class="w"> </span>--shared-vault<span class="w"> </span>./team<span class="w"> </span>--personal-vault<span class="w"> </span>~/.private
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>ao<span class="w"> </span>sync
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>ao<span class="w"> </span>sync<span class="w"> </span>--shared-vault<span class="w"> </span>./team<span class="w"> </span>--personal-vault<span class="w"> </span>~/.private
 </code></pre></div>
 <h2 id="dual-vault-operations">Dual-vault operations<a class="headerlink" href="#dual-vault-operations" title="Permanent link">&para;</a></h2>
 <h3 id="ao-export"><code>ao export</code><a class="headerlink" href="#ao-export" title="Permanent link">&para;</a></h3>
 <p>Export a note from personal vault to shared vault.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="c1"># Preview first</span>
-<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>ao<span class="w"> </span><span class="nb">export</span><span class="w"> </span>work/decisions/postgres.md<span class="w"> </span>--shared-vault<span class="w"> </span>./team<span class="w"> </span>--personal-vault<span class="w"> </span>~/.private
-<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>
-<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="c1"># Confirm export</span>
-<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a>ao<span class="w"> </span><span class="nb">export</span><span class="w"> </span>work/decisions/postgres.md<span class="w"> </span>--shared-vault<span class="w"> </span>./team<span class="w"> </span>--personal-vault<span class="w"> </span>~/.private<span class="w"> </span>--confirm
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="c1"># Preview first</span>
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>ao<span class="w"> </span><span class="nb">export</span><span class="w"> </span>work/decisions/postgres.md<span class="w"> </span>--shared-vault<span class="w"> </span>./team<span class="w"> </span>--personal-vault<span class="w"> </span>~/.private
+<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>
+<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="c1"># Confirm export</span>
+<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a>ao<span class="w"> </span><span class="nb">export</span><span class="w"> </span>work/decisions/postgres.md<span class="w"> </span>--shared-vault<span class="w"> </span>./team<span class="w"> </span>--personal-vault<span class="w"> </span>~/.private<span class="w"> </span>--confirm
 </code></pre></div>
 <h3 id="ao-import-note"><code>ao import-note</code><a class="headerlink" href="#ao-import-note" title="Permanent link">&para;</a></h3>
 <p>Import a note from shared vault to personal vault.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>ao<span class="w"> </span>import-note<span class="w"> </span>team/decisions/postgres.md<span class="w"> </span>--shared-vault<span class="w"> </span>./team<span class="w"> </span>--personal-vault<span class="w"> </span>~/.private
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>ao<span class="w"> </span>import-note<span class="w"> </span>team/decisions/postgres.md<span class="w"> </span>--shared-vault<span class="w"> </span>./team<span class="w"> </span>--personal-vault<span class="w"> </span>~/.private
 </code></pre></div>
 <h3 id="ao-migrate"><code>ao migrate</code><a class="headerlink" href="#ao-migrate" title="Permanent link">&para;</a></h3>
 <p>Migrate a single vault to dual-vault architecture.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>ao<span class="w"> </span>migrate<span class="w"> </span>--shared-path<span class="w"> </span>./team-vault<span class="w"> </span>--personal-path<span class="w"> </span>~/.ompa-personal
-<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>ao<span class="w"> </span>migrate<span class="w"> </span>--shared-path<span class="w"> </span>./team<span class="w"> </span>--personal-path<span class="w"> </span>~/.private<span class="w"> </span>--rules<span class="w"> </span>all-shared
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>ao<span class="w"> </span>migrate<span class="w"> </span>--shared-path<span class="w"> </span>./team-vault<span class="w"> </span>--personal-path<span class="w"> </span>~/.ompa-personal
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>ao<span class="w"> </span>migrate<span class="w"> </span>--shared-path<span class="w"> </span>./team<span class="w"> </span>--personal-path<span class="w"> </span>~/.private<span class="w"> </span>--rules<span class="w"> </span>all-shared
 </code></pre></div>
 
 
