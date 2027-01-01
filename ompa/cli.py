@@ -358,6 +358,65 @@ def kg_timeline(
 
 
 @app.command()
+def kg_view(
+    entity: list[str] | None = typer.Argument(
+        None, help="Start at this entity (default: the whole graph)"
+    ),
+    vault_path: Path = Path("."),
+    out: Path | None = typer.Option(
+        None, help="Where to write the page (default: kg-view.html in the vault's .palace folder)"
+    ),
+    no_open: bool = typer.Option(
+        False, "--no-open", help="Write the page without opening a browser"
+    ),
+):
+    """See the knowledge graph as a picture: one offline page in your browser."""
+    from ompa.kg_schema import KG_RELATIVE_PATH
+    from ompa.kg_view import PAGE_NAME, KGViewError, build_page, open_page, write_page
+    from ompa.knowledge_graph import AccessDeniedError
+
+    try:
+        root = vault_path.expanduser().resolve()
+        if not (root / KG_RELATIVE_PATH).exists():
+            raise KGViewError(
+                f"No OMPA vault at {root}. Pass --vault-path with your vault's folder."
+            )
+        ao = Ompa(root, enable_semantic=False, read_only=True)
+        facts = [
+            (t.subject, t.predicate, t.object, t.valid_from, t.valid_to, _fact_source(t, root))
+            for t in ao.kg.all_triples()
+        ]
+        if not facts:
+            raise KGViewError(
+                "The graph has no facts yet. Run: ompa kg-populate, with the same --vault-path"
+            )
+        page = build_page(
+            facts,
+            title=root.name or "OMPA",
+            command="ompa kg-view",
+            focus=" ".join(entity) if entity else None,
+            hide=("in_folder", "in_subfolder", "created_on"),
+        )
+        path = write_page(out or root / ".palace" / PAGE_NAME, page).resolve()
+    except (KGViewError, AccessDeniedError) as e:
+        typer.echo(f"Error: {e}", err=True)
+        raise typer.Exit(1) from None
+    opened = not no_open and open_page(path)
+    typer.echo(f"Graph page: {path}")
+    typer.echo("Opened in your browser." if opened else f"Open it in any browser: {path.as_uri()}")
+
+
+def _fact_source(t, vault: Path) -> str | None:
+    """Where a fact came from: the note's path in the vault, and the line."""
+    if not t.source_file:
+        return None
+    path = Path(t.source_file)
+    if path.is_relative_to(vault):
+        path = path.relative_to(vault)
+    return f"{path.as_posix()}:{t.source_line}" if t.source_line else path.as_posix()
+
+
+@app.command()
 def kg_stats(
     vault_path: Path = Path("."),
 ):

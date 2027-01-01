@@ -103,6 +103,9 @@ where = ["."]
 include = ["ompa*"]
 exclude = ["tests*", "agent_memory*"]
 
+[tool.setuptools.package-data]
+ompa = ["kg_view.html"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"

@@ -35,6 +35,7 @@ ompa/
 ├── vault.py             # Vault CRUD
 ├── palace.py            # Palace metadata
 ├── knowledge_graph.py   # Temporal KG (SQLite)
+├── kg_view.py           # `ompa kg-view` page (with kg_view.html; same files in Locus)
 ├── hooks.py             # Lifecycle hooks
 ├── classifier.py        # 15 message types
 ├── semantic.py          # Semantic search

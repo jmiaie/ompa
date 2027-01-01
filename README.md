@@ -286,6 +286,7 @@ ompa session-start     Inject memory context (use at session start)
 ompa write-note <txt>  Write a note to the vault
 ompa search <query>    Hybrid search (keyword-only without a semantic extra)
 ompa kg-query <entity> Query the knowledge graph
+ompa kg-view           See the knowledge graph as a picture, in your browser
 ompa wrap-up           Session summary and save
 ompa delete <path>     Move a note to the trash (ompa restore <id> undoes it)
 ompa trash             List deleted notes (ompa trash empty deletes them for good)

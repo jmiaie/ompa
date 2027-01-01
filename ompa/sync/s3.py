@@ -101,9 +101,10 @@ class S3SyncBackend(SyncBackend):
                 and parts
                 and parts[0] == ".palace"
                 and "semantic_index" not in str(rel)
-                and not f.name.startswith("keyword_index.sqlite3")
+                and not f.name.startswith(("keyword_index.sqlite3", "kg-view.html"))
             ):
-                # Skip derived search indexes (semantic vectors, FTS5 keyword db)
+                # Skip derived search indexes (semantic vectors, FTS5 keyword db) and the
+                # kg-view page, a readable copy of the graph that forget() deletes here only
                 files.append(f)
         return files
 

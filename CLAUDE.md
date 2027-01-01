@@ -23,6 +23,7 @@ ompa/
 ├── vault.py             # Vault management
 ├── palace.py            # Palace metadata (wings/rooms/closets/drawers)
 ├── knowledge_graph.py   # Temporal KG (SQLite triples)
+├── kg_view.py           # `ompa kg-view` page (with kg_view.html; the same two files ship in Locus, change both)
 ├── hooks.py             # 5 lifecycle hooks + HookManager
 ├── classifier.py        # 15 message types + multilingual
 ├── semantic.py          # Local semantic search

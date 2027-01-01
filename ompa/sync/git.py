@@ -69,14 +69,16 @@ class GitSyncBackend(SyncBackend):
     def push(self, vault_path: Path, message: str = "chore: vault sync") -> SyncResult:
         vault_path = Path(vault_path)
         # Stage changes
-        rc, _, err = _git(["add", self.add_pattern], vault_path)
+        # The kg-view page is a readable copy of the graph; a commit would keep it for good.
+        page = ":(exclude).palace/kg-view.html*"
+        rc, _, err = _git(["add", "--", self.add_pattern, page], vault_path)
         if rc != 0:
             return SyncResult(
                 success=False, backend=self.name, direction="push", error=f"git add failed: {err}"
             )
 
         # Check if there's anything to commit
-        rc, stdout, _ = _git(["status", "--porcelain"], vault_path)
+        rc, stdout, _ = _git(["status", "--porcelain", "--", ":/", page], vault_path)
         if not stdout.strip():
             return SyncResult(
                 success=True,
