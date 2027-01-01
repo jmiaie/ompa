@@ -152,6 +152,29 @@ Get the full timeline of events for an entity.
 ao kg-timeline auth-service
 ```
 
+### `ompa kg-view`
+See the knowledge graph as a picture (`ao kg-view` is the same command).
+
+```bash
+ompa kg-view                     # the whole graph
+ompa kg-view Leo Brandt          # start at one entity
+ompa kg-view --out ../graph.html # write it somewhere else
+```
+
+The command writes one HTML page, `.palace/kg-view.html`, and opens it in your browser. `--no-open` skips that, and so do SSH sessions and computers without a desktop. The address is printed either way.
+
+![The graph page: entities as dots, labelled arrows for facts, and the chosen entity's facts beside them](https://raw.githubusercontent.com/jmiaie/ompa/main/docs/assets/kg-view.png)
+
+- **Pick an entity** in the picture or in the list to see its facts, their dates and the notes they came from. Then *1 step around* and *2 steps around* draw only its surroundings.
+- **Facts true on** chooses the day. Solid lines are true on that day. Tick *Also show ended and future facts* to add ended ones (dashed) and ones that have not started (dotted). Without dated facts these controls are hidden.
+- **Move around** by dragging, and zoom with the wheel, a pinch or the buttons. Zooming in makes room for more labels. With the keyboard, focus the picture and use the arrow keys, `+`, `-` and `0`. The list beside it gives the facts of any entity as text.
+- **Large graphs** open with 150 entities: the best connected one, then its best connected neighbours, and so on. *Show more* goes up to 600, and the search box finds any of the others.
+- **Relations** chooses which kinds of fact to draw. `in_folder`, `in_subfolder` and `created_on` start switched off, because they join nearly every note to the same few dots.
+
+The page is a copy of the graph from when you ran the command: run it again for newer facts. It works offline and contacts nothing. It does hold facts from your notes, so share it with the same care. `ompa forget`, `ompa retention apply` and `ompa trash empty` delete the page in the vault, because it may show what they erase, and `ompa sync` never sends it anywhere. A page saved elsewhere with `--out` is yours to delete.
+
+If your browser cannot open the file (browsers installed as a Linux snap cannot read hidden folders such as `.palace`), use `--out` with a normal folder.
+
 ### `ao kg-stats`
 Show knowledge graph statistics.
 

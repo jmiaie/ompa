@@ -30,6 +30,7 @@ from typing import Any
 from ompa._sqlite import enable_wal, read_only_uri
 
 from .kg_schema import KG_SCHEMA_VERSION
+from .kg_view import remove_page
 
 logger = logging.getLogger(__name__)
 
@@ -373,6 +374,13 @@ class KnowledgeGraph:
             rows = conn.execute(query, (name, name, as_of, as_of)).fetchall()
 
         return [_row_to_triple(row) for row in rows]
+
+    def all_triples(self) -> list[Triple]:
+        """Every fact, current and ended, in the order it was recorded."""
+        self._check("read")
+        with self._conn() as conn:
+            rows = conn.execute(f"SELECT {_TRIPLE_COLS} FROM triples ORDER BY rowid").fetchall()  # nosec B608
+        return [_row_to_triple(r) for r in rows]
 
     def has_entity_facts(self, name: str) -> bool:
         """True if any fact, current or closed, names ``name`` exactly."""
@@ -805,9 +813,11 @@ class KnowledgeGraph:
             ]
 
     def delete_ids(self, ids: list[str]) -> int:
-        """Hard-delete triples by id.  Caller is responsible for auditing."""
-        if not ids:
-            return 0
+        """Hard-delete triples by id, and the ``kg-view`` page that may show them.
+
+        Every erasure comes through here (forget, retention, emptying the
+        trash).  Caller is responsible for auditing.
+        """
         n = 0
         with self._conn() as conn:
             for i in range(0, len(ids), 500):
@@ -817,6 +827,7 @@ class KnowledgeGraph:
                     f"DELETE FROM triples WHERE id IN ({marks})",  # nosec B608
                     chunk,
                 ).rowcount
+        remove_page(self.db_path.parent)  # last, so no page drawn meanwhile survives
         return n
 
     def delete_entities(self, names: list[str]) -> int:

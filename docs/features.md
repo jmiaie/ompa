@@ -116,6 +116,7 @@ ao rooms <wing>      List rooms in a wing
 ao tunnel            Create/traverse cross-wing tunnel
 ao kg-query <entity> Query knowledge graph
 ao kg-timeline <e>   Entity timeline
+ao kg-view [entity]  See the graph as a picture, in your browser
 ao kg-stats          Knowledge graph statistics
 ao validate          Validate vault structure
 ao rebuild-index     Rebuild the search indexes

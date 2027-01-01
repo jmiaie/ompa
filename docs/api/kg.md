@@ -36,6 +36,9 @@ triples: list = kg.query_entity("Kai")
 # Facts as of a specific date
 triples = kg.query_entity("Kai", as_of="2025-12-31")
 
+# Every fact, current and ended
+facts = kg.all_triples()
+
 # Entity timeline (all events, sorted by date)
 timeline: list[dict] = kg.timeline("auth-service")
 ```

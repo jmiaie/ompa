@@ -22,6 +22,7 @@ _DEFAULT_EXCLUDES = [
     ".internal/",
     "semantic_index/",  # large model cache — rebuild on remote
     "keyword_index.sqlite3*",  # derived search index (+ WAL files) — rebuilt on remote
+    "kg-view.html*",  # a readable copy of the graph, which forget() deletes here only
 ]
 
 

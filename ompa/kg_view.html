@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
+<meta name="generator" content="kg-view">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Knowledge graph: __TITLE__</title>
+<style>
+:root { color-scheme: light dark; --bg: #fff; --panel: #f6f7f9; --text: #1b1f24; --soft: #55606e; --edge: #c9ced6; --line: #6b7684; --dot: #0b5cad; --pick: #b5006e; --link: #0b5cad; }
+@media (prefers-color-scheme: dark) { :root { --bg: #12161c; --panel: #1a2029; --text: #e8ebf0; --soft: #a7b0bd; --edge: #3a4452; --line: #8b96a5; --dot: #6cb2ff; --pick: #ff7ac1; --link: #8cc2ff; } }
+@media (forced-colors: active) { :root { --bg: Canvas; --panel: Canvas; --text: CanvasText; --soft: CanvasText; --edge: CanvasText; --line: CanvasText; --dot: LinkText; --pick: Highlight; --link: LinkText; } svg { forced-color-adjust: none; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template: auto 1fr / 1fr 23rem; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+header { grid-column: 1 / -1; padding: .7rem 1rem; background: var(--panel); border-bottom: 1px solid var(--edge); }
+h1 { margin: 0; font-size: 1.15rem; display: inline; overflow-wrap: anywhere; }
+h2 { margin: 0 0 .2rem; font-size: 1.1rem; overflow-wrap: anywhere; }
+p { margin: .3rem 0; }
+.soft { color: var(--soft); font-size: .87rem; }
+#controls { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: center; margin-top: .5rem; }
+#scope { max-width: 17rem; }
+#controls label, #dates { display: inline-flex; gap: .4rem; align-items: center; }
+button, input, select, summary { font: inherit; color: inherit; }
+button, select, input[type=date], input[type=search] { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .3rem .6rem; min-height: 2rem; }
+button, summary, select { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--pick); outline-offset: 1px; }
+details { position: relative; }
+#rels { position: absolute; z-index: 3; top: 1.9rem; left: 0; width: max-content; max-width: min(22rem, 90vw); max-height: 50vh; overflow: auto; padding: .6rem .8rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px #0004; }
+#rels label { display: flex; padding: .15rem 0; overflow-wrap: anywhere; }
+main { display: contents; }
+noscript { grid-column: 1 / -1; padding: 1rem; }
+#say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+#stage:focus-visible { outline-offset: -3px; }
+svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.zoom { position: absolute; right: .7rem; top: .7rem; display: flex; gap: .3rem; }
+#keys { display: none; position: absolute; right: .7rem; bottom: .7rem; padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; }
+#stage:focus-visible #keys { display: block; }
+.zoom button { min-width: 2.4rem; min-height: 2.4rem; }
+#note { position: absolute; left: .7rem; top: .7rem; max-width: 60%; padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; }
+#legend { position: absolute; left: .7rem; bottom: .7rem; padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; pointer-events: none; }
+#legend svg { display: inline-block; width: 34px; height: 8px; vertical-align: middle; }
+aside { overflow: auto; padding: .9rem 1rem; background: var(--panel); border-left: 1px solid var(--edge); }
+aside input { width: 100%; margin: .2rem 0 .7rem; }
+ul { list-style: none; margin: .5rem 0; padding: 0; }
+li { padding: .45rem 0; border-top: 1px solid var(--edge); overflow-wrap: anywhere; }
+.name { display: inline; min-height: 0; padding: .1rem 0; border: 0; background: none; color: var(--link); text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.rel { font-family: ui-monospace, monospace; font-size: .86em; unicode-bidi: isolate; }
+.node { cursor: pointer; }
+.node .dot { fill: var(--dot); stroke: var(--bg); stroke-width: 1.5; }
+.node.pick .dot { fill: var(--pick); }
+.hit { fill: transparent; stroke: none; }
+svg text { fill: var(--text); font: 13px system-ui, sans-serif; text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; unicode-bidi: isolate; }
+.node.pick text { font-weight: 700; }
+.edge text { fill: var(--soft); font-size: 11.5px; }
+.edge path, .key { fill: none; stroke: var(--line); stroke-width: 1.6; }
+.edge .wide { stroke: transparent; stroke-width: 12; }
+.ended .ink, .key.ended { stroke-dasharray: 7 5; }
+.future .ink, .key.future { stroke-dasharray: 1.5 5; stroke-linecap: round; stroke-width: 2.2; }
+#tip { fill: var(--line); }
+.node.dim .dot { opacity: .6; }
+.node.dim text { fill: var(--soft); }
+.edge.dim { opacity: .35; }
+.edge.dim text { display: none; }
+.off text { display: none; }
+@media (max-width: 800px) {
+  body { display: block; height: auto; }
+  #stage { height: 58vh; height: 58dvh; min-height: 22rem; border-bottom: 1px solid var(--edge); }
+  aside { border-left: 0; overflow: visible; }
+}
+</style>
+</head>
+<body>
+<header>
+<h1 id="title" dir="auto"></h1> <span class="soft"><span id="counts"></span><span id="match"></span></span>
+<div id="controls">
+<label>Show <select id="scope"><option value="0">whole graph</option><option value="1"></option><option value="2"></option></select></label>
+<span id="dates"><label>Facts true on <input type="date" id="day"></label> <button type="button" id="today">Today</button></span>
+<label id="otherbox"><input type="checkbox" id="other"> <span id="otherlabel"></span></label>
+<details id="relbox"><summary id="relsum"></summary><div id="rels"></div></details>
+</div>
+</header>
+<main>
+<div id="stage" tabindex="0" role="group" aria-label="Picture of the graph. Arrow keys move it, plus and minus zoom, 0 fits it to the window. To read the facts as text, pick an entity in the list.">
+<svg id="svg" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path id="tip" d="M0 0 10 5 0 10z"/></marker></defs><g id="view"><g id="edges"></g><g id="nodes"></g></g></svg>
+<div class="zoom"><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="out" aria-label="Zoom out">&minus;</button><button type="button" id="fit">Fit</button></div>
+<div id="note" class="soft"><span id="notetext"></span> <button type="button" id="more">Show more</button></div>
+<div id="keys" class="soft">Arrow keys move, + and &minus; zoom, 0 fits</div>
+<div id="legend" class="soft"><svg><path class="key" d="M1 4H33"/></svg> <span id="keynow"></span><br><svg><path class="key ended" d="M1 4H33"/></svg> ended<br><svg><path class="key future" d="M1 4H33"/></svg> not started yet</div>
+</div>
+<aside aria-label="Entities and facts">
+<label for="find">Find an entity</label>
+<input type="search" id="find" autocomplete="off" spellcheck="false">
+<div id="panel"></div>
+<p class="soft" id="foot"></p>
+</aside>
+</main>
+<div role="status" id="say"></div>
+<noscript><p>This page draws the graph with its own script. Turn JavaScript on for this file to see it.</p></noscript>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+"use strict";
+/* The same file ships in jmiaie/locus and jmiaie/ompa: change both.
+   Names and sources come from people's notes. They reach the page only through
+   textContent and setAttribute, never as HTML. */
+const core = (() => {
+  const S = 0, R = 1, O = 2, FROM = 3, TO = 4, SRC = 5;
+
+  const status = (fact, day) =>
+    fact[FROM] && fact[FROM] > day ? "future" : fact[TO] && fact[TO] < day ? "ended" : "now";
+
+  const visible = (facts, opt) => {
+    const out = [];
+    facts.forEach((f, i) => {
+      if (!opt.hidden.has(f[R]) && (opt.other || status(f, opt.day) === "now")) out.push(i);
+    });
+    return out;
+  };
+
+  const neighbours = (facts, shown) => {
+    const near = new Map();
+    const link = (a, b) => near.has(a) ? near.get(a).add(b) : near.set(a, new Set([b]));
+    for (const i of shown) { link(facts[i][S], facts[i][O]); link(facts[i][O], facts[i][S]); }
+    return near;
+  };
+
+  /* Which entities to draw. With steps, the entities that near to the focus.
+     Without, the picture grows from the seed (or the best connected entity)
+     through the best connected neighbour, so that a cut-off graph still hangs together. */
+  const choose = (near, { focus, seed, steps, cap }) => {
+    const degree = (n) => near.get(n)?.size ?? 0;
+    const byDegree = (a, b) => degree(b) - degree(a) || a - b;
+    if (steps && focus !== null) {
+      const seen = new Set([focus]);
+      let ring = [focus];
+      for (let d = 0; d < steps; d++) {
+        const next = new Set();
+        for (const a of ring) for (const b of near.get(a) ?? []) if (!seen.has(b)) next.add(b);
+        ring = [...next].sort(byDegree);
+        ring.forEach((n) => seen.add(n));
+      }
+      return { nodes: [...seen].slice(0, cap), total: seen.size };
+    }
+    const all = [...near.keys()].sort(byDegree);
+    if (seed !== null && near.has(seed)) all.unshift(seed);
+    const taken = new Set();
+    for (const start of all) {
+      if (taken.size >= cap) break;
+      if (taken.has(start)) continue;
+      const edge = new Set([start]);
+      while (edge.size && taken.size < cap) {
+        let best = null;
+        for (const n of edge) if (best === null || byDegree(n, best) < 0) best = n;
+        edge.delete(best);
+        taken.add(best);
+        for (const n of near.get(best)) if (!taken.has(n)) edge.add(n);
+      }
+    }
+    return { nodes: [...taken], total: near.size };
+  };
+
+  /* One line per direction and status between two entities, so facts that run the
+     same way share a label instead of printing on top of each other. */
+  const lines = (facts, shown, nodes, day) => {
+    const drawn = new Set(nodes), groups = new Map();
+    for (const i of shown) {
+      const f = facts[i];
+      if (!drawn.has(f[S]) || !drawn.has(f[O])) continue;
+      const a = Math.min(f[S], f[O]), b = Math.max(f[S], f[O]), st = status(f, day);
+      const key = `${f[S]} ${f[O]} ${st}`;
+      if (!groups.has(key)) groups.set(key, { a, b, status: st, facts: [], back: f[O] !== b });
+      groups.get(key).facts.push(i);
+    }
+    const pairs = new Map();
+    for (const g of groups.values()) {
+      const key = `${g.a} ${g.b}`;
+      pairs.set(key, [...(pairs.get(key) ?? []), g]);
+    }
+    for (const same of pairs.values())
+      same.forEach((g, i) => { g.bend = (i - (same.length - 1) / 2) * 44; });
+    return [...groups.values()];
+  };
+
+  const spread = (nodes, edges) => {
+    const k = 130, n = nodes.length, at = new Map(nodes.map((id, i) => [id, i]));
+    const x = new Float64Array(n), y = new Float64Array(n), dx = new Float64Array(n), dy = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const r = k * Math.sqrt(i), t = i * 2.399963;
+      x[i] = r * Math.cos(t);
+      y[i] = r * Math.sin(t);
+    }
+    const ends = edges.filter((e) => e.a !== e.b).map((e) => [at.get(e.a), at.get(e.b)]);
+    const rounds = n > 300 ? 120 : 260;
+    for (let step = 0; step < rounds; step++) {
+      dx.fill(0); dy.fill(0);
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const ux = x[i] - x[j], uy = y[i] - y[j], push = k * k / Math.max(ux * ux + uy * uy, 1);
+        dx[i] += ux * push; dy[i] += uy * push;
+        dx[j] -= ux * push; dy[j] -= uy * push;
+      }
+      for (const [i, j] of ends) {
+        const ux = x[i] - x[j], uy = y[i] - y[j], pull = Math.hypot(ux, uy) / k;
+        dx[i] -= ux * pull; dy[i] -= uy * pull;
+        dx[j] += ux * pull; dy[j] += uy * pull;
+      }
+      const most = k * (1 - step / rounds) + 1;
+      for (let i = 0; i < n; i++) {
+        dx[i] -= x[i] * .15; dy[i] -= y[i] * .15;
+        const len = Math.hypot(dx[i], dy[i]) || 1, move = Math.min(len, most);
+        x[i] += dx[i] / len * move;
+        y[i] += dy[i] / len * move;
+      }
+    }
+    return [x, y];
+  };
+
+  /* Each connected part is laid out by itself, then the parts are packed side by
+     side: in one shared simulation, unconnected parts push each other far apart. */
+  const layout = (nodes, edges, aspect) => {
+    const near = new Map(nodes.map((id) => [id, []])), part = new Map(), parts = [];
+    for (const e of edges) { near.get(e.a).push(e.b); near.get(e.b).push(e.a); }
+    for (const id of nodes) {
+      if (part.has(id)) continue;
+      const mine = { nodes: [], edges: [] }, todo = [id];
+      part.set(id, mine);
+      parts.push(mine);
+      while (todo.length) for (const n of near.get(todo.pop())) if (!part.has(n)) { part.set(n, mine); todo.push(n); }
+    }
+    for (const id of nodes) part.get(id).nodes.push(id);
+    for (const e of edges) part.get(e.a).edges.push(e);
+    const wide = Math.min(Math.max(aspect, .8), 1.7), padX = 85, padY = 34;
+    for (const p of parts) {
+      let [x, y] = spread(p.nodes, p.edges);
+      if (p.nodes.length === 2) { x = [0, 190 / wide]; y = [0, 0]; }
+      const x0 = Math.min(...x) * wide, y0 = Math.min(...y);
+      p.w = Math.max(...x) * wide - x0 + 2 * padX;
+      p.h = Math.max(...y) - y0 + 2 * padY;
+      p.at = p.nodes.map((id, i) => [id, x[i] * wide - x0 + padX, y[i] - y0 + padY]);
+    }
+    const placed = [], corners = [[0, 0]], out = new Map();
+    let W = 0, H = 0;
+    for (const p of [...parts].sort((a, b) => b.w * b.h - a.w * a.h)) {
+      let best = null;
+      for (const [x, y] of corners) {
+        if (placed.some((q) => x < q.x + q.w && q.x < x + p.w && y < q.y + q.h && q.y < y + p.h)) continue;
+        const cost = Math.max(Math.max(W, x + p.w) / aspect, Math.max(H, y + p.h)) + (x / aspect + y) * 1e-3;
+        if (!best || cost < best.cost) best = { x, y, cost };
+      }
+      Object.assign(p, { x: best.x, y: best.y });
+      placed.push(p);
+      corners.push([p.x + p.w, p.y], [p.x, p.y + p.h]);
+      W = Math.max(W, p.x + p.w);
+      H = Math.max(H, p.y + p.h);
+      for (const [id, x, y] of p.at) out.set(id, { x: x + p.x, y: y + p.y });
+    }
+    return out;
+  };
+
+  const short = (text, most = 30) => {
+    if (text.length > most && /[^/]\/[^/]/.test(text)) text = "\u2026/" + text.slice(text.lastIndexOf("/", text.length - 2) + 1);
+    const all = Array.from(text);
+    return all.length > most ? all.slice(0, most - 1).join("") + "\u2026" : text;
+  };
+
+  /* Keeps each label only where it covers nothing already placed. */
+  const packer = () => {
+    const boxes = [];
+    const free = (b) => boxes.every((c) => b.x1 <= c.x0 || b.x0 >= c.x1 || b.y1 <= c.y0 || b.y0 >= c.y1);
+    return { add: (b) => boxes.push(b), fits: (b) => free(b) && !!boxes.push(b) };
+  };
+
+  const search = (names, text) => {
+    const want = text.trim().toLowerCase(), hits = [];
+    names.forEach((name, i) => {
+      const p = name.toLowerCase().indexOf(want);
+      if (p >= 0) hits.push([p === 0 ? 0 : 1, name.length, i]);
+    });
+    hits.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+    return hits.map((h) => h[2]);
+  };
+
+  return { S, R, O, FROM, TO, SRC, status, visible, neighbours, choose, lines, layout, short, packer, search };
+})();
+
+const start = () => {
+  const { S, R, O, FROM, TO, SRC } = core;
+  const $ = (id) => document.getElementById(id);
+  const data = JSON.parse($("data").textContent);
+  const facts = data.facts;
+  const names = data.names.map((n) => n.slice(0, 500).replace(/\s+/g, " ").trim() || "(no name)");
+  const svgNS = "http://www.w3.org/2000/svg";
+  const PAGE = 150, MOST = 600, LIST = 100;
+  const count = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+  const today = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const el = (tag, props = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...kids);
+    return e;
+  };
+  const sv = (tag, attrs = {}, ...kids) => {
+    const e = document.createElementNS(svgNS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    e.append(...kids);
+    return e;
+  };
+
+  const perEntity = names.map(() => []);
+  facts.forEach((f, i) => { perEntity[f[S]].push(i); if (f[O] !== f[S]) perEntity[f[O]].push(i); });
+  const dated = facts.some((f) => f[FROM] || f[TO]);
+  const state = {
+    focus: data.focus, seed: data.focus, steps: data.focus === null ? 0 : 1,
+    day: today(), other: false, hidden: new Set(data.hide), cap: PAGE,
+  };
+  let shown, near, picked, edges, place, dots, wires, scale = 1, tx = 0, ty = 0;
+
+  const ink = document.createElement("canvas").getContext("2d");
+  const widths = new Map();
+  const width = (text, font) => {
+    const key = font + text;
+    if (!widths.has(key)) { ink.font = font; widths.set(key, ink.measureText(text).width); }
+    return widths.get(key);
+  };
+
+  const when = (f) => {
+    const st = core.status(f, state.day), from = f[FROM], to = f[TO];
+    const range = from && from === to ? `on ${from}` : from && to ? `${from} to ${to}` : from ? `since ${from}` : to ? `until ${to}` : "no dates";
+    return st === "now" ? range : `${from && to ? range : st === "ended" ? `until ${to}` : `from ${from}`}, ${st === "ended" ? "ended" : "not started yet"}`;
+  };
+  const sentence = (f) => `${names[f[S]]} ${data.relations[f[R]]} ${names[f[O]]} (${when(f)})`;
+
+  const rebuild = (refit) => {
+    shown = core.visible(facts, state);
+    near = core.neighbours(facts, shown);
+    picked = core.choose(near, { ...state, seed: state.focus ?? state.seed });
+    edges = core.lines(facts, shown, picked.nodes, state.day);
+    const box = $("stage").getBoundingClientRect();
+    place = core.layout(picked.nodes, edges, box.width / Math.max(box.height, 1));
+    paint();
+    if (refit) fit(); else label();
+    controls();
+  };
+
+  const paint = () => {
+    dots = new Map();
+    $("nodes").replaceChildren(...picked.nodes.map((id) => {
+      const r = id === state.focus ? 10 : 5.5 + Math.min(4.5, Math.sqrt(near.get(id)?.size ?? 0) * .9);
+      const g = sv("g", { class: "node", "data-id": id }, sv("title", {}, names[id]),
+        sv("circle", { class: "hit", r: 16 }), sv("circle", { class: "dot", r }), sv("text", { y: r + 14 }, core.short(names[id])));
+      dots.set(id, { g, r });
+      return g;
+    }));
+    wires = edges.map((e) => {
+      const rels = [...new Set(e.facts.map((i) => data.relations[facts[i][R]]))];
+      const text = core.short(rels.slice(0, 2).join(", ") + (rels.length > 2 ? ` +${rels.length - 2}` : ""), 34);
+      const tip = e.facts.slice(0, 12).map((i) => sentence(facts[i])).join("\n") + (e.facts.length > 12 ? "\n\u2026" : "");
+      const wide = sv("path", { class: "wide" }), line = sv("path", { class: "ink" }), words = sv("text", {}, text);
+      line.setAttribute(e.back ? "marker-start" : "marker-end", "url(#arrow)");
+      return { e, text, wide, line, words, g: sv("g", { class: `edge ${e.status}` }, sv("title", {}, tip), wide, line, words) };
+    });
+    $("edges").replaceChildren(...wires.map((w) => w.g));
+    mark(state.focus);
+  };
+
+  const mark = (id) => {
+    const keep = id !== null && dots.has(id) ? new Set([id, ...(near.get(id) ?? [])]) : null;
+    for (const [n, { g }] of dots) {
+      g.classList.toggle("pick", n === state.focus);
+      g.classList.toggle("dim", !!keep && !keep.has(n));
+    }
+    for (const { g, e } of wires) g.classList.toggle("dim", !!keep && e.a !== id && e.b !== id);
+  };
+
+  const box = (x, y, w, h) => ({ x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 });
+
+  /* Dots and text keep their size while the distances scale, so zooming in
+     makes room for the labels that did not fit before. */
+  const label = () => {
+    const pack = core.packer(), pos = new Map();
+    for (const [id, { g, r }] of dots) {
+      const p = place.get(id), q = { x: p.x * scale, y: p.y * scale };
+      pos.set(id, q);
+      g.setAttribute("transform", `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)})`);
+      pack.add(box(q.x, q.y, r * 2, r * 2));
+    }
+    const first = state.focus === null ? new Set() : new Set([state.focus, ...(near.get(state.focus) ?? [])]);
+    const order = [...dots.keys()].sort((a, b) => (b === state.focus) - (a === state.focus) || first.has(b) - first.has(a));
+    const ways = new Map([...dots.keys()].map((id) => [id, []]));
+    for (const { e: { a, b } } of wires) {
+      const A = pos.get(a), B = pos.get(b), len = Math.hypot(B.x - A.x, B.y - A.y) || 1, ux = (B.x - A.x) / len, uy = (B.y - A.y) / len;
+      ways.get(a).push([ux, uy]);
+      ways.get(b).push([-ux, -uy]);
+    }
+    for (const id of order) {
+      const { g, r } = dots.get(id), q = pos.get(id);
+      const w = width(core.short(names[id]), id === state.focus ? "700 13px system-ui" : "13px system-ui") + 6;
+      // Below, above, right, left: the side with the fewest lines first.
+      const sides = [[0, 1, 0, r + 14], [0, -1, 0, -r - 6], [1, 0, r + w / 2 + 2, 4], [-1, 0, -r - w / 2 - 2, 4]]
+        .map(([x, y, tx, ty], i) => ({ tx, ty, cost: ways.get(id).filter(([ux, uy]) => ux * x + uy * y > (y ? .5 : .85)).length + i * .1 }))
+        .sort((a, b) => a.cost - b.cost);
+      const side = sides.find((s) => pack.fits(box(q.x + s.tx, q.y + s.ty - 4, w, 15)));
+      g.classList.toggle("off", !side);
+      if (side) { g.lastChild.setAttribute("x", side.tx); g.lastChild.setAttribute("y", side.ty); }
+    }
+    const touches = (w) => w.e.a === state.focus || w.e.b === state.focus;
+    for (const w of [...wires].sort((a, b) => touches(b) - touches(a))) {
+      const { a, b, bend } = w.e, A = pos.get(a), B = pos.get(b), ra = dots.get(a).r + 2, rb = dots.get(b).r + 2;
+      let at, spots;
+      if (a === b) {
+        const s = 26 + Math.abs(bend);
+        w.d = `M${A.x - ra * .7} ${A.y - ra * .7}C${A.x - s} ${A.y - s * 1.7} ${A.x + s} ${A.y - s * 1.7} ${A.x + ra * .7} ${A.y - ra * .7}`;
+        at = () => ({ x: A.x, y: A.y - s * 1.35 });
+        spots = [0];
+      } else {
+        const ux = B.x - A.x, uy = B.y - A.y, len = Math.hypot(ux, uy) || 1;
+        const C = { x: (A.x + B.x) / 2 - uy / len * bend, y: (A.y + B.y) / 2 + ux / len * bend };
+        const trim = (P, r) => { const vx = C.x - P.x, vy = C.y - P.y, l = Math.hypot(vx, vy) || 1, m = Math.min(r, l * .8); return { x: P.x + vx / l * m, y: P.y + vy / l * m }; };
+        const P = trim(A, ra), Q = trim(B, rb);
+        w.d = `M${P.x.toFixed(1)} ${P.y.toFixed(1)}Q${C.x.toFixed(1)} ${C.y.toFixed(1)} ${Q.x.toFixed(1)} ${Q.y.toFixed(1)}`;
+        at = (t) => ({ x: (1 - t) * (1 - t) * P.x + 2 * t * (1 - t) * C.x + t * t * Q.x, y: (1 - t) * (1 - t) * P.y + 2 * t * (1 - t) * C.y + t * t * Q.y });
+        spots = [.5, .42, .58, .34, .66, .27, .73];
+      }
+      w.wide.setAttribute("d", w.d);
+      w.line.setAttribute("d", w.d);
+      const size = width(w.text, "11.5px system-ui") + 6;
+      const spot = spots.map(at).find((p) => pack.fits(box(p.x, p.y, size, 14)));
+      w.g.classList.toggle("off", !spot);
+      if (spot) { w.words.setAttribute("x", spot.x.toFixed(1)); w.words.setAttribute("y", (spot.y + 4).toFixed(1)); }
+    }
+    pan();
+  };
+
+  const pan = () => $("view").setAttribute("transform", `translate(${tx.toFixed(1)} ${ty.toFixed(1)})`);
+
+  const fit = () => {
+    const r = $("stage").getBoundingClientRect(), xs = [], ys = [];
+    for (const p of place.values()) { xs.push(p.x); ys.push(p.y); }
+    if (!xs.length) return label();
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const padX = Math.min(112, r.width * .18), top = Math.min(76, r.height * .2), foot = Math.min(dated && state.other ? 96 : 44, r.height * .2);
+    scale = Math.min((r.width - 2 * padX) / Math.max(x1 - x0, 1), (r.height - top - foot) / Math.max(y1 - y0, 1), 1.8);
+    scale = Math.max(scale, .05);
+    tx = r.width / 2 - (x0 + x1) / 2 * scale;
+    ty = (r.height + top - foot) / 2 - (y0 + y1) / 2 * scale;
+    label();
+  };
+
+  const zoom = (by, cx, cy) => {
+    const r = $("stage").getBoundingClientRect();
+    cx ??= r.width / 2; cy ??= r.height / 2;
+    const next = Math.min(Math.max(scale * by, .05), 8), ratio = next / scale;
+    tx = cx - (cx - tx) * ratio;
+    ty = cy - (cy - ty) * ratio;
+    scale = next;
+    label();
+  };
+
+  const controls = () => {
+    $("scope").value = String(state.steps);
+    for (const o of [...$("scope").options].slice(1)) {
+      const steps = o.value === "1" ? "1 step" : "2 steps";
+      o.disabled = state.focus === null;
+      o.textContent = o.disabled ? `${steps} around (pick an entity first)` : `${steps} around ${core.short(names[state.focus], 24)}`;
+    }
+    $("match").textContent = shown.length < facts.length ? `; ${near.size.toLocaleString("en-US")} and ${shown.length.toLocaleString("en-US")} match the settings below` : "";
+    $("day").value = state.day;
+    const rest = facts.filter((f) => core.status(f, state.day) !== "now").length;
+    $("dates").hidden = $("otherbox").hidden = !dated;
+    $("other").checked = state.other;
+    $("otherlabel").textContent = `Also show ended and future facts (${rest.toLocaleString("en-US")})`;
+    $("relsum").textContent = `Relations: ${data.relations.length - state.hidden.size} of ${data.relations.length} shown`;
+    for (const b of $("rels").querySelectorAll("input")) b.checked = !state.hidden.has(Number(b.value));
+    $("legend").hidden = !(dated && state.other);
+    $("keynow").textContent = `true on ${state.day}`;
+    const cut = picked.total > picked.nodes.length, none = !picked.nodes.length;
+    $("note").hidden = !cut && !none;
+    $("notetext").textContent = none ? "Nothing to draw with these settings." : `Drawing ${picked.nodes.length} of ${count(picked.total, "entity", "entities")}, starting from ${state.focus === null ? "the best connected" : "the selected one"}.`;
+    $("more").hidden = !cut || state.cap >= MOST;
+  };
+
+  const nameButton = (id) => el("button", { type: "button", className: "name", dir: "auto", textContent: names[id], onclick: () => select(id) });
+
+  /* A list that grows by a button, which hands the focus to the first new row. */
+  const longList = (rows, item) => {
+    const list = el("ul");
+    const grow = (from) => {
+      const fresh = rows.slice(from, from + LIST).map(item);
+      list.append(...fresh);
+      const left = rows.length - from - fresh.length;
+      if (left > 0) list.append(el("li", {}, el("button", {
+        type: "button", textContent: `Show more (${left.toLocaleString("en-US")} left)`,
+        onclick: (ev) => { ev.target.parentNode.remove(); grow(from + LIST); (list.children[from + LIST].querySelector("button") ?? list).focus(); },
+      })));
+    };
+    grow(0);
+    return list;
+  };
+
+  const factRow = (i) => {
+    const f = facts[i], side = (id) => id === state.focus ? el("span", { dir: "auto", textContent: names[id] }) : nameButton(id);
+    const src = f[SRC].slice(0, 3).map((s) => data.sources[s]).join(", ") + (f[SRC].length > 3 ? ` and ${f[SRC].length - 3} more` : "");
+    return el("li", {}, side(f[S]), " ", el("span", { className: "rel", textContent: data.relations[f[R]] }), " ", side(f[O]),
+      el("div", { className: "soft", textContent: [dated && when(f), src].filter(Boolean).join(" \u00b7 ") || "no source" }));
+  };
+
+  /* The list beside the picture. Returns what it shows, for the announcement. */
+  const panel = () => {
+    const into = $("panel"), held = into.contains(document.activeElement), text = $("find").value;
+    const factCount = (of) => (id) => el("li", {}, nameButton(id), el("span", { className: "soft", textContent: ` ${count(of(id), "fact", "facts")}` }));
+    let says;
+    if (text.trim()) {
+      const found = core.search(names, text);
+      says = count(found.length, "match", "matches");
+      into.replaceChildren(el("p", { className: "soft", textContent: says }), longList(found, factCount((id) => perEntity[id].length)));
+    } else if (state.focus === null) {
+      const here = names.map(() => 0);
+      for (const i of shown) { here[facts[i][S]]++; if (facts[i][O] !== facts[i][S]) here[facts[i][O]]++; }
+      const most = [...near.keys()].sort((a, b) => here[b] - here[a] || a - b);
+      says = `${count(most.length, "entity", "entities")} to pick from`;
+      into.replaceChildren(el("h2", { textContent: "Most connected", tabIndex: -1 }), el("p", { className: "soft", textContent: "Pick one here or in the picture to see its facts." }),
+        longList(most, factCount((id) => here[id])));
+    } else {
+      const mine = perEntity[state.focus], live = new Set(core.visible(mine.map((i) => facts[i]), state).map((k) => mine[k]));
+      const rows = mine.filter((i) => live.has(i)).sort((a, b) => (facts[b][FROM] ?? "").localeCompare(facts[a][FROM] ?? "") || a - b);
+      const left = mine.length - rows.length;
+      says = count(rows.length, "fact", "facts") + (dated && !state.other ? ` true on ${state.day}` : "");
+      into.replaceChildren(
+        el("h2", { textContent: names[state.focus], tabIndex: -1, dir: "auto" }),
+        el("p", { className: "soft", textContent: says }),
+        el("button", { type: "button", textContent: "Clear selection", onclick: () => select(null) }),
+        ...(left ? [el("p", { className: "soft" }, `${count(left, "more is", "more are")} hidden by the settings above. `, el("button", {
+          type: "button", textContent: "Turn on all dates and relations",
+          onclick: () => { state.other = true; state.hidden.clear(); update(true); },
+        }))] : []),
+        longList(rows, factRow));
+      says = `${names[state.focus]}: ${says}`;
+    }
+    if (held) { into.parentNode.scrollTop = 0; into.querySelector("h2")?.focus(); }
+    return says;
+  };
+
+  const update = (refit) => {
+    rebuild(refit);
+    const says = panel();
+    $("say").textContent = `${says}. ${$("note").hidden ? count(picked.nodes.length, "entity", "entities") + " drawn" : $("notetext").textContent}`;
+  };
+
+  /* Brings the selected entity into the picture when it was moved or zoomed out of sight. */
+  const reveal = (id) => {
+    const r = $("stage").getBoundingClientRect(), p = place.get(id), x = p.x * scale + tx, y = p.y * scale + ty;
+    if (x < 20 || y < 20 || x > r.width - 20 || y > r.height - 20) { tx += r.width / 2 - x; ty += r.height / 2 - y; }
+  };
+
+  const select = (id, back) => {
+    const there = id !== null && dots.has(id);
+    state.focus = id;
+    if (id === null) state.steps = 0;
+    $("find").value = "";
+    if (state.steps || !there) { state.seed = id; state.cap = PAGE; update(true); }
+    else { reveal(id); paint(); label(); controls(); $("say").textContent = panel(); }
+    if (!back) try { history.pushState({ name: id === null ? null : data.names[id] }, ""); } catch { /* some viewers forbid it */ }
+  };
+
+  $("title").textContent = `Knowledge graph: ${data.title}`;
+  $("counts").textContent = `${count(names.length, "entity", "entities")}, ${count(facts.length, "fact", "facts")}`;
+  $("foot").textContent = `A copy of the graph as it was on ${data.made}. Run ${data.command} again, with the same options, for newer facts. The page works offline and sends nothing, but it holds facts from your notes, so share it with the same care.`;
+  const perRelation = data.relations.map(() => 0);
+  facts.forEach((f) => { perRelation[f[R]]++; });
+  const setAll = (on) => { state.hidden = new Set(on ? [] : data.relations.keys()); update(true); };
+  $("rels").append(
+    el("button", { type: "button", textContent: "All", onclick: () => setAll(true) }), " ",
+    el("button", { type: "button", textContent: "None", onclick: () => setAll(false) }),
+    ...data.relations.map((name, i) => {
+      const tick = el("input", { type: "checkbox", value: String(i) });
+      tick.onchange = () => { if (tick.checked) state.hidden.delete(i); else state.hidden.add(i); update(true); };
+      return el("label", {}, tick, " ", el("span", { className: "rel", textContent: name }), el("span", { className: "soft", textContent: perRelation[i].toLocaleString("en-US") }));
+    }));
+  $("relbox").onkeydown = (ev) => { if (ev.key === "Escape") { $("relbox").open = false; $("relsum").focus(); } };
+  document.addEventListener("pointerdown", (ev) => { if (!$("relbox").contains(ev.target)) $("relbox").open = false; });
+  $("scope").onchange = () => { state.steps = Number($("scope").value); state.seed = state.focus; state.cap = PAGE; update(true); };
+  $("day").onchange = () => { if ($("day").value) { state.day = $("day").value; update(true); } };
+  $("day").onblur = () => { $("day").value = state.day; };
+  $("today").onclick = () => { state.day = today(); update(true); };
+  $("other").onchange = () => { state.other = $("other").checked; update(true); };
+  $("more").onclick = () => { state.cap = Math.min(state.cap * 2, MOST); update(true); if ($("more").hidden) stage.focus(); };
+  $("in").onclick = () => zoom(1.4);
+  $("out").onclick = () => zoom(1 / 1.4);
+  $("fit").onclick = fit;
+  let typed;
+  $("find").oninput = () => { panel(); clearTimeout(typed); typed = setTimeout(() => { $("say").textContent = $("panel").querySelector("p").textContent; }, 500); };
+  // By name, because a page made again numbers its entities anew.
+  addEventListener("popstate", (ev) => {
+    const id = ev.state ? data.names.indexOf(ev.state.name) : data.focus;
+    select(id === -1 ? null : id, true);
+  });
+
+  const stage = $("stage"), svg = $("svg"), fingers = new Map();
+  let drag = null;
+  const spot = (ev) => { const r = stage.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+  svg.onpointerdown = (ev) => {
+    if (ev.button) return;
+    fingers.set(ev.pointerId, spot(ev));
+    svg.setPointerCapture(ev.pointerId);
+    const hit = ev.target.closest(".node");
+    drag = { hit: fingers.size === 1 && hit ? Number(hit.dataset.id) : null, far: fingers.size > 1, from: spot(ev) };
+  };
+  svg.onpointermove = (ev) => {
+    const was = fingers.get(ev.pointerId), now = spot(ev);
+    if (!was) { const hit = ev.target.closest(".node"); mark(hit ? Number(hit.dataset.id) : state.focus); return; }
+    if (fingers.size === 2) {
+      const [other] = [...fingers].filter(([id]) => id !== ev.pointerId).map(([, p]) => p);
+      const before = Math.hypot(was.x - other.x, was.y - other.y), after = Math.hypot(now.x - other.x, now.y - other.y);
+      if (before > 10) zoom(after / before, other.x, other.y);
+    } else if (drag.far || Math.hypot(now.x - drag.from.x, now.y - drag.from.y) > 5) {
+      drag.far = true;
+      tx += now.x - was.x;
+      ty += now.y - was.y;
+      pan();
+    } else return;
+    fingers.set(ev.pointerId, now);
+  };
+  svg.onpointerup = (ev) => {
+    fingers.delete(ev.pointerId);
+    if (drag && !drag.far && drag.hit !== null) select(drag.hit);
+  };
+  svg.onpointercancel = (ev) => { fingers.delete(ev.pointerId); };
+  svg.onpointerleave = () => mark(state.focus);
+  svg.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const p = spot(ev);
+    zoom(Math.exp(-Math.max(-120, Math.min(120, ev.deltaMode ? ev.deltaY * 30 : ev.deltaY)) / 400), p.x, p.y);
+  }, { passive: false });
+  stage.onkeydown = (ev) => {
+    if (ev.target !== stage || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const act = { ArrowLeft: () => { tx += 60; pan(); }, ArrowRight: () => { tx -= 60; pan(); }, ArrowUp: () => { ty += 60; pan(); }, ArrowDown: () => { ty -= 60; pan(); },
+      "+": () => zoom(1.4), "=": () => zoom(1.4), "-": () => zoom(1 / 1.4), 0: fit, Escape: () => select(null) }[ev.key];
+    if (act) { ev.preventDefault(); act(); }
+  };
+  let wait, last = stage.clientWidth;
+  new ResizeObserver(() => {
+    if (stage.clientWidth === last) return;
+    last = stage.clientWidth;
+    clearTimeout(wait);
+    wait = setTimeout(fit, 120);
+  }).observe(stage);
+  update(true);
+};
+
+if (typeof document !== "undefined") start();
+</script>
+</body>
+</html>
