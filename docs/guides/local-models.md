@@ -18,7 +18,7 @@ Every core tool accepts an optional `vault_path`, and the tool list advertises `
 
 Two things put that default into calls:
 
-- **Models copy it.** With the README's command (`uvx --from ompa ompa-mcp` with `OMPA_VAULT_PATH` set, started from some other folder), Qwen2.5 3B sent `vault_path` in 10 of 24 runs, Llama 3.2 3B in 14 of 24 and Qwen2.5 1.5B in 15 of 24. The model had picked the right tool, the server refused the call, and the model then told the user to set `OMPA_VAULT_PATH`, which was already set. Qwen2.5 7B sent it in 6 of its 8 runs.
+- **Models copy it.** With the command used for that measurement (`uvx --from ompa ompa-mcp` with `OMPA_VAULT_PATH` set, started from some other folder), Qwen2.5 3B sent `vault_path` in 10 of 24 runs, Llama 3.2 3B in 14 of 24 and Qwen2.5 1.5B in 15 of 24. The model had picked the right tool, the server refused the call, and the model then told the user to set `OMPA_VAULT_PATH`, which was already set. Qwen2.5 7B sent it in 6 of its 8 runs.
 - **`mcpo` fills it in.** `mcpo` 0.0.22 adds schema defaults to every call. With the README's command, all four calls tried were refused with `Invalid vault_path`.
 
 Nothing is written or changed by a refused call. The cost is that the model's request fails and its advice to the user is wrong.
@@ -60,7 +60,7 @@ The test builds are kept as diffs in the benchmark folder, so the decision can b
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/) installed, so that `uvx` is on the path. Desktop apps do not always see your shell's path; LM Studio's release notes say `uvx` has to be on the system path. If a server fails to start, try the full path that `which uvx` prints. Running `uvx --from ompa ompa --version` once in a terminal downloads OMPA ahead of time, so the first tool call does not wait on it.
+You need [uv](https://docs.astral.sh/uv/) installed, so that `uvx` is on the path. Desktop apps do not always see your shell's path; LM Studio's release notes say `uvx` has to be on the system path. If a server fails to start, try the full path that `which uvx` prints. Running `uvx --from ompa@latest ompa --version` once in a terminal downloads OMPA ahead of time, so the first tool call does not wait on it.
 
 The vault folder has to exist before the server can start from inside it:
 
@@ -104,7 +104,7 @@ LM Studio has been able to load MCP servers since 0.3.17, local ones included. I
   "mcpServers": {
     "ompa": {
       "command": "sh",
-      "args": ["-c", "cd '/path/to/vault' && exec uvx --from ompa ompa-mcp"],
+      "args": ["-c", "cd '/path/to/vault' && exec uvx --from ompa@latest ompa-mcp"],
       "env": { "OMPA_VAULT_PATH": "/path/to/vault" }
     }
   }
@@ -113,7 +113,7 @@ LM Studio has been able to load MCP servers since 0.3.17, local ones included. I
 
 The `cd` sets the working directory, because that documentation shows no `cwd` field. `exec` replaces the shell with the server, so the front end talks to the server directly. Keep the single quotes if the path has spaces. This command form was tested with a plain MCP client on Linux, not inside LM Studio.
 
-On Windows, which was not tested, the equivalent is `"command": "cmd"` with `"args": ["/c", "cd /d C:\\path\\to\\vault && uvx --from ompa ompa-mcp"]`.
+On Windows, which was not tested, the equivalent is `"command": "cmd"` with `"args": ["/c", "cd /d C:\\path\\to\\vault && uvx --from ompa@latest ompa-mcp"]`.
 
 LM Studio's documentation warns that MCP servers can "use excessive amounts of tokens" and "trigger frequent context overflows" with local models. See [Context](#context).
 
@@ -125,14 +125,14 @@ Jan has marked MCP support stable since v0.6.9. Its [documentation](https://docs
 |---|---|
 | Transport | `STDIO` |
 | Command | `sh` |
-| Args | two arguments: `-c` and `cd '/path/to/vault' && exec uvx --from ompa ompa-mcp` |
+| Args | two arguments: `-c` and `cd '/path/to/vault' && exec uvx --from ompa@latest ompa-mcp` |
 | Env | `OMPA_VAULT_PATH` = `/path/to/vault` |
 
 How Jan splits the Args field was not checked. If the server does not start, put the command in a two-line script and use the script as the command, with no arguments:
 
 ```sh
 #!/bin/sh
-cd '/path/to/vault' && exec uvx --from ompa ompa-mcp
+cd '/path/to/vault' && exec uvx --from ompa@latest ompa-mcp
 ```
 
 Jan's documentation also says to enable tool calling in the model's parameters for local models.
@@ -145,7 +145,7 @@ Open WebUI's built-in MCP support is for Streamable HTTP servers. For stdio serv
 
    ```bash
    cd /path/to/vault
-   OMPA_VAULT_PATH=/path/to/vault uvx mcpo --port 8000 -- uvx --from ompa ompa-mcp
+   OMPA_VAULT_PATH=/path/to/vault uvx mcpo --port 8000 -- uvx --from ompa@latest ompa-mcp
    ```
 
 2. In Open WebUI, open **Settings > Integrations**. In the **Tools** section, next to **Connectors**, click **+** and choose **OpenAPI**.
@@ -165,7 +165,7 @@ Ollama's documentation gives a default context of 4,096 tokens on machines with 
 
 These tables come from a test script acting as the MCP client. Each cell shows passed runs out of total runs. A run is one user message with no system prompt, default `llama-server` sampling (temperature 0.8), context 8,192 and up to 6 model turns. It passes when the model called an accepted tool with arguments the server accepted and, where the task has one, the final reply contains the expected fact or the vault shows the expected change. Tasks and pass rules are in the [benchmark folder](https://github.com/jmiaie/ompa/blob/main/benchmarks/published/2026-12-11-local-models/README.md).
 
-"README's command" is `uvx --from ompa ompa-mcp` with `OMPA_VAULT_PATH` set, started from another folder. "Setup on this page" is the working-directory workaround; the result files call it `pinned`. The two columns use the same seeds, so they differ only in what the server did with each call.
+"README's command" in these tables is the command used for the measurement (`uvx --from ompa ompa-mcp` with `OMPA_VAULT_PATH` set, started from another folder). Current setup uses `uvx --from ompa@latest ompa-mcp`. "Setup on this page" is the working-directory workaround; the result files call it `pinned`. The two columns use the same seeds, so they differ only in what the server did with each call.
 
 | Model | README's command | Setup on this page | Right tool on the first call | Median time per run |
 |---|---|---|---|---|

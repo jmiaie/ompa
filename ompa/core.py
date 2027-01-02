@@ -1,5 +1,5 @@
 """
-OMPA — Universal AI Agent Memory Layer
+OMPA — Give your agent a memory it can write and cite
 Core module integrating vault, palace, KG, hooks, classifier, and semantic search.
 Supports single-vault (legacy) and dual-vault (shared + personal) architecture.
 """

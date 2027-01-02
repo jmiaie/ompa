@@ -120,7 +120,7 @@ class VaultMigrator:
 
         palace_dir = vault_path / ".palace"
         if not palace_dir.exists():
-            report.warnings.append(".palace/ not found — run `ao init` first")
+            report.warnings.append(".palace/ not found — run `ompa init` first")
 
         # Check what migrations are needed
         pending = self._pending_migrations(vault_path, detected)

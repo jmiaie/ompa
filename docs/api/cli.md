@@ -1,155 +1,155 @@
 # CLI Reference
 
-All CLI commands are available via `ao <command>`. Releases from 1.3.0 also install `ompa`, the same CLI under the package name (`ompa <command>`).
+All CLI commands are available via `ompa <command>`. `ao` is the same CLI under its older name.
 
 ```bash
-ao --help       # List all commands
-ao <cmd> --help # Help for a specific command
-ao --version    # Print the installed version (1.3.0 and later)
+ompa --help       # List all commands
+ompa <cmd> --help # Help for a specific command
+ompa --version    # Print the installed version (1.3.0 and later)
 ```
 
-The MCP server is a separate command, `ao-mcp`, also installed as `ompa-mcp` from 1.3.0. See the [MCP guide](../guides/mcp.md).
+The MCP server is a separate command, `ompa-mcp`. `ao-mcp` is the same server under its older name. See the [MCP guide](../guides/mcp.md).
 
 ## Demo
 
-### `ao demo`
+### `ompa demo`
 Build a throwaway vault in `./ompa-demo` and run four worked examples: recall with a citation, facts over time, tamper detection and forget. Added in 1.3.1. See the [demo guide](../guides/demo.md).
 
 ```bash
-ao demo
-ao demo --dir ~/try   # another folder
-ao demo --reset       # rebuild the folder from an earlier run (deletes the notes in it)
+ompa demo
+ompa demo --dir ~/try   # another folder
+ompa demo --reset       # rebuild the folder from an earlier run (deletes the notes in it)
 ```
 
 ## Vault management
 
-### `ao init`
+### `ompa init`
 Initialize a new vault at the current directory (or a specified path).
 
 ```bash
-ao init
-ao init --vault-path ./my-vault
-ao init --shared-vault ./team --personal-vault ~/.private  # Dual-vault
+ompa init
+ompa init --vault-path ./my-vault
+ompa init --shared-vault ./team --personal-vault ~/.private  # Dual-vault
 ```
 
-### `ao status`
+### `ompa status`
 Show vault, palace, and KG overview.
 
 ```bash
-ao status
-ao status --vault-path ./my-vault
+ompa status
+ompa status --vault-path ./my-vault
 ```
 
-### `ao doctor`
+### `ompa doctor`
 Full health check — vault structure, KG, palace, semantic index, orphans.
 
 ```bash
-ao doctor
-ao doctor --vault-path ./my-vault
+ompa doctor
+ompa doctor --vault-path ./my-vault
 ```
 
 Output: rich table with OK / WARN / ERROR / INFO rows for each check.
 
-### `ao validate`
+### `ompa validate`
 Validate all notes in the vault for frontmatter and wikilink issues.
 
 ```bash
-ao validate
+ompa validate
 ```
 
-### `ao orphans`
+### `ompa orphans`
 Detect orphaned notes (no incoming or outgoing wikilinks).
 
 ```bash
-ao orphans
+ompa orphans
 ```
 
 ## Session hooks
 
-### `ao session-start`
+### `ompa session-start`
 Run the session start hook. Outputs ~2K tokens of context.
 
 ```bash
-ao session-start
+ompa session-start
 ```
 
-### `ao wrap-up`
+### `ompa wrap-up`
 Run the stop/wrap-up hook. Saves session summary.
 
 ```bash
-ao wrap-up
+ompa wrap-up
 ```
 
 ## Memory operations
 
-### `ao classify`
+### `ompa classify`
 Classify a message and show routing hints.
 
 ```bash
-ao classify "We decided to use Postgres"
-ao classify "The API went down for 20 minutes"
+ompa classify "We decided to use Postgres"
+ompa classify "The API went down for 20 minutes"
 ```
 
-### `ao search`
+### `ompa search`
 Semantic search across the vault.
 
 ```bash
-ao search "authentication decisions"
-ao search "postgres" --limit 10
-ao search "decisions" --vault shared          # Dual-vault
-ao search "drafts" --vault personal
+ompa search "authentication decisions"
+ompa search "postgres" --limit 10
+ompa search "decisions" --vault shared          # Dual-vault
+ompa search "drafts" --vault personal
 ```
 
-### `ao write-note`
+### `ompa write-note`
 Write content to the vault with auto-classification.
 
 ```bash
-ao write-note "We won the Acme contract" --tags win,enterprise
-ao write-note "Private notes" --vault personal  # Dual-vault
+ompa write-note "We won the Acme contract" --tags win,enterprise
+ompa write-note "Private notes" --vault personal  # Dual-vault
 ```
 
-### `ao delete`
-Move one note to the vault's trash. `ao restore` undoes it.
+### `ompa delete`
+Move one note to the vault's trash. `ompa restore` undoes it.
 
 ```bash
-ao delete work/old-plan.md
-ao delete brain/diary.md --vault personal --shared-vault ./team --personal-vault ~/.private
+ompa delete work/old-plan.md
+ompa delete brain/diary.md --vault personal --shared-vault ./team --personal-vault ~/.private
 ```
 
-### `ao restore`
+### `ompa restore`
 Put a deleted note back where it was. Refused when something now exists at that path.
 
 ```bash
-ao restore t-1a2b3c4d
+ompa restore t-1a2b3c4d
 ```
 
-### `ao trash`
-List deleted notes, newest first. `ao trash empty` deletes them for good (admin; asks first,
+### `ompa trash`
+List deleted notes, newest first. `ompa trash empty` deletes them for good (admin; asks first,
 `--yes` skips the question, `--dry-run` only reports; notes under a legal hold are kept).
 
 ```bash
-ao trash
-ao trash empty --dry-run
-ao trash empty t-1a2b3c4d --yes
+ompa trash
+ompa trash empty --dry-run
+ompa trash empty t-1a2b3c4d --yes
 ```
 
 See [Delete, restore and the trash](../guides/delete-and-trash.md).
 
 ## Knowledge graph
 
-### `ao kg-query`
+### `ompa kg-query`
 Query the knowledge graph for an entity.
 
 ```bash
-ao kg-query Kai
-ao kg-query Kai --as-of 2025-12-31
+ompa kg-query Kai
+ompa kg-query Kai --as-of 2025-12-31
 ```
 
-### `ao kg-timeline`
+### `ompa kg-timeline`
 Get the full timeline of events for an entity.
 
 ```bash
-ao kg-timeline auth-service
+ompa kg-timeline auth-service
 ```
 
 ### `ompa kg-view`
@@ -219,84 +219,84 @@ The map follows your device's setting for less motion: the circles then change w
 
 When a note lies in an Obsidian vault and is the source of a fact, its name in the list of facts has a link, *Open in Obsidian*, and so has the entity that is the note itself. The page looks for the vault's `.obsidian` folder when it is made, and adds a link only for a Markdown note that was there. That can be your OMPA vault or a folder above it. Without Obsidian on the computer, pressing the link does nothing or brings up a message from your browser. Obsidian finds a vault by its name: with two vaults of one name, it may open the other. The page holds the name of the vault and the path of the note inside it, and not where the vault is.
 
-### `ao kg-stats`
+### `ompa kg-stats`
 Show knowledge graph statistics.
 
 ```bash
-ao kg-stats
+ompa kg-stats
 ```
 
-### `ao kg-populate`
+### `ompa kg-populate`
 Populate the KG from all vault notes (wikilinks, tags, folders).
 
 ```bash
-ao kg-populate
+ompa kg-populate
 ```
 
 ## Palace
 
-### `ao wings`
+### `ompa wings`
 List all palace wings.
 
 ```bash
-ao wings
+ompa wings
 ```
 
-### `ao rooms`
+### `ompa rooms`
 List rooms in a wing.
 
 ```bash
-ao rooms Orion
+ompa rooms Orion
 ```
 
-### `ao tunnel`
+### `ompa tunnel`
 Find tunnels between two wings.
 
 ```bash
-ao tunnel Kai Orion
+ompa tunnel Kai Orion
 ```
 
 ## Index and sync
 
-### `ao rebuild-index`
+### `ompa rebuild-index`
 Rebuild the semantic search index.
 
 ```bash
-ao rebuild-index
+ompa rebuild-index
 ```
 
-### `ao sync`
+### `ompa sync`
 Full sync: rebuild KG, palace, and semantic index from vault.
 
 ```bash
-ao sync
-ao sync --shared-vault ./team --personal-vault ~/.private
+ompa sync
+ompa sync --shared-vault ./team --personal-vault ~/.private
 ```
 
 ## Dual-vault operations
 
-### `ao export`
+### `ompa export`
 Export a note from personal vault to shared vault.
 
 ```bash
 # Preview first
-ao export work/decisions/postgres.md --shared-vault ./team --personal-vault ~/.private
+ompa export work/decisions/postgres.md --shared-vault ./team --personal-vault ~/.private
 
 # Confirm export
-ao export work/decisions/postgres.md --shared-vault ./team --personal-vault ~/.private --confirm
+ompa export work/decisions/postgres.md --shared-vault ./team --personal-vault ~/.private --confirm
 ```
 
-### `ao import-note`
+### `ompa import-note`
 Import a note from shared vault to personal vault.
 
 ```bash
-ao import-note team/decisions/postgres.md --shared-vault ./team --personal-vault ~/.private
+ompa import-note team/decisions/postgres.md --shared-vault ./team --personal-vault ~/.private
 ```
 
-### `ao migrate`
+### `ompa migrate`
 Migrate a single vault to dual-vault architecture.
 
 ```bash
-ao migrate --shared-path ./team-vault --personal-path ~/.ompa-personal
-ao migrate --shared-path ./team --personal-path ~/.private --rules all-shared
+ompa migrate --shared-path ./team-vault --personal-path ~/.ompa-personal
+ompa migrate --shared-path ./team --personal-path ~/.private --rules all-shared
 ```

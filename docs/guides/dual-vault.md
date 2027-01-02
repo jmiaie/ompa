@@ -14,14 +14,14 @@ Dual-vault mode separates **shared** (team/org) content from **personal** (priva
 from ompa import Ompa, DualVaultConfig, IsolationMode
 
 # Auto mode — content is classified automatically
-ao = Ompa(
+ompa = Ompa(
     shared_vault_path="./team-vault",
     personal_vault_path="~/.ompa-personal",
     isolation_mode="auto",
 )
 
 # Strict mode — explicit routing required
-ao = Ompa(
+ompa = Ompa(
     shared_vault_path="./team-vault",
     personal_vault_path="~/.ompa-personal",
     isolation_mode="strict",
@@ -38,7 +38,7 @@ config = DualVaultConfig(
     personal_path="~/.ompa-personal",
     isolation_mode=IsolationMode.AUTO,
 )
-ao = Ompa(config=config)
+ompa = Ompa(config=config)
 ```
 
 ## Isolation modes
@@ -101,28 +101,28 @@ result = ao.import_to_personal(
 
 ```bash
 # Init dual-vault
-ao init --shared-vault ./team-vault --personal-vault ~/.ompa-personal
+ompa init --shared-vault ./team-vault --personal-vault ~/.ompa-personal
 
 # Search
-ao search "postgres" --vault shared
-ao search "drafts" --vault personal
+ompa search "postgres" --vault shared
+ompa search "drafts" --vault personal
 
 # Sync both vaults
-ao sync --shared-vault ./team-vault --personal-vault ~/.ompa-personal
+ompa sync --shared-vault ./team-vault --personal-vault ~/.ompa-personal
 
 # Export to shared (preview first)
-ao export work/decisions/postgres.md \
+ompa export work/decisions/postgres.md \
   --shared-vault ./team-vault \
   --personal-vault ~/.ompa-personal
 
 # Export with confirmation
-ao export work/decisions/postgres.md \
+ompa export work/decisions/postgres.md \
   --shared-vault ./team-vault \
   --personal-vault ~/.ompa-personal \
   --confirm
 
 # Import from shared
-ao import-note work/decisions/postgres.md \
+ompa import-note work/decisions/postgres.md \
   --shared-vault ./team-vault \
   --personal-vault ~/.ompa-personal
 ```
@@ -130,7 +130,7 @@ ao import-note work/decisions/postgres.md \
 ## Migrating from single vault
 
 ```python
-ao = Ompa("./my-existing-vault")
+ompa = Ompa("./my-existing-vault")
 result = ao.migrate_to_dual_vault(
     shared_path="./team-vault",
     personal_path="~/.ompa-personal",
@@ -140,7 +140,7 @@ print(f"Shared: {result['shared_notes']} | Personal: {result['personal_notes']}"
 ```
 
 ```bash
-ao migrate \
+ompa migrate \
   --shared-path ./team-vault \
   --personal-path ~/.ompa-personal \
   --rules auto

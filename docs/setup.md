@@ -7,25 +7,27 @@ The [quick start](https://github.com/jmiaie/ompa/blob/main/README.md#quick-start
 ### 1. Install
 
 ```bash
-pip install ompa          # Core: keyword (BM25) search, no ML dependencies
-pip install "ompa[all]"   # Adds local semantic search for hybrid ranking
+uv tool install --upgrade ompa     # CLI on PATH; upgrades a previous uv tool install
+pip install -U ompa                # Core: keyword (BM25) search, no ML dependencies
+uvx ompa@latest --version          # newest CLI with nothing installed
+pip install -U "ompa[all]"         # Adds local semantic search for hybrid ranking
 ```
 
 ### 2. Initialize a vault
 
 ```bash
-ao init              # Create vault structure
-ao status            # Verify everything looks good
+ompa init              # Create vault structure
+ompa status            # Verify everything looks good
 ```
 
 ### 3. Use in a session
 
 ```bash
-ao session-start                              # ~2K token context injection
-ao classify "We decided to go with Postgres"  # Routes to right folder automatically
-ao search "authentication decisions"          # Local hybrid search (keyword-only without ompa[semantic])
-ao kg-query Kai                               # Query the knowledge graph
-ao wrap-up                                    # Session summary + save to vault
+ompa session-start                              # ~2K token context injection
+ompa classify "We decided to go with Postgres"  # Routes to right folder automatically
+ompa search "authentication decisions"          # Local hybrid search (keyword-only without ompa[semantic])
+ompa kg-query Kai                               # Query the knowledge graph
+ompa wrap-up                                    # Session summary + save to vault
 ```
 
 ### 4. Python API
@@ -33,7 +35,7 @@ ao wrap-up                                    # Session summary + save to vault
 ```python
 from ompa import Ompa
 
-ao = Ompa(vault_path="./workspace")
+ompa = Ompa(vault_path="./workspace")
 
 # Lifecycle
 context = ao.session_start().output       # ~2K-token context string (HookResult.output)
@@ -59,7 +61,7 @@ ao.palace.create_tunnel("Kai", "Orion", "auth-migration")
 ```python
 ao.write(content=transcript, file_path="work/chats/2023-05-20.md", date="2023-05-20")  # when it happened (default: today)
 ao.search("what did I buy two weeks ago?", temporal=True, reference_date="2023-05-30")
-ao = Ompa(vault_path="./workspace", temporal_ranking=True)    # or make it the default
+ompa = Ompa(vault_path="./workspace", temporal_ranking=True)    # or make it the default
 ```
 
 Point-in-time phrases ("3 weeks ago", "last Tuesday", "yesterday", "last weekend", "last week", "last month") are resolved against `reference_date` (default: today). Notes whose frontmatter `date` falls in that window are boosted by reciprocal rank fusion. Duration ranges ("past few months") and windows wider than 45 days are ignored. Undated notes are never boosted, and there is no general recency boost. A query without such a phrase returns exactly the normal ranking.
@@ -69,7 +71,7 @@ Point-in-time phrases ("3 weeks ago", "last Tuesday", "yesterday", "last weekend
 ### 6. Time-aware query expansion and contextual indexing (opt-in, off by default)
 
 ```python
-ao = Ompa(vault_path="./workspace", contextual_index=True)  # prepend source, title, date before BM25
+ompa = Ompa(vault_path="./workspace", contextual_index=True)  # prepend source, title, date before BM25
 ao.search("appointments in March", time_expand=True, reference_date="2023-05-30")
 ao.retrieve("appointments in March", limit=3, max_chars=1500)  # search, then read a bounded slice
 ao.kg_add("Kai", "lives_in", "Berlin", valid_from="2026-02-01", supersede=True)  # close the previous city

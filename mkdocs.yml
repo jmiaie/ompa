@@ -1,5 +1,5 @@
 site_name: OMPA
-site_description: Universal AI agent memory layer — vault + palace + temporal knowledge graph
+site_description: Give your agent a memory it can write and cite
 site_author: Micap AI
 repo_url: https://github.com/jmiaie/ompa
 repo_name: jmiaie/ompa
@@ -74,6 +74,7 @@ nav:
     - PRD: PRD.md
     - Roadmap: ROADMAP.md
     - KG Schema v1: kg-schema-v1.md
+  - Releasing: RELEASING.md
   - Changelog: changelog.md
 
 markdown_extensions:

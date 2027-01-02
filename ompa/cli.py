@@ -13,7 +13,7 @@ from rich.table import Table
 from ompa import Ompa
 from ompa.config import make_ompa
 
-app = typer.Typer(help="OMPA — Universal AI agent memory layer")
+app = typer.Typer(help="OMPA — Give your agent a memory it can write and cite")
 console = Console()
 
 
@@ -35,7 +35,7 @@ def _root(
         is_eager=True,
     ),
 ) -> None:
-    """OMPA — Universal AI agent memory layer."""
+    """OMPA — Give your agent a memory it can write and cite."""
 
 
 @app.command()
@@ -655,7 +655,7 @@ def doctor(
             note_count = len(list(fp.rglob("*.md")))
             checks.append(("OK", f"{folder}/", f"{note_count} notes"))
         else:
-            checks.append(("WARN", f"{folder}/", "Missing — run `ao init` to create"))
+            checks.append(("WARN", f"{folder}/", "Missing — run `ompa init` to create"))
 
     # Palace metadata
     palace_dir = vault_path / ".palace"
@@ -663,7 +663,7 @@ def doctor(
         ps = ao.palace.stats()
         checks.append(("OK", ".palace/", f"{ps['wing_count']} wings, {ps['room_count']} rooms"))
     else:
-        checks.append(("WARN", ".palace/", "Not built — run `ao init`"))
+        checks.append(("WARN", ".palace/", "Not built — run `ompa init`"))
 
     # Knowledge graph
     kg_db = vault_path / ".palace" / "knowledge_graph.sqlite3"
@@ -678,16 +678,16 @@ def doctor(
                 )
             )
         else:
-            checks.append(("WARN", "Knowledge Graph", "Empty — run `ao kg-populate` to fill"))
+            checks.append(("WARN", "Knowledge Graph", "Empty — run `ompa kg-populate` to fill"))
     else:
-        checks.append(("WARN", "Knowledge Graph", "Not initialized — run `ao init`"))
+        checks.append(("WARN", "Knowledge Graph", "Not initialized — run `ompa init`"))
 
     # Semantic index
     index_path = vault_path / ".palace" / "semantic_index"
     if index_path.exists() and any(index_path.iterdir()):
         checks.append(("OK", "Semantic Index", "Present"))
     else:
-        checks.append(("INFO", "Semantic Index", "Not built — run `ao rebuild-index` (optional)"))
+        checks.append(("INFO", "Semantic Index", "Not built — run `ompa rebuild-index` (optional)"))
 
     # Orphans
     try:

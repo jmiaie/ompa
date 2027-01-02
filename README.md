@@ -31,7 +31,7 @@ Not sure which? [OMPA vs Locus](https://github.com/jmiaie/ompa/blob/main/docs/om
 
 ```bash
 # 1. add the MCP server (Claude Code shown; the vault folder is created on first use)
-claude mcp add ompa --env OMPA_VAULT_PATH=$HOME/ompa-vault -- uvx --from ompa ompa-mcp
+claude mcp add ompa --env OMPA_VAULT_PATH=$HOME/ompa-vault -- uvx --from ompa@latest ompa-mcp
 # 2. tell your agent: "Remember that we chose Postgres for sessions."
 # 3. in a later session: "What did we decide about sessions, and where is it written down?"
 ```
@@ -84,14 +84,26 @@ On the full LongMemEval-S set (470 questions) this default install measures **R@
 
 The longer walkthrough (CLI session, Python API, opt-in date-aware ranking): [docs/setup.md](https://github.com/jmiaie/ompa/blob/main/docs/setup.md). Docs site: https://jmiaie.github.io/ompa/.
 
+## Install or upgrade
+
+Install the latest release, or upgrade an existing install:
+
+```bash
+uv tool install --upgrade ompa     # put ompa / ompa-mcp on PATH; upgrades a previous uv tool install
+pip install -U ompa                # upgrade in the current Python environment
+uvx ompa@latest --version          # run the newest CLI with nothing installed
+```
+
+`uv tool install --upgrade ompa`, `pip install -U ompa` and `uvx ompa@latest` were checked against PyPI for this tree (they resolve to 1.6.0). `@latest` makes `uvx` check for a newer release. Pin `ompa==1.6.0` when a frozen install matters more than picking up the next release.
+
 ## Install
 
-Every client runs the same server command, `uvx --from ompa ompa-mcp`, with the vault folder in the `OMPA_VAULT_PATH` environment variable. `uvx` is part of [uv](https://docs.astral.sh/uv/); it downloads and runs OMPA on demand, so there is no separate install step. `--from ompa` names the package, because `uvx` would otherwise look for a package called `ompa-mcp`. The folder does not have to exist yet: the first write creates the vault structure. Use an absolute path in config files.
+Every client runs the same server command, `uvx --from ompa@latest ompa-mcp`, with the vault folder in the `OMPA_VAULT_PATH` environment variable. `uvx` is part of [uv](https://docs.astral.sh/uv/); it downloads and runs OMPA on demand, so there is no separate install step. `--from ompa@latest` names the package and asks `uvx` to check PyPI for a newer release; `uvx` would otherwise look for a package called `ompa-mcp`, and plain `--from ompa` can reuse a copy it downloaded earlier. Pin a version (`--from ompa==1.6.0`) when you need a frozen install. The MCP Registry listing stays pinned to the published version. The folder does not have to exist yet: the first write creates the vault structure. Use an absolute path in config files.
 
 | Client | How to add OMPA |
 |:---|:---|
-| Claude Code | `claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ompa-mcp` |
-| Codex | `codex mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ompa-mcp` |
+| Claude Code | `claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa@latest ompa-mcp` |
+| Codex | `codex mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa@latest ompa-mcp` |
 | VS Code | Run the `code --add-mcp` command below. |
 | Claude Desktop | Settings > Developer > Edit Config opens `claude_desktop_config.json`. Add the JSON block below, then restart the app. |
 | Cursor | Add the JSON block below to `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (one project). |
@@ -104,7 +116,7 @@ The JSON block for Claude Desktop, Cursor and Windsurf:
   "mcpServers": {
     "ompa": {
       "command": "uvx",
-      "args": ["--from", "ompa", "ompa-mcp"],
+      "args": ["--from", "ompa@latest", "ompa-mcp"],
       "env": {
         "OMPA_VAULT_PATH": "/path/to/vault"
       }
@@ -116,7 +128,7 @@ The JSON block for Claude Desktop, Cursor and Windsurf:
 The VS Code command:
 
 ```bash
-code --add-mcp '{"name":"ompa","type":"stdio","command":"uvx","args":["--from","ompa","ompa-mcp"],"env":{"OMPA_VAULT_PATH":"/path/to/vault"}}'
+code --add-mcp '{"name":"ompa","type":"stdio","command":"uvx","args":["--from","ompa@latest","ompa-mcp"],"env":{"OMPA_VAULT_PATH":"/path/to/vault"}}'
 ```
 
 <details>
@@ -127,7 +139,7 @@ Codex, in `~/.codex/config.toml`:
 ```toml
 [mcp_servers.ompa]
 command = "uvx"
-args = ["--from", "ompa", "ompa-mcp"]
+args = ["--from", "ompa@latest", "ompa-mcp"]
 
 [mcp_servers.ompa.env]
 OMPA_VAULT_PATH = "/path/to/vault"
@@ -141,7 +153,7 @@ VS Code, in `.vscode/mcp.json` (the top-level key is `servers`, not `mcpServers`
     "ompa": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "ompa", "ompa-mcp"],
+      "args": ["--from", "ompa@latest", "ompa-mcp"],
       "env": {
         "OMPA_VAULT_PATH": "/path/to/vault"
       }
@@ -152,7 +164,7 @@ VS Code, in `.vscode/mcp.json` (the top-level key is `servers`, not `mcpServers`
 
 **Releases before 1.3.0.** The `ompa-mcp` command arrived in 1.3.0. On 1.2.1 and earlier, start the same server under its older name: replace `ompa-mcp` with `ao-mcp` in the commands and blocks above, for example `claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ao-mcp`. `ao-mcp` keeps working in 1.3.0 and later. Those releases list every tool and have no `--profile` flag.
 
-These forms were checked against each vendor's documentation on 2026-12-11. If a client has moved its settings since, use its own "add MCP server" screen with the command `uvx`, the arguments `--from ompa ompa-mcp` and the environment variable shown.
+These forms were checked against each vendor's documentation on 2026-12-11. If a client has moved its settings since, use its own "add MCP server" screen with the command `uvx`, the arguments `--from ompa@latest ompa-mcp` and the environment variable shown.
 
 </details>
 
@@ -164,7 +176,7 @@ These forms were checked against each vendor's documentation on 2026-12-11. If a
 
 **Which folders the server opens.** Only `OMPA_VAULT_PATH` (the working directory when that is unset) and directories listed in `OMPA_VAULT_ROOTS`. A `vault_path` outside those is refused. Upgrading from a release that accepted any client path: [changelog](https://github.com/jmiaie/ompa/blob/main/CHANGELOG.md) and [MCP guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md).
 
-**Hybrid search over MCP, without PyTorch.** Use `uvx --from "ompa[semantic-lite]" ompa-mcp` (in a config file, `"args": ["--from", "ompa[semantic-lite]", "ompa-mcp"]`). From 1.5.0 the server starts loading the model (an 87 MB download the first time) in the background as soon as it starts, without delaying the client's handshake; until it is ready, `ao_search` and `ao_retrieve` return keyword results at once with `search: "keyword"` and a `search_hint` saying so, and `ao_status` shows `semantic_warmup` (`warming`, `ready` or `unavailable`). `ompa warmup` downloads it ahead of time. The MCP Registry entry installs this extra from 1.5.0. This extra arrived in release 1.3.0, which also needed `OMPA_SEMANTIC_BACKEND=lite` in the environment variables; from 1.4.0 the extra alone is enough (the variable still works). `ao_search` and `ao_retrieve` say which search ran in their `search` field. Details: [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
+**Hybrid search over MCP, without PyTorch.** Use `uvx --from "ompa[semantic-lite]@latest" ompa-mcp` (in a config file, `"args": ["--from", "ompa[semantic-lite]@latest", "ompa-mcp"]`). From 1.5.0 the server starts loading the model (an 87 MB download the first time) in the background as soon as it starts, without delaying the client's handshake; until it is ready, `ao_search` and `ao_retrieve` return keyword results at once with `search: "keyword"` and a `search_hint` saying so, and `ao_status` shows `semantic_warmup` (`warming`, `ready` or `unavailable`). `ompa warmup` downloads it ahead of time. The MCP Registry entry installs this extra from 1.5.0. This extra arrived in release 1.3.0, which also needed `OMPA_SEMANTIC_BACKEND=lite` in the environment variables; from 1.4.0 the extra alone is enough (the variable still works). `ao_search` and `ao_retrieve` say which search ran in their `search` field. Details: [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
 
 **Without `uvx`.** After `pip install ompa`, the same server is `ompa-mcp`, `ao-mcp` or `python -m ompa.mcp_server`.
 

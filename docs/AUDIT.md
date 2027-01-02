@@ -21,7 +21,7 @@ needs the optional `cryptography` package: `pip install ompa[audit]`.
 ```python
 from ompa import Ompa
 
-ao = Ompa(vault_path="./vault", audit=True, principal="agent-7")   # audit on
+ompa = Ompa(vault_path="./vault", audit=True, principal="agent-7")   # audit on
 ao.write("Kai owns the Orion budget. [[Kai]]", file_path="work/orion.md")
 ao.kg_add("Kai", "works_on", "Orion")
 
@@ -41,18 +41,18 @@ ao.forget("Zorblatt Quince")        # right to erasure (admin), tombstone kept
 CLI:
 
 ```bash
-ao audit enable --vault-path ./vault          # migrate an existing vault (baseline snapshot)
-ao audit keygen ~/.ompa/audit.pem             # Ed25519 (needs ompa[audit]); --alg hmac for stdlib
-ao audit verify --vault-path ./vault [--key ~/.ompa/audit.pem.pub] [--anchor head.json]
-ao audit head  --vault-path ./vault > ~/anchors/$(date +%F).json
-ao audit export bundle.json --vault-path ./vault --proof 42
-ao audit verify-bundle bundle.json --key audit.pem.pub
-ao audit as-of 2026-10-21T08:00:00Z Kai --vault-path ./vault
-ao audit log --vault-path ./vault --last 20
-ao forget "Zorblatt Quince" --alias "Z. Quince" --vault-path ./vault [--dry-run]
-ao retention add 30 --tag scratch ; ao retention apply [--dry-run] ; ao retention list
-ao hold add "Acme" --kind subject --reason "case 42" ; ao hold release h-1234abcd
-ao acl init alice --reader team:eng --team eng=bob,carol ; ao acl show
+ompa audit enable --vault-path ./vault          # migrate an existing vault (baseline snapshot)
+ompa audit keygen ~/.ompa/audit.pem             # Ed25519 (needs ompa[audit]); --alg hmac for stdlib
+ompa audit verify --vault-path ./vault [--key ~/.ompa/audit.pem.pub] [--anchor head.json]
+ompa audit head  --vault-path ./vault > ~/anchors/$(date +%F).json
+ompa audit export bundle.json --vault-path ./vault --proof 42
+ompa audit verify-bundle bundle.json --key audit.pem.pub
+ompa audit as-of 2026-10-21T08:00:00Z Kai --vault-path ./vault
+ompa audit log --vault-path ./vault --last 20
+ompa forget "Zorblatt Quince" --alias "Z. Quince" --vault-path ./vault [--dry-run]
+ompa retention add 30 --tag scratch ; ompa retention apply [--dry-run] ; ompa retention list
+ompa hold add "Acme" --kind subject --reason "case 42" ; ompa hold release h-1234abcd
+ompa acl init alice --reader team:eng --team eng=bob,carol ; ompa acl show
 ```
 
 MCP tools: `ao_audit_verify`, `ao_audit_head`, `ao_audit_export`, `ao_forget`
@@ -104,7 +104,7 @@ body_hash  = SHA-256( canonical_json(body + {"_salt": 128 random bits}) )
   is on). It is written atomically in the same transaction as the entries, and
   it is how tail truncation is detected.
 
-### Verification (`verify`, `ao audit verify`, `ao_audit_verify`)
+### Verification (`verify`, `ompa audit verify`, `ao_audit_verify`)
 
 Verification re-derives everything and reports each problem with its kind and seq:
 
@@ -147,7 +147,7 @@ next `verify`, subject to the conditions below.
    alone.** No local-only hash chain can prevent it, and we test this limit
    explicitly (`test_full_rehash_needs_anchor_or_key`, MC mode
    `unsigned_rehash`: 0% detected without an anchor, 100% with one).
-2. **External anchors defeat full rewrites.** Periodically store `ao audit
+2. **External anchors defeat full rewrites.** Periodically store `ompa audit
    head` output somewhere the attacker cannot write: a ticket, a WORM bucket,
    another system's log, email to yourself. Pass the saved heads to
    `verify --anchor`. Any rewrite of history before an anchored head is
@@ -237,7 +237,7 @@ log; rate-limit untrusted callers upstream.
   even when the keyword index holds the current note. A keyword-only hit is
   still compared with the keyword index. The excerpt and `content_sha256` are
   still from the current file. To restore full-chunk verification, rebuild the
-  index explicitly from a writable instance (`ao rebuild-index`, or
+  index explicitly from a writable instance (`ompa rebuild-index`, or
   `Ompa.rebuild_index()`), which stores the chunk hashes. Read-only mode never
   rebuilds or writes the index for this.
   `ao_retrieve` reads the current file. To detect edits, compare hashes.
@@ -277,7 +277,7 @@ that entry's body.
 `policy.change`.
 
 **Retention**: `add_retention_rule(ttl_days, tag=… | folder=… | predicate=… |
-all=True)`, then `apply_retention(dry_run=False)` (CLI: `ao retention apply`).
+all=True)`, then `apply_retention(dry_run=False)` (CLI: `ompa retention apply`).
 Run it from cron or CI; nothing expires automatically in the background.
 
 * Notes are aged by when they were last written: the file's mtime, or the last
@@ -382,7 +382,7 @@ the vault with their own tools.
 * A malformed file **fails closed**: opening the vault raises.
 * Each vault has its own ACL. In dual-vault mode, give the personal vault
   `AccessPolicy.template(owner)` (private) and the shared vault team grants.
-* `set_acl()` / `ao acl init` installs one. Once an ACL exists, changing it
+* `set_acl()` / `ompa acl init` installs one. Once an ACL exists, changing it
   requires `admin`. **Bootstrapping is unauthenticated**: whoever creates the
   first ACL owns the vault.
 * An ACL forces audit on, because denials must be recorded.
@@ -400,18 +400,18 @@ audited if `Ompa(audit=True)`, or if it already has `.palace/audit.sqlite3`
 (or its head file, or `acl.json`).
 
 1. Back up the vault.
-2. Run `ao audit enable --vault-path VAULT [--key KEY]`, or call
+2. Run `ompa audit enable --vault-path VAULT [--key KEY]`, or call
    `Ompa(...).enable_audit()`. This creates the log and records a **baseline**
    (`note.baseline` per note with its SHA-256, `fact.baseline` per KG row).
    History *before* enabling is not reconstructable; the baseline is the
    audited starting state.
-3. Optional: `ao audit keygen` and pass `--key` / `audit_key=` (or set
+3. Optional: `ompa audit keygen` and pass `--key` / `audit_key=` (or set
    `$OMPA_AUDIT_KEY_FILE`). Enabling signing on an existing log appends an
    `audit.key` entry. Earlier entries remain covered by the chain and are
    reported as an unsigned prefix.
-4. Optional: `ao acl init OWNER …` and `ao retention add …`.
-5. Schedule `ao audit verify` plus anchor storage (e.g. daily `ao audit head`
-   to an external location), and `ao retention apply` if you use retention.
+4. Optional: `ompa acl init OWNER …` and `ompa retention add …`.
+5. Schedule `ompa audit verify` plus anchor storage (e.g. daily `ompa audit head`
+   to an external location), and `ompa retention apply` if you use retention.
 
 KG schema changes are additive (three nullable columns) and happen
 automatically. The semantic index format is unchanged; citations are computed

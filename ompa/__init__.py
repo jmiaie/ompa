@@ -1,7 +1,7 @@
 """
 OMPA — Obsidian-MemPalace-Agnostic
 
-Universal AI agent memory layer.
+Give your agent a memory it can write and cite.
 Combines obsidian-mind vault conventions + MemPalace palace structure + temporal knowledge graph.
 
 Works with any AI agent: Claude Code, OpenClaw, Codex, Gemini CLI, LangChain, LlamaIndex,

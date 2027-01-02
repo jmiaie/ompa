@@ -74,6 +74,10 @@ ao.hooks.register_hook("my_hook", MyHook())
 
 Update `CHANGELOG.md` under `[Unreleased]` with your change before opening a PR.
 
+## Public descriptions and releases
+
+Keep the README tagline, `pyproject.toml` description, `mkdocs.yml` `site_description`, docs home page and `server.json` in sync. `pytest tests/test_distribution.py` fails if the version or those descriptions drift. On a release, follow [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Pull requests
 
 - Open a PR against `main`

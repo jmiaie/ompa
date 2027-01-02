@@ -375,7 +375,9 @@ class StopHook(Hook):
                         f"{kg_stats['current_facts']} current facts"
                     )
                     if kg_stats["triple_count"] == 0:
-                        lines.append("**WARNING:** KG is empty — run `ao kg-populate` or `ao sync`")
+                        lines.append(
+                            "**WARNING:** KG is empty — run `ompa kg-populate` or `ompa sync`"
+                        )
                 except Exception as e:
                     logger.debug("KG stats unavailable in wrap-up: %s", e)
 

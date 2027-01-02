@@ -4,10 +4,12 @@ OMPA exposes all of its capabilities as an MCP (Model Context Protocol) server w
 
 ## Setup
 
+Every client can run `uvx --from ompa@latest ompa-mcp`. `@latest` asks `uvx` to check PyPI for a newer release; pin `ompa==1.6.0` when you need a frozen install. After `pip install ompa` or `uv tool install ompa`, the same server is `ompa-mcp`.
+
 ### Claude Desktop
 
 ```bash
-claude mcp add ompa -- python -m ompa.mcp_server
+claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/your/vault -- uvx --from ompa@latest ompa-mcp
 ```
 
 Or add manually to `~/.claude/claude_desktop_config.json`:
@@ -16,8 +18,8 @@ Or add manually to `~/.claude/claude_desktop_config.json`:
 {
   "mcpServers": {
     "ompa": {
-      "command": "python",
-      "args": ["-m", "ompa.mcp_server"],
+      "command": "uvx",
+      "args": ["--from", "ompa@latest", "ompa-mcp"],
       "env": {
         "OMPA_VAULT_PATH": "/path/to/your/vault"
       }
@@ -36,8 +38,8 @@ Add to `.cursor/mcp.json` in your project root:
 {
   "mcpServers": {
     "ompa": {
-      "command": "python",
-      "args": ["-m", "ompa.mcp_server"],
+      "command": "uvx",
+      "args": ["--from", "ompa@latest", "ompa-mcp"],
       "env": {
         "OMPA_VAULT_PATH": "${workspaceFolder}/.ompa-vault"
       }
@@ -126,8 +128,8 @@ In a client config, add the flag to `args`:
 {
   "mcpServers": {
     "ompa": {
-      "command": "python",
-      "args": ["-m", "ompa.mcp_server", "--profile", "full"]
+      "command": "uvx",
+      "args": ["--from", "ompa@latest", "ompa-mcp", "--profile", "full"]
     }
   }
 }
@@ -186,17 +188,15 @@ Once connected, Claude can use OMPA tools naturally in conversation. `ao_classif
 
 ```bash
 # Start MCP server directly (for testing); serves the core profile
-python -m ompa.mcp_server
+ompa-mcp
 # Every tool
-python -m ompa.mcp_server --profile full
-# Same server via its console script: ao-mcp (also ompa-mcp from 1.3.0)
+ompa-mcp --profile full
+# Same server under its older name, or as a module
 ao-mcp
+python -m ompa.mcp_server
 
 # With a specific vault
-OMPA_VAULT_PATH=/path/to/vault python -m ompa.mcp_server
-
-# With semantic search enabled
-OMPA_ENABLE_SEMANTIC=true python -m ompa.mcp_server
+OMPA_VAULT_PATH=/path/to/vault ompa-mcp
 ```
 
 The server communicates over stdio (standard MCP transport).

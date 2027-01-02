@@ -1,6 +1,6 @@
 # CLAUDE.md — OMPA
 
-You are building **OMPA** (Obsidian-MemPalace-Agnostic) — a universal AI agent memory layer.
+You are building **OMPA** (Obsidian-MemPalace-Agnostic) — give your agent a memory it can write and cite.
 
 ## What It Does
 
@@ -65,7 +65,7 @@ ao.restore_note(r["trash_id"])
 
 ```bash
 # Claude Code (uvx needs --from: the package is ompa, the command is ompa-mcp)
-claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa ompa-mcp
+claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa@latest ompa-mcp
 
 # Listed by default (core profile):
 # ao_session_start, ao_search, ao_retrieve, ao_write,
@@ -97,6 +97,9 @@ pip install -e ".[dev]"   # Dev deps
 
 # Run tests
 pytest tests/ -v
+# Version and description drift (pyproject, server.json, __version__, docs):
+pytest tests/test_distribution.py
+# Release checklist: docs/RELEASING.md
 
 # CLI (`ompa` since 1.3.0; `ao` is the same CLI under its older name)
 ompa init

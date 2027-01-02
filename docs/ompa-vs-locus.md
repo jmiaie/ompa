@@ -19,7 +19,7 @@ Both libraries are by Micap AI. They share a local-first stance (SQLite, no requ
 | Typical commands | `locus index ./docs` then `locus retrieve "…"` | `ompa init`, `ompa write-note`, `ompa search`, `ompa session-start` |
 | What you get back | Chunks printed with `via=bm25` (also `kg`, `link:hopN`, and other provenance tags) and an `explain` narrative | Python results with path, line span, and `content_sha256` on `SearchResult.citation`. The CLI prints score, match type, path, and an excerpt |
 | Memory shape | Chunk index + temporal knowledge graph | Vault + palace (wings, rooms, and drawers) + temporal knowledge graph |
-| MCP | `locus mcp --store /path/to/.locus` | `uvx --from ompa ompa-mcp`, or `ompa-mcp` after `pip install ompa` |
+| MCP | `locus mcp --store /path/to/.locus` | `uvx --from ompa@latest ompa-mcp`, or `ompa-mcp` after `pip install ompa` |
 | Docs | https://github.com/jmiaie/locus | https://jmiaie.github.io/ompa/ |
 | LongMemEval-S (470 questions) | R@5 0.977, MRR@10 0.911; opt-in dense re-rank plus date-aware ranking lifts MRR to 0.937 | R@5 0.981, MRR@10 0.933 |
 
