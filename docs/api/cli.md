@@ -167,7 +167,7 @@ The command writes one HTML page, `.palace/kg-view.html`, and opens it in your b
 
 - **Pick an entity** in the picture or in the list to see its facts, their dates and the notes they came from. Then *1 step around* and *2 steps around* draw only its surroundings.
 - **Facts true on** chooses the day. Solid lines are true on that day. Tick *Also show ended and future facts* to add ended ones (dashed) and ones that have not started (dotted). Without dated facts these controls are hidden.
-- **Move around** by dragging, and zoom with the wheel, a pinch or the buttons. Zooming in makes room for more labels. With the keyboard, focus the picture and use the arrow keys, `+`, `-` and `0`. The list beside it gives the facts of any entity as text.
+- **Move around** by dragging, and zoom with the wheel, a pinch or the buttons. With more than about 30 entities in one picture, only a part of the names shows at first, the best connected ones, so that they stay readable. Zooming in brings the others, and then the words on the lines. Point at a dot to read its name at any time, or press it: the chosen entity always shows its name. With the keyboard, focus the picture and use the arrow keys, `+`, `-` and `0`. The list beside it gives the facts of any entity as text.
 - **Large graphs**, with more than 150 entities to show, open as a map. See below.
 - **Relations** chooses which kinds of fact to draw. `in_folder`, `in_subfolder` and `created_on` start switched off, because they join nearly every note to the same few dots.
 
@@ -189,7 +189,7 @@ The map shows the whole graph as groups of entities that belong together. Each c
 - **Relations** decide the groups. Press a [layer](#layers), or switch one relation off or on, and the map is made again. Switch off a relation that gives nearly everything one of a few values, such as `status` or `type`: it pulls the map towards those values. With `in_folder` on, the groups follow your folders more closely.
 - **Show** switches between the map, *single entities* (150 at first, up to 600) and the surroundings of one entity.
 
-**How it is grouped.** By the links alone: entities with more links among themselves than chance would give form a group. The page tries fine and coarse groupings and keeps the one that changes least from one to the next. A relation that gives each entity one place, shared with a moderate number of others, counts twice: `orbits` and `member_of` do, a tag on half of your notes does not. Names, folders and dates play no part. The same facts always give the same map.
+**How it is grouped.** By the links alone: entities with more links among themselves than chance would give form a group. The page tries fine and coarse groupings and keeps the one that changes least from one to the next. A relation that gives each entity one place, shared with a moderate number of others, counts twice: `orbits` and `member_of` do, a tag on half of your notes does not. Names and dates play no part, and folders only in the [folder layer](#folders-as-circles). The same facts always give the same map.
 
 **Where it can differ from what you expect:**
 
@@ -208,12 +208,23 @@ The map shows the whole graph as groups of entities that belong together. Each c
 A layer is a set of relations. Press one above the picture, and the map is made from those relations alone: entities grouped by what they are part of, by who works with whom, or by what depends on what. Entities without such a fact are left out, and a layer that fits one picture opens as single entities. The stars glide to their new circles, and each keeps the color of the circle it was in, so a circle of one color stayed together and a circle of many colors did not.
 
 - **Suggested layers** come from the names of your relations: *People* for `leads` and `member_of`, *Dependencies* for `depends_on` and `uses`, *Part of*, *Links*, *Tags* and a few more. The words are English. A relation that none of them fits is a layer of its own. With more than seven, the smallest share one called *Other*. The page opens with *Default*, which leaves out folders and dates, and both are a layer of their own.
+- **Two layers of the same relations share one button,** which gives both names: *Default (Links)* when your default view holds nothing but links. A second button would show the same map.
 - **Combine layers** under *Relations*, where the same sets have a tick box each. Any mix works, and the map follows.
 - **Make your own** there too: tick what belongs in it, type a name and press *Save as layer*. Your browser keeps it for the next page of this graph. It keeps the name of the graph, of the layer and of its relations, and no fact. Two graphs with one name share their layers. Some browsers do not let a page opened from a file save anything: the layer then lasts until you close the page, and the page says so. To remove a layer, press it, then *Remove layer* under *Relations*.
-- **The colors** show the layer you came from, after a switch. *Color these groups instead* gives each circle its own color again. Gray means that the entity was in none of the circles shown before. There are six colors, so with more circles than that they repeat. The list beside the picture gives the same as names and shares, and inside a group it names every old group, in the order of the slices: clockwise from the top, the largest first.
+- **The colors** show the layer you came from, after a switch. *Color these circles instead* gives each circle its own color again. Gray means that the entity was in none of the circles shown before. There are six colors, so with more circles than that they repeat. The list beside the picture gives the same as names and shares, and inside a group it names every old group, in the order of the slices: clockwise from the top, the largest first.
 - **Back** in the browser returns to the layer before.
 
 The map follows your device's setting for less motion: the circles then change without the flight. A graph that fits one picture has no layers, and neither has one with a single relation.
+
+#### Folders as circles
+
+A layer that only says which folder a note is in (`in_folder`, `in_subfolder` and the like) is not worked out from links. Each folder is a circle with its notes in it.
+
+- **Go in** to see the folders inside, or the names of the notes, in rows. With notes beside inner folders, those notes have a circle too: *work itself*.
+- **With one folder around everything,** the map starts with the folders inside it. If there are none, it is a single circle, and the page says so.
+- **The day** counts here: each note is in the folder it was in on that day.
+- **A line between two folders** stands for a note that is in both. Notes are known by name, so two files called `README.md` are one entity. It is drawn in one of its folders, and its list of facts gives the others.
+- **Tick another relation** as well, and the map is made from links again, with the folders as part of them.
 
 ### Open a note in Obsidian
 

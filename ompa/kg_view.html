@@ -46,6 +46,7 @@ svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: gra
 .zoom { position: absolute; right: .7rem; top: .7rem; display: flex; gap: .3rem; }
 #keys { display: none; position: absolute; right: .7rem; bottom: .7rem; padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; }
 #stage:focus-visible #keys { display: block; }
+#stage:focus-visible #legend { bottom: 3.2rem; }
 .zoom button { min-width: 2.4rem; min-height: 2.4rem; }
 #note { padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; }
 #top { position: absolute; left: .7rem; top: .7rem; max-width: calc(100% - 9.5rem); display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; pointer-events: none; }
@@ -84,7 +85,8 @@ li { padding: .45rem 0; border-top: 1px solid var(--edge); overflow-wrap: anywhe
 .edge.weak:not(.lit) { display: none; }
 @media (forced-colors: active) { .map .edge path.ink { opacity: 1; } .tinted { display: none !important; } }
 svg text { fill: var(--text); font: 13px system-ui, sans-serif; text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; unicode-bidi: isolate; }
-.node.pick text { font-weight: 700; }
+.node.pick text, #call text { font-weight: 700; }
+#call { pointer-events: none; }
 .edge text { fill: var(--soft); font-size: 11.5px; }
 .edge path, .key { fill: none; stroke: var(--line); stroke-width: 1.6; }
 .edge .wide { stroke: transparent; stroke-width: 12; }
@@ -95,8 +97,9 @@ svg text { fill: var(--text); font: 13px system-ui, sans-serif; text-anchor: mid
 .node.dim text { fill: var(--soft); }
 .edge.dim { opacity: .35; }
 .edge.dim text { display: none; }
-.off text { display: none; }
-@media (hover: none) { .hover { display: none; } }
+.off text, .spoken text { display: none; }
+.touch { display: none; }
+@media (hover: none) { .hover { display: none; } .touch { display: inline; } }
 @media (max-width: 800px) {
   .roomy { display: none; }
   body { display: block; height: auto; }
@@ -118,11 +121,11 @@ svg text { fill: var(--text); font: 13px system-ui, sans-serif; text-anchor: mid
 </header>
 <main>
 <div id="stage" tabindex="0" role="group" aria-label="Picture of the graph. Arrow keys move it, plus and minus zoom, 0 fits it to the window. Escape goes back. To read it as text, pick from the list.">
-<svg id="svg" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path id="tip" d="M0 0 10 5 0 10z"/></marker></defs><g id="view"><g id="edges"></g><g id="nodes"></g></g></svg>
+<svg id="svg" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path id="tip" d="M0 0 10 5 0 10z"/></marker></defs><g id="view"><g id="edges"></g><g id="nodes"></g><g id="call" class="off"><text></text></g></g></svg>
 <div class="zoom"><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="out" aria-label="Zoom out">&minus;</button><button type="button" id="fit">Fit</button></div>
-<div id="top"><nav id="crumbs" aria-label="Place on the map"><ol></ol></nav><div id="hue" class="soft tinted" hidden><span id="huetext"></span> <button type="button" id="rehue">Color these groups instead</button></div><div id="note" class="soft"><span id="notetext"></span> <button type="button" id="more">Show more</button></div></div>
+<div id="top"><nav id="crumbs" aria-label="Place on the map"><ol></ol></nav><div id="hue" class="soft tinted" hidden><span id="huetext"></span> <button type="button" id="rehue">Color these circles instead</button></div><div id="note" class="soft"><span id="notetext"></span> <button type="button" id="more">Show more</button></div></div>
 <div id="keys" class="soft">Arrow keys move, + and &minus; zoom, 0 fits, Escape goes back</div>
-<div id="legend" class="soft"><div id="mapkey">Circle: a group. Press it to go inside.<span class="roomy"> Specks: its entities, or a sample.</span><span id="keyhue" class="tinted"></span><span id="keyhub"><br>Dot: an entity that links most of the groups.</span><span id="keyleft"><br>Ring: the group you just left.</span><span class="roomy"><br>Line: facts between two<span id="strong">, the strongest few of each<span class="hover">. Point at a circle for all of its lines</span></span>.</span><span id="hint"> Zoom in for more names.</span></div><div id="datekey"><svg><path class="key" d="M1 4H33"/></svg> <span id="keynow"></span><br><svg><path class="key ended" d="M1 4H33"/></svg> ended<br><svg><path class="key future" d="M1 4H33"/></svg> not started yet</div></div>
+<div id="legend" class="soft"><div id="mapkey">Circle: a <span class="kind">group</span>. Press it to go inside.<span class="roomy"> Specks: its entities, or a sample.</span><span id="keyhue" class="tinted"></span><span id="keyhub"><br>Dot: an entity that links most of the groups.</span><span id="keyleft"><br>Ring: the <span class="kind">group</span> you just left.</span><span id="keyline" class="roomy"><br>Line: facts between two<span id="strong">, the strongest few of each<span class="hover">. Point at a circle for all of its lines</span></span>.</span><span id="hint"> Zoom in for more names.</span></div><div id="hintkey" hidden>Zoom in for more names<span id="hintrel"> and relations</span><span class="hover">, or point at a dot</span><span class="touch">, or tap a dot</span>.</div><div id="datekey"><svg><path class="key" d="M1 4H33"/></svg> <span id="keynow"></span><br><svg><path class="key ended" d="M1 4H33"/></svg> ended<br><svg><path class="key future" d="M1 4H33"/></svg> not started yet</div></div>
 </div>
 <aside aria-label="Entities and facts">
 <label for="find">Find an entity</label>
@@ -422,7 +425,7 @@ const core = (() => {
      ``hub`` is the lead when it ties most of the parts together: it is then shown between
      them, because putting it inside any one of them would be arbitrary. ``parts`` is null
      when the group fits one picture or has no groups inside. */
-  const atlas = (facts, names, hidden, room, goal) => {
+  const atlas = (facts, names, hidden, room, goal, day = null) => {
     const count = names.length, order = Int32Array.from(names.keys()).sort((a, b) => names[a] < names[b] ? -1 : 1);
     const rank = new Int32Array(count), from = new Int32Array(count + 1), used = new Uint8Array(count);
     order.forEach((id, i) => { rank[id] = i; });
@@ -517,7 +520,56 @@ const core = (() => {
       g.parts = found.sort((a, b) => b.length - a.length || a[0] - b[0]).map((ids) => ({ up: g, ids }));
       return g;
     };
-    const root = split({ up: null, ids: [...order.keys()].filter((i) => used[i]) });
+    /* Folders are groups already. They are taken as they are, and not worked out from links: a folder is
+       linked to everything in it, so as an entity it would be one dot in a ring of all the others.
+       A group holds what is in the folder on ``day``. The folder itself is not in it, unless a note has
+       its name. ``shelf`` leads from a folder to its group, ``leaf`` from a note to the innermost one. */
+    const shelf = new Map(), leaf = new Map(), DEEP = 100, text = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+    const shelve = () => {
+      const all = [...new Set(on.map((f) => f[O]))].sort((a, b) => rank[a] - rank[b]), named = new Map(all.map((id) => [names[id], id]));
+      const over = new Map(), deep = new Map(), subs = new Map(), held = new Map(), home = new Map();
+      const add = (map, key, one) => { if (map.has(key)) map.get(key).push(one); else map.set(key, [one]); };
+      // "work/active" lies in "work", by its path. A fact would not do: a note may have the name of a folder.
+      // In the order of names, the outer folder comes first, so its depth is known. Both limits only matter to made-up names.
+      for (const id of all) {
+        let path = names[id], at;
+        for (let n = 0; n < DEEP && at === undefined && path; n++) { path = path.slice(0, Math.max(path.lastIndexOf("/"), 0)); if (path) at = named.get(path); }
+        if (deep.get(at) === DEEP) at = over.get(at);
+        over.set(id, at);
+        deep.set(id, at === undefined ? 0 : deep.get(at) + 1);
+        if (at !== undefined) add(subs, at, id);
+      }
+      // One place each: where it is on that day, or else where it was last, and the innermost folder of those.
+      const then = (f) => status(f, day) === "now";
+      const nearer = (a, b) => then(a) - then(b) || text(a[TO] ?? "~", b[TO] ?? "~") || deep.get(a[O]) - deep.get(b[O]) || text(a[FROM] ?? "", b[FROM] ?? "") || rank[b[O]] - rank[a[O]];
+      for (const f of on) if (f[S] === f[O] || over.get(f[S]) !== f[O]) if (!home.has(f[S]) || nearer(f, home.get(f[S])) > 0) home.set(f[S], f);
+      for (const [id, f] of home) add(held, f[O], rank[id]);
+      const sorted = (ids) => ids.sort((a, b) => a - b), largest = (parts) => parts.sort((a, b) => b.ids.length - a.ids.length || rank[a.lead] - rank[b.lead]);
+      const group = (up, lead, ids, more) => ({ up, lead, ids: sorted(ids), hub: -1, parts: null, ...more });
+      const make = (id, up) => {
+        const chain = [id];
+        // A folder that holds one folder and nothing else is one step down, not two.
+        while (!held.has(id) && subs.get(id)?.length === 1) { [id] = subs.get(id); chain.push(id); }
+        const files = held.get(id) ?? [], g = group(up, id, [...files]);
+        for (const one of chain) shelf.set(one, g);
+        if (subs.has(id)) {
+          const parts = subs.get(id).map((k) => make(k, g));
+          if (files.length) parts.push(group(g, id, files, { loose: true }));
+          g.parts = largest(parts);
+          g.ids = sorted(parts.flatMap((q) => q.ids));
+        }
+        if (files.length) for (const i of files) leaf.set(order[i], g.parts ? g.parts.find((q) => q.loose) : g);
+        return g;
+      };
+      const top = all.filter((id) => over.get(id) === undefined);
+      // With one folder around everything, the map starts inside it, if there are folders in there.
+      if (top.length === 1) { const g = make(top[0], null); if (g.parts) return g; }
+      const g = group(null, -1, []);
+      g.parts = largest(top.map((id) => make(id, g)));
+      g.ids = sorted(g.parts.flatMap((q) => q.ids));
+      return g;
+    };
+    const root = day !== null ? shelve() : split({ up: null, ids: [...order.keys()].filter((i) => used[i]) });
     const holds = (g, id) => { // ids are in order, so halve the list
       const want = rank[id];
       let a = 0, b = g.ids.length - 1;
@@ -525,10 +577,11 @@ const core = (() => {
       return false;
     };
     return {
-      root, split, holds,
+      root, split, holds, shelf, leaf, folders: day !== null,
       entities: (g) => g.ids.map((i) => order[i]),
       /* The smallest group around an entity: the one in whose picture it is a dot. */
       around: (id) => {
+        if (day !== null) return leaf.get(id) ?? shelf.get(id) ?? null;
         if (!holds(root, id)) return null;
         let g = root;
         while (g.parts && g.hub !== id) g = split(g.parts.find((p) => holds(p, id)));
@@ -550,12 +603,18 @@ const core = (() => {
     ["Part of", /_part_of_|^_(has_)?parts?_$|^_in_(?!progress_|charge_|favou?r_|review_|use_)|_inside_|_within_|_belongs_|_contain(s|ed)_|_includes_|_orbits_|_located_|_based_in_|_lives_in_|_(child|parent|subset|subsidiary|division)_of_|^_(child|parent)_$/],
     ["Links", /_link(s|ed)?_|_mention(s|ed)?_|_reference(s|d)?_|_refers_|_cite[sd]_|_relate[sd]_|_see_|_associated_|_connected_|_near_|_describe[sd]_|_documented_|^_about_$/],
   ];
+  const words = (relation) => "_" + relation.slice(0, 200).replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "") + "_";
+  /* Whether these relations say nothing but which folder something is in, with the folder as the object. */
+  const IN_FOLDER = /^_((is_)?((stored|filed|kept|located)_)?(in|inside|under|within)_(the_)?(sub)?|(parent_)?)(folder|directory)_$/;
+  const folders = (relations, hidden) => {
+    const on = relations.filter((_, i) => !hidden.has(i));
+    return on.length > 0 && on.every((name) => IN_FOLDER.test(words(name)));
+  };
   const layers = (relations, uses) => {
     const own = (i) => [relations[i].replace(/[\s_]+/g, " ").trim() || "(no name)", [i]];
     const found = new Map(), all = [...relations.keys()];
     for (const i of all) {
-      const words = "_" + relations[i].slice(0, 200).replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "") + "_";
-      const kind = KINDS.find(([, fits]) => fits.test(words)), name = kind ? kind[0] : own(i)[0];
+      const said = words(relations[i]), kind = KINDS.find(([, fits]) => fits.test(said)), name = kind ? kind[0] : own(i)[0];
       if (found.has(name)) found.get(name).push(i); else found.set(name, [i]);
     }
     // When everything is of one kind, that kind tells nothing: each relation is then a layer.
@@ -581,11 +640,21 @@ const core = (() => {
     return all.length > most ? all.slice(0, most - 1).join("") + "\u2026" : text;
   };
 
-  /* Keeps each label only where it covers nothing already placed. */
+  /* Keeps each label only where it covers nothing already placed. ``air``, from 0 to 1, also keeps it
+     away from the other labels, by up to 30 pixels to the sides and 28 above and below. ``over`` lets
+     it cover a dot, for the few names that a picture may not lack. */
   const packer = () => {
-    const boxes = [];
-    const free = (b) => boxes.every((c) => b.x1 <= c.x0 || b.x0 >= c.x1 || b.y1 <= c.y0 || b.y0 >= c.y1);
-    return { add: (b) => boxes.push(b), fits: (b) => free(b) && !!boxes.push(b) };
+    const boxes = [], labels = [];
+    const free = (b, from, x, y) => from.every((c) => b.x1 + x <= c.x0 || b.x0 - x >= c.x1 || b.y1 + y <= c.y0 || b.y0 - y >= c.y1);
+    return { add: (b) => boxes.push(b), fits: (b, air = 0, over = false) => (over || free(b, boxes, 0, 0)) && free(b, labels, 30 * air, 28 * air) && !!labels.push(b) };
+  };
+  /* How much air the names need: none for 30 entities or fewer, all of it from 90 on. */
+  const air = (many) => Math.min(Math.max((many - 30) / 60, 0), 1);
+
+  /* Entities without lines between them: in rows, in the order they come in. */
+  const rows = (nodes, aspect) => {
+    const wide = 150, high = 54, across = Math.max(1, Math.round(Math.sqrt(nodes.length * aspect * high / wide)));
+    return new Map(nodes.map((id, i) => [id, { x: i % across * wide, y: Math.floor(i / across) * high }]));
   };
 
   const search = (names, text) => {
@@ -598,7 +667,7 @@ const core = (() => {
     return hits.map((h) => h[2]);
   };
 
-  return { S, R, O, FROM, TO, SRC, status, visible, neighbours, choose, lines, layout, atlas, layers, lots, short, packer, search };
+  return { S, R, O, FROM, TO, SRC, status, visible, neighbours, choose, lines, layout, rows, atlas, folders, layers, lots, short, packer, air, search };
 })();
 
 const start = () => {
@@ -677,11 +746,21 @@ const start = () => {
   };
   let mine = readMine(), list = null;
   const only = (on) => new Set([...data.relations.keys()].filter((i) => !on(i)));
-  const layers = () => list ??= [
+  const layers = () => list ??= merged([
     { name: data.hide.length ? "Default" : "Everything", hidden: new Set(data.hide) },
     ...mine.map(({ name, relations }) => { const has = new Set(relations); return { name, mine: true, hidden: only((i) => has.has(data.relations[i])) }; }).filter((l) => l.hidden.size < data.relations.length),
     ...suggested.filter((l) => !mine.some((m) => m.name === l.name)).map(({ name, has }) => { const these = new Set(has); return { name, hidden: only((i) => these.has(i)) }; }),
-  ].map((l) => ({ ...l, key: keyOf(l.hidden) }));
+  ]);
+  /* Two layers of the same relations would be two buttons for one map, and the second would do nothing when
+     pressed. They share one button, which gives both names: "Default (Links)". ``own`` names those to remove. */
+  const merged = (all) => {
+    const out = new Map();
+    for (const l of all) {
+      const key = keyOf(l.hidden), own = l.mine ? [l.name] : [], same = out.get(key);
+      if (same) { same.also.push(l.name); same.own.push(...own); } else out.set(key, { ...l, key, own, also: [] });
+    }
+    return [...out.values()].map((l) => ({ ...l, name: l.also.length ? `${l.name} (${l.also.join(", ")})` : l.name }));
+  };
   const active = (key = keyOf(state.hidden)) => layers().find((l) => l.key === key);
   const layerName = (key) => active(key) ? `"${isolated(active(key).name)}"` : "the relations ticked before";
 
@@ -714,27 +793,28 @@ const start = () => {
   const maps = new Map();
   const keyOf = (hidden) => [...hidden].sort((a, b) => a - b).join();
   const filter = () => {
-    const links = keyOf(state.hidden), all = `${links} ${state.other || state.day}`;
+    // Groups of links are the same on every day. Which folder a note is in is a fact of that day.
+    const links = keyOf(state.hidden), folders = core.folders(data.relations, state.hidden), mapped = folders && dated ? `${links} on ${state.day}` : links, all = `${links} ${state.other || state.day}`;
     if (links !== had.links) {
       if (place && state.map) {
         if (frozen && onMap()) tint = dye(shelf());
         frozen = !!tint;
         flight = aloft();
       }
-      atlas = null;
     }
+    if (mapped !== had.mapped) atlas = null;
     if (all !== had.all) {
       shown = core.visible(facts, state);
       near = core.neighbours(facts, shown);
     }
-    had = { links, all };
+    had = { links, mapped, all };
     if (state.map && !atlas) {
       const was = state.path.map((g) => g.lead);
-      atlas = maps.get(links) ?? core.atlas(facts, data.names, state.hidden, PAGE, GLANCE);
+      atlas = maps.get(mapped) ?? core.atlas(facts, data.names, state.hidden, PAGE, GLANCE, folders ? state.day : null);
       atlas.hidden = state.hidden;
       // The last few maps are kept, so that going back and forth between two layers is instant.
-      maps.delete(links);
-      maps.set(links, atlas);
+      maps.delete(mapped);
+      maps.set(mapped, atlas);
       if (maps.size > 6) maps.delete(maps.keys().next().value);
       // The selected entity decides the place. A graph without groups keeps the place for when they return.
       const at = state.focus === null ? null : atlas.around(state.focus);
@@ -754,28 +834,38 @@ const start = () => {
   };
   const wayTo = (g) => { const path = []; for (; g?.up; g = g.up) path.unshift(g); return path; };
   const onMap = () => state.map && !!atlas?.root.parts;
-  const called = (g) => { atlas.split(g); return names[g.lead] + (g.also === undefined ? "" : ` + ${names[g.also]}`); };
+  const called = (g) => { atlas.split(g); return names[g.lead] + (g.loose ? " itself" : "") + (g.also === undefined ? "" : ` + ${names[g.also]}`); };
   const here = () => state.path.at(-1) ?? atlas.root;
   const alive = (g) => atlas.entities(g).reduce((n, id) => n + near.has(id), 0);
+  const kind = (n = 1) => atlas?.folders ? n === 1 ? "folder" : "folders" : n === 1 ? "group" : "groups";
+  const kinds = (n) => count(n, kind(), kind(2));
 
   /* One level of the map. Groups are numbered -1, -2 and so on, apart from entities. Places and the
      choice of groups come from all dates, so that only sizes and lines change with the day. */
   const level = (g) => {
     const { width: wide, height: high } = $("stage").getBoundingClientRect(), aspect = wide / Math.max(high, 1);
-    const big = g.parts.filter((p) => p.ids.length > 4).length;
+    // Small groups wait behind "Show more". A small folder is still a folder that you made, so it does not.
+    const big = atlas.folders ? 0 : g.parts.filter((p) => p.ids.length > 4).length;
     const most = state.cap === PAGE && big > 2 ? Math.min(big, 2 * GLANCE) : state.cap / PAGE * 2 * GLANCE;
-    const parts = g.parts.slice(0, most), top = parts[0].ids.length;
+    const parts = g.parts.slice(0, most), top = Math.max(parts[0].ids.length, 1);
     parts.forEach(atlas.split);
     const slot = new Map();
     parts.forEach((p, k) => { for (const id of atlas.entities(p)) slot.set(id, -1 - k); });
     if (g.hub >= 0) slot.set(g.hub, g.hub);
     g.slot = slot;
+    // A fact about a folder leads to its circle, and not to where a note of that name is.
+    let to = slot;
+    if (atlas.folders) {
+      const number = new Map(parts.map((p, k) => [p, -1 - k]));
+      to = new Map();
+      for (const [id, one] of atlas.shelf) { let p = one; while (p && p.up !== g) p = p.up; if (number.has(p)) to.set(id, number.get(p)); }
+    }
     const radius = (size) => 11 + 45 * Math.sqrt(size / top);
     const nodes = [...(g.hub >= 0 ? [g.hub] : []), ...parts.map((_, k) => -1 - k)];
     if (g.drawn !== parts.length) {
       const ties = new Map();
       for (const f of facts) {
-        const a = slot.get(f[S]), b = slot.get(f[O]);
+        const a = slot.get(f[S]), b = to.get(f[O]);
         if (a === undefined || b === undefined || a === b || atlas.hidden.has(f[R])) continue;
         ties.set(a < b ? `${a} ${b}` : `${b} ${a}`, { a: Math.min(a, b), b: Math.max(a, b) });
       }
@@ -784,8 +874,8 @@ const start = () => {
     }
     const size = new Map(parts.map((p, k) => [-1 - k, alive(p)])), within = new Map(nodes.map((k) => [k, 0])), lines = new Map();
     for (const i of shown) {
-      const a = slot.get(facts[i][S]), b = slot.get(facts[i][O]);
-      if (a === undefined || b === undefined) continue;
+      const a = slot.get(facts[i][S]), b = to.get(facts[i][O]);
+      if (a === undefined || b === undefined || size.get(a) === 0 || size.get(b) === 0) continue;
       if (a === b) { within.set(a, within.get(a) + 1); continue; }
       const key = a < b ? `${a} ${b}` : `${b} ${a}`;
       if (!lines.has(key)) lines.set(key, { a: Math.min(a, b), b: Math.max(a, b), facts: [], bend: 0 });
@@ -831,18 +921,19 @@ const start = () => {
     }
     return g.mix.rows;
   };
-  const NONE = "not in a group shown before";
+  const NONE = "not in a circle shown before";
   const from = (k) => k < 0 ? NONE : `from ${isolated(tint.groups[k].name)}`;
   const share = (n, all) => { const p = Math.round(100 * n / all); return p < 1 ? "under 1%" : p > 99 && n < all ? "over 99%" : `${p}%`; };
   const origin = (g) => {
     const rows = mix(g), all = rows.reduce((n, r) => n + r[1], 0), old = rows.filter((r) => r[0] >= 0);
     if (!old.length) return all ? NONE : "";
     if (rows.length === 1) return `all ${from(old[0][0])}`;
-    return `${share(old[0][1], all)} ${from(old[0][0])}${old.length > 1 ? ` (${old.length} groups in all)` : ""}`;
+    return `${share(old[0][1], all)} ${from(old[0][0])}${old.length > 1 ? ` (${old.length} circles in all)` : ""}`;
   };
-  const colors = () => tint.inside ? `Colors show the groups inside ${tint.inside}, in ${tint.name}, where you came from.` : `Colors show the layer you came from, ${tint.name}.`;
+  const colors = () => tint.inside ? `Colors show the circles inside ${tint.inside}, in ${tint.name}, where you came from.` : `Colors show the layer you came from, ${tint.name}.`;
   const swatch = (k) => el("span", { className: `swatch tinted ${k < 0 ? "h9" : `h${tint.groups[k].hue}`}`, ariaHidden: "true" });
 
+  const inFolder = () => onMap() && atlas.folders && !here().parts;
   const rebuild = (refit) => {
     land();
     filter();
@@ -857,13 +948,21 @@ const start = () => {
         for (const { a, b } of world.lines) { around.get(a).add(b); around.get(b).add(a); }
         edges = world.lines;
         place = new Map(world.nodes.map((k) => [k, g.place.get(k)]));
+      } else if (atlas.folders) {
+        // What is in one folder, by name. The folder is the place, so it is no dot, and there is nothing to draw lines to.
+        const all = atlas.entities(g).filter((id) => near.has(id)), nodes = all.slice(0, state.cap);
+        if (state.focus !== null && all.includes(state.focus) && !nodes.includes(state.focus)) nodes[nodes.length - 1] = state.focus;
+        around = new Map(all.map((id) => [id, new Set()]));
+        picked = { nodes, total: all.length };
+        edges = [];
+        place = core.rows(nodes, aspect);
       } else {
         const mine = new Set(atlas.entities(g));
         around = new Map();
         for (const id of mine) if (near.has(id)) around.set(id, new Set([...near.get(id)].filter((n) => mine.has(n))));
       }
     }
-    if (!world) {
+    if (!world && !inFolder()) {
       const seed = state.focus ?? state.seed;
       picked = core.choose(around, { ...state, steps: onMap() ? 0 : state.steps, seed: around.has(seed) ? seed : null });
       edges = core.lines(facts, shown, picked.nodes, state.day);
@@ -973,7 +1072,7 @@ const start = () => {
     $("view").classList.remove("fly");
   };
 
-  const within = (g) => g.parts ? ` in ${count(g.parts.length, "group", "groups")}` : "";
+  const within = (g) => g.parts ? ` in ${kinds(g.parts.length)}` : "";
   const ball = (k) => {
     const g = world.parts[-1 - k], n = world.size.get(k), hue = frozen ? "h9" : hueOf(atlas.entities(g)[0]), slices = new Map();
     for (const id of crowd.get(k)) {
@@ -983,7 +1082,7 @@ const start = () => {
     const inner = sv("g", { class: "specks" }, ...[...slices].map(([h, d]) => sv("path", { class: h, d }))), specks = Math.max(crowd.get(k).length, 1);
     inner.style.strokeWidth = Math.min(.3, .9 / Math.sqrt(specks));
     const e = sv("g", { class: `node ball ${hue}`, "data-id": k },
-      sv("title", {}, `${called(g)}\n${count(n, "entity", "entities")}${within(g)}, ${count(world.within.get(k), "fact", "facts")} between them${frozen ? `\nIn ${tint.name}: ${origin(g)}` : ""}\nPress to go inside`),
+      sv("title", {}, `${called(g)}\n${count(n, "entity", "entities")}${within(g)}${atlas.folders ? "" : `, ${count(world.within.get(k), "fact", "facts")} between them`}${frozen ? `\nIn ${tint.name}: ${origin(g)}` : ""}\nPress to go inside`),
       sv("circle", { class: "hit" }), sv("circle", { class: "dot" }), inner, sv("text", {}, core.short(called(g), 24)));
     e.classList.toggle("was", g === state.left);
     dots.set(k, { g: e, wide: world.radius(n), inner, specks, hue });
@@ -1048,14 +1147,22 @@ const start = () => {
       g.setAttribute("transform", `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)})`);
       pack.add(box(q.x, q.y, r * 2, r * 2));
     }
+    /* In a crowded picture the names keep some distance, so only a part of them shows: first the selected entity
+       with its neighbours, then the best connected. Zooming in moves the dots apart, and the others follow.
+       The selected one always has its name, and one that a quarter of the picture is linked to nearly always.
+       Words on the lines come last, when three names in four have found their place. */
     const first = state.focus === null ? new Set() : new Set([state.focus, ...(around.get(state.focus) ?? [])]);
-    const order = [...dots.keys()].sort((a, b) => (b === state.focus) - (a === state.focus) || first.has(b) - first.has(a));
+    const spots = [...pos.values()], far = (k) => Math.max(...spots.map((p) => p[k])) - Math.min(...spots.map((p) => p[k]));
+    // The distance shrinks again once the dots have plenty of room, so that no name is out of reach.
+    const calm = world || inFolder() || !spots.length ? 0 : core.air(dots.size) * Math.min(1, 30000 * dots.size / Math.max(far("x") * far("y"), 1)), close = Math.min(calm, core.air(first.size));
     const ways = new Map([...dots.keys()].map((id) => [id, []]));
     for (const { e: { a, b } } of wires) {
       const A = pos.get(a), B = pos.get(b), len = Math.hypot(B.x - A.x, B.y - A.y) || 1, ux = (B.x - A.x) / len, uy = (B.y - A.y) / len;
       ways.get(a).push([ux, uy]);
       ways.get(b).push([-ux, -uy]);
     }
+    const ties = (id) => calm ? ways.get(id).length : 0;
+    const order = [...dots.keys()].sort((a, b) => (b === state.focus) - (a === state.focus) || first.has(b) - first.has(a) || ties(b) - ties(a));
     let hidden = 0;
     for (const id of order) {
       const { g, r } = dots.get(id), q = pos.get(id);
@@ -1066,7 +1173,12 @@ const start = () => {
         .sort((a, b) => a.cost - b.cost);
       // A group's name goes on the circle, where nothing else can be, if it is not much wider.
       if (dots.get(id).wide) { const on = w - 6 <= 2 * r + 26 * scale; sides.unshift({ tx: 0, ty: 4, free: on, skip: !on }); }
-      const side = sides.find((s) => s.free) ?? sides.find((s) => !s.skip && pack.fits(box(q.x + s.tx, q.y + s.ty - 4, w, 15)));
+      const at = (s) => box(q.x + s.tx, q.y + s.ty - 4, w, 15), must = id === state.focus || (calm && ties(id) >= dots.size / 4);
+      let side = sides.find((s) => s.free) ?? sides.find((s) => !s.skip && pack.fits(at(s), first.has(id) ? close : calm));
+      if (!side && must) {
+        side = sides.find((s) => !s.skip && pack.fits(at(s), 0, true));
+        if (side) $("nodes").append(g); // above the dots it covers
+      }
       if (side?.free) pack.add(box(q.x, q.y, w, 15));
       g.classList.toggle("off", !side);
       g.classList.toggle("on", !!side?.free);
@@ -1074,6 +1186,11 @@ const start = () => {
       if (side) { g.lastChild.setAttribute("x", side.tx); g.lastChild.setAttribute("y", side.ty); }
     }
     $("hint").hidden = !hidden;
+    $("hintkey").hidden = !!world || !hidden;
+    $("hintrel").hidden = !calm;
+    legend();
+    call(null);
+    const room = !calm || hidden <= dots.size / 4, named = (id) => !calm || !dots.get(id).g.classList.contains("off");
     const touches = (w) => w.e.a === state.focus || w.e.b === state.focus;
     for (const w of [...wires].sort((a, b) => touches(b) - touches(a) || (world ? b.e.facts.length - a.e.facts.length : 0))) {
       const { a, b, bend } = w.e, A = pos.get(a), B = pos.get(b), ra = dots.get(a).r + 2, rb = dots.get(b).r + 2;
@@ -1095,7 +1212,8 @@ const start = () => {
       w.wide.setAttribute("d", w.d);
       w.line.setAttribute("d", w.d);
       const size = width(w.text, "11.5px system-ui") + 6;
-      const spot = w.text && spots.map(at).find((p) => pack.fits(box(p.x, p.y, size, 14)));
+      const mine = touches(w), says = w.text && (mine || room) && named(a) && named(b);
+      const spot = says && spots.map(at).find((p) => pack.fits(box(p.x, p.y, size, 14), (mine ? close : calm) / 3));
       w.g.classList.toggle("off", !spot);
       if (spot) { w.words.setAttribute("x", spot.x.toFixed(1)); w.words.setAttribute("y", (spot.y + 4).toFixed(1)); }
     }
@@ -1104,18 +1222,38 @@ const start = () => {
 
   const pan = () => $("view").setAttribute("transform", `translate(${tx.toFixed(1)} ${ty.toFixed(1)})`);
 
-  const fit = () => {
+  /* The name of what the pointer is on, in full, when the picture has no room for it. */
+  let spoken = null;
+  const call = (id) => {
+    const dot = id === null ? null : dots.get(id), text = dot && (id < 0 ? called(world.parts[-1 - id]) : names[id]), e = $("call");
+    const full = dot && !dot.g.classList.contains("off") && dot.g.lastChild.textContent === text;
+    e.classList.toggle("off", !dot || full);
+    spoken?.classList.remove("spoken");
+    spoken = dot && !full ? dot.g : null;
+    spoken?.classList.add("spoken");
+    if (!dot || full) return;
+    e.firstChild.textContent = core.short(text, 60);
+    const p = place.get(id), half = width(e.firstChild.textContent, "700 13px system-ui") / 2 + 6, wide = $("stage").clientWidth;
+    const x = Math.max(Math.min(p.x * scale + tx, wide - half), half) - tx, low = p.y * scale + ty + dot.r + 20 < $("stage").clientHeight;
+    e.firstChild.setAttribute("x", x.toFixed(1));
+    e.firstChild.setAttribute("y", (p.y * scale + (low ? dot.r + 14 : -dot.r - 6)).toFixed(1));
+  };
+  const legend = () => { $("legend").hidden = ["datekey", "mapkey", "hintkey"].every((k) => $(k).hidden); };
+
+  const fit = (again) => {
     const r = $("stage").getBoundingClientRect(), xs = [], ys = [];
     for (const [id, { x, y }] of place) { const r = dots.get(id).wide ?? 0; xs.push(x - r, x + r); ys.push(y - r, y + r); }
     if (!xs.length) return label();
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     const long = world ? Math.max(...[...dots.values()].map((d) => width(d.g.lastChild.textContent, "13px system-ui"))) + 12 : 112,
-      padX = Math.min(112, long, r.width * (world ? .28 : .18)), head = $("top").offsetHeight, top = onMap() ? Math.min(Math.max(76, head + 36), r.height * .3) : Math.min(76, r.height * .2), foot = Math.min(44 + $("legend").offsetHeight, r.height * .25);
+      padX = Math.min(112, long, r.width * (world ? .28 : .18)), head = $("top").offsetHeight, top = onMap() ? Math.min(Math.max(76, head + 36), r.height * .4) : Math.min(76, r.height * .2), key = $("legend").offsetHeight, foot = Math.min(44 + key, r.height * .25);
     scale = Math.min((r.width - 2 * padX) / Math.max(x1 - x0, 1), (r.height - top - foot) / Math.max(y1 - y0, 1), 1.8);
     scale = Math.max(scale, .05);
     tx = r.width / 2 - (x0 + x1) / 2 * scale;
     ty = (r.height + top - foot) / 2 - (y0 + y1) / 2 * scale;
     label();
+    // The line about more names comes or goes with the labels, and takes room itself.
+    if (!again && $("legend").offsetHeight !== key) fit(true);
   };
 
   const zoom = (by, cx, cy) => {
@@ -1133,6 +1271,7 @@ const start = () => {
     const large = names.length > PAGE, flat = large && !!atlas && !atlas.root.parts;
     const [first, whole, ...nearby] = $("scope").options;
     first.hidden = first.disabled = !large || flat;
+    first.textContent = `map of ${kind(2)}`;
     whole.textContent = large ? "single entities" : "whole graph";
     $("scope").value = onMap() ? "map" : String(state.steps);
     crumbs();
@@ -1155,32 +1294,37 @@ const start = () => {
     }
     press(state.hidden);
     const now = active();
-    dropIt.hidden = !now?.mine;
-    if (now?.mine) dropIt.textContent = `Remove layer ${now.name}`;
+    dropIt.hidden = !now?.own.length;
+    if (now?.own.length) dropIt.textContent = `Remove layer ${now.own[0]}`;
     const old = frozen && state.map;
     $("hue").hidden = !old;
     if (old) $("huetext").textContent = colors();
-    $("keyhue").textContent = old ? ` Speck color: its group in ${tint.name}.${world && [...stars.keys()].some((id) => tint.of[id] < 0) ? ` Gray: ${NONE}.` : ""}` : "";
+    $("keyhue").textContent = old ? ` Speck color: its circle in ${tint.name}.${world && [...stars.keys()].some((id) => tint.of[id] < 0) ? ` Gray: ${NONE}.` : ""}` : "";
     $("datekey").hidden = !(dated && state.other);
     $("mapkey").hidden = !world;
     $("strong").hidden = !world?.lines.some((l) => l.weak);
     $("keyhub").hidden = !world?.nodes.some((k) => k >= 0);
     $("keyleft").hidden = !world?.parts.includes(state.left);
-    $("legend").hidden = $("datekey").hidden && $("mapkey").hidden;
+    if (world) $("hintkey").hidden = true;
+    legend();
+    document.querySelectorAll("#mapkey .kind").forEach((e) => { e.textContent = kind(); });
+    $("keyline").hidden = !world?.lines.length;
     $("keynow").textContent = `true on ${state.day}`;
     if (world) {
       const cut = world.total - world.parts.length, { quiet } = world;
       $("note").hidden = !cut && !quiet;
       const small = cut && here().parts[world.parts.length].ids.length;
-      $("notetext").textContent = [cut && `Drawing the ${world.parts.length} largest of ${count(world.total, "group", "groups")}.`,
+      if (atlas.folders && world.total === 1) $("note").hidden = false;
+      $("notetext").textContent = [atlas.folders && world.total === 1 && "Everything here is in one folder.",
+        cut && `Drawing the ${world.parts.length} largest of ${kinds(world.total)}.`,
         small && small < 5 && `The others hold ${small} entities or fewer.`,
-        quiet && `${count(quiet, "group has", "groups have")} nothing to show with these settings.`].filter(Boolean).join(" ");
+        quiet && `${kinds(quiet)} ${quiet === 1 ? "has" : "have"} nothing ${atlas.folders ? `of ${quiet === 1 ? "its" : "their"} own ` : ""}to show with these settings.`].filter(Boolean).join(" ");
       $("more").hidden = !cut || state.cap >= MOST;
       return;
     }
     const cut = picked.total > picked.nodes.length, none = !picked.nodes.length;
     $("note").hidden = !cut && !none;
-    $("notetext").textContent = none ? "Nothing to draw with these settings." : `Drawing ${picked.nodes.length} of ${count(picked.total, "entity", "entities")}, starting from ${state.focus === null ? "the best connected" : "the selected one"}.`;
+    $("notetext").textContent = none ? "Nothing to draw with these settings." : `Drawing ${picked.nodes.length} of ${count(picked.total, "entity", "entities")}, ${inFolder() ? "in the order of their names" : `starting from ${state.focus === null ? "the best connected" : "the selected one"}`}.`;
     $("more").hidden = !cut || state.cap >= MOST;
   };
 
@@ -1238,13 +1382,27 @@ const start = () => {
       el("div", { className: "soft" }, ...(src.length ? src : ["no source"])));
   };
 
-  const groupRow = (g, note) => el("li", {}, el("button", { type: "button", className: "name", dir: "auto", textContent: called(g), ariaLabel: `${called(g)}, group`, onclick: () => open(g) }),
+  const groupRow = (g, note) => el("li", {}, el("button", { type: "button", className: "name", dir: "auto", textContent: called(g), ariaLabel: `${called(g)}, ${kind()}`, onclick: () => open(g) }),
     el("span", { className: "soft", textContent: ` ${note ?? count(alive(g), "entity", "entities") + within(g)}` }, ...(frozen && !note && origin(g) ? [", ", swatch(mix(g).find((r) => r[0] >= 0)?.[0] ?? -1), origin(g)] : [])));
 
   /* Where the facts that leave a group lead: to the largest group around the other end that does not
      hold this one too, or to the entity itself where it stands between groups. */
   const ways = (g) => {
     const out = new Map();
+    if (atlas.folders) {
+      const way = new Map(), around = new Set([...wayTo(g), atlas.root]);
+      // The largest folder around another one that is not around this one too. Nothing for one that is, or that is in here.
+      const end = (to) => {
+        if (!way.has(to)) { let p = to; while (p && p !== g && !around.has(p.up)) p = p.up; way.set(to, !p || p === g || around.has(p) ? null : p); }
+        return way.get(to);
+      };
+      for (const i of shown) {
+        const a = atlas.leaf.get(facts[i][S]), b = atlas.shelf.get(facts[i][O]), here = [a, b].map((p) => { while (p && p !== g) p = p.up; return !!p; });
+        const to = here[0] !== here[1] && end(here[0] ? b : a);
+        if (to) out.set(to, (out.get(to) ?? 0) + 1);
+      }
+      return [...out].sort((a, b) => b[1] - a[1]);
+    }
     for (const id of atlas.entities(g)) for (const i of perEntity[id]) {
       const other = facts[i][S] === id ? facts[i][O] : facts[i][S];
       if (atlas.holds(g, other) || !near.get(id)?.has(other) || state.hidden.has(facts[i][R]) || !(state.other || core.status(facts[i], state.day) === "now")) continue;
@@ -1263,28 +1421,32 @@ const start = () => {
   const agreement = () => {
     let all = 0, most = 0;
     for (const g of atlas.root.parts) for (const [i, [, n]] of mix(g).filter((r) => r[0] >= 0).entries()) { all += n; if (!i) most += n; }
-    return all ? `On average, the largest old group makes up ${share(most, all)} of a circle. Near 100%, the two layers group things alike. The lower it is, the more they differ.` : "";
+    return all ? `On average, the largest old circle makes up ${share(most, all)} of a new one. Near 100%, the two layers group things alike. The lower it is, the more they differ.` : "";
   };
 
   /* The list for a place on the map: what is inside, then where its facts lead. */
   const overview = (into, g, entities, total) => {
-    const top = !g.up, out = top ? [] : ways(g), name = top ? "Map of groups" : `Group: ${called(g)}`;
+    const itself = g.parts?.find((p) => p.loose), own = itself ? ` ${isolated(called(itself))} holds what is in no inner folder.` : "";
+    const top = !g.up, out = top ? [] : ways(g), folder = atlas.folders, name = top ? `Map of ${kind(2)}` : `${folder ? "Folder" : "Group"}: ${called(g)}`;
     const says = count(total, "entity", "entities") + within(g);
     const part = (title, list) => [el("h3", { textContent: title }), list];
     into.replaceChildren(...[
       el("h2", { textContent: name, tabIndex: -1, dir: "auto" }),
       el("p", { className: "soft", textContent: says }),
-      top ? el("p", { className: "soft", textContent: "Groups come from the links alone. Each is named after the entity that ties it together. Pick one here or in the picture to go inside." })
+      top ? el("p", { className: "soft", textContent: folder
+        ? `${g.lead < 0 ? "Each circle is a folder." : `Everything here is in ${isolated(called(g))}. Each circle is a folder in it.`}${own} Pick one here or in the picture to go inside.`
+        : "Groups come from the links alone. Each is named after the entity that ties it together. Pick one here or in the picture to go inside." })
         : el("button", { type: "button", textContent: g.up.up ? `Up to ${core.short(called(g.up))}` : "Up to the whole map", onclick: () => open(g.up, g) }),
-      frozen && el("p", { className: "soft" }, el("span", { className: "tinted", textContent: `${colors()} ${tint.groups.length > HUES ? `Six colors for ${tint.groups.length} groups, so one color can mean several. ` : ""}` }), top ? agreement() : ""),
+      !top && own && el("p", { className: "soft", textContent: own.trim() }),
+      frozen && el("p", { className: "soft" }, el("span", { className: "tinted", textContent: `${colors()} ${tint.groups.length > HUES ? `Six colors for ${tint.groups.length} circles, so one color can mean several. ` : ""}` }), top ? agreement() : ""),
       g.hub >= 0 && near.has(g.hub) && el("p", {}, "Between the groups: ", nameButton(g.hub)),
       ...(frozen && !top ? part(`Where these were in ${tint.name}`, longList(mix(g), ([k, n]) => el("li", {}, swatch(k), el("span", { dir: "auto", textContent: k < 0 ? NONE : tint.groups[k].name }), el("span", { className: "soft", textContent: ` ${count(n, "entity", "entities")}, ${share(n, total)}` })), 10)) : []),
-      ...(g.parts ? part("Groups inside", longList(g.parts.map((p) => [p, alive(p)]).filter((p) => p[1]).sort((a, b) => b[1] - a[1]).map((p) => p[0]), (p) => groupRow(p), 20)) : []),
+      ...(g.parts ? part(folder ? "Folders" : "Groups inside", longList(g.parts.map((p) => [p, alive(p)]).filter((p) => p[1]).sort((a, b) => b[1] - a[1]).map((p) => p[0]), (p) => groupRow(p), 20)) : []),
       ...(out.length ? part("Linked to", longList(out, ([to, n]) => {
         const note = count(n, "fact", "facts");
-        return typeof to === "number" ? el("li", {}, nameButton(to), el("span", { className: "soft", textContent: ` ${note}` })) : groupRow(to, `(group) ${note}`);
+        return typeof to === "number" ? el("li", {}, nameButton(to), el("span", { className: "soft", textContent: ` ${note}` })) : groupRow(to, `(${kind()}) ${note}`);
       }, 20)) : []),
-      ...part(g.parts ? "Most connected" : "Entities", entities),
+      ...part(g.parts && !folder ? "Most connected" : "Entities", entities),
     ].filter(Boolean));
     return `${name}: ${says}`;
   };
@@ -1299,13 +1461,13 @@ const start = () => {
       says = count(found.length, "match", "matches");
       into.replaceChildren(el("p", { className: "soft", textContent: says }), longList(found, (id) => {
         const row = factCount(() => perEntity[id].length)(id), g = onMap() && atlas.root.parts.find((p) => atlas.holds(p, id));
-        if (g) row.lastChild.append(` \u00b7 in ${core.short(called(g))}`);
+        if (g) row.lastChild.append(` \u00b7 in ${core.short(g.loose ? names[g.lead] : called(g))}`);
         return row;
       }));
     } else if (state.focus === null) {
       const uses = names.map(() => 0);
       for (const i of shown) { uses[facts[i][S]]++; if (facts[i][O] !== facts[i][S]) uses[facts[i][O]]++; }
-      const most = [...(onMap() ? atlas.entities(here()).filter((id) => near.has(id)) : near.keys())].sort((a, b) => uses[b] - uses[a] || a - b);
+      const most = [...(onMap() ? atlas.entities(here()).filter((id) => near.has(id)) : near.keys())].sort((a, b) => uses[b] - uses[a] || (onMap() && atlas.folders ? 0 : a - b));
       if (onMap()) says = overview(into, here(), longList(most, factCount((id) => uses[id]), 20), most.length);
       else {
       says = `${count(most.length, "entity", "entities")} to pick from`;
@@ -1339,7 +1501,7 @@ const start = () => {
     const says = panel();
     const switched = told !== undefined && told !== had.links;
     told = had.links;
-    const drawn = world ? `${count(world.parts.length, "group", "groups")} drawn` : `${count(picked.nodes.length, "entity", "entities")} drawn`;
+    const drawn = world ? `${kinds(world.parts.length)} drawn` : `${count(picked.nodes.length, "entity", "entities")} drawn`;
     $("say").textContent = switched ? `${active() ? `Layer: ${active().name}` : "Other relations"}. ${says}.${$("note").hidden ? "" : ` ${$("notetext").textContent}`}${frozen && onMap() ? ` ${colors()}` : ""}`
       : `${world?.parts.includes(state.left) ? `Back from ${called(state.left)}. ` : ""}${says}. ${$("note").hidden ? drawn : $("notetext").textContent}`;
   };
@@ -1412,7 +1574,7 @@ const start = () => {
     keepLayers(`Saved ${name}.`);
   };
   naming.onkeydown = (ev) => { if (ev.key === "Enter") keepIt.click(); };
-  dropIt.onclick = () => { const { name } = active(); mine = (readMine().length ? readMine() : mine).filter((l) => l.name !== name); keepLayers(`Removed ${name}.`); naming.focus(); };
+  dropIt.onclick = () => { const [name] = active().own; mine = (readMine().length ? readMine() : mine).filter((l) => l.name !== name); keepLayers(`Removed ${name}.`); naming.focus(); };
   const keepLayers = (says) => {
     let safe = true;
     list = null;
@@ -1429,7 +1591,7 @@ const start = () => {
     return `${name}: ${has.slice(0, 5).map((n) => core.short(n, 40)).join(", ")}${has.length > 5 ? ` and ${has.length - 5} more` : ""}`;
   };
   const chips = () => {
-    $("layers").hidden = !suggested.length;
+    $("layers").hidden = !suggested.length || layers().length < 2;
     $("layers").replaceChildren(el("span", { className: "soft", textContent: "Layers", ariaHidden: "true" }), ...layers().map((l) => el("button", {
       type: "button", dir: "auto", textContent: l.name, title: summary(l), onclick: () => { if (l.key !== keyOf(state.hidden)) relate(l.hidden, true); },
     })));
@@ -1445,9 +1607,9 @@ const start = () => {
     update(true);
     remember(true);
   };
-  $("day").onchange = () => { if ($("day").value) { state.day = $("day").value; update(!world); } };
+  $("day").onchange = () => { if ($("day").value) { state.day = $("day").value; update(!world || atlas.folders); } };
   $("day").onblur = () => { $("day").value = state.day; };
-  $("today").onclick = () => { state.day = today(); update(!world); };
+  $("today").onclick = () => { state.day = today(); update(!world || atlas.folders); };
   $("other").onchange = () => { state.other = $("other").checked; update(!world); };
   $("more").onclick = () => { state.cap = Math.min(state.cap * 2, MOST); update(true); if ($("more").hidden) stage.focus(); };
   $("in").onclick = () => zoom(1.4);
@@ -1485,16 +1647,17 @@ const start = () => {
   const stage = $("stage"), svg = $("svg"), fingers = new Map();
   let drag = null;
   const spot = (ev) => { const r = stage.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
-  /* What is under the pointer. On the map circles can be small and close together, so the one nearest to the pointer counts. */
+  /* What is under the pointer. Dots and circles can be small and close together, so the one nearest to the pointer counts,
+     and a name counts where no dot is near. */
   const under = (ev) => {
-    if (!world) { const hit = ev.target.closest(".node"); return hit ? Number(hit.dataset.id) : null; }
     const p = spot(ev);
     let best = null, least = 1;
     for (const [id, { r }] of dots) {
-      const q = place.get(id), far = Math.hypot(q.x * scale + tx - p.x, q.y * scale + ty - p.y) / Math.max(r, 14);
+      const q = place.get(id), far = Math.hypot(q.x * scale + tx - p.x, q.y * scale + ty - p.y) / Math.max(r, world ? 14 : 16);
       if (far <= least) { best = id; least = far; }
     }
-    return best;
+    const name = best === null && !world ? ev.target.closest(".node") : null;
+    return name ? Number(name.dataset.id) : best;
   };
   let pressed = null;
   svg.onpointerdown = (ev) => {
@@ -1507,7 +1670,7 @@ const start = () => {
   };
   svg.onpointermove = (ev) => {
     const was = fingers.get(ev.pointerId), now = spot(ev);
-    if (!was) { mark(under(ev) ?? state.focus); return; }
+    if (!was) { const at = under(ev); mark(at ?? state.focus); call(at); return; }
     if (fingers.size === 2) {
       const [other] = [...fingers].filter(([id]) => id !== ev.pointerId).map(([, p]) => p);
       const before = Math.hypot(was.x - other.x, was.y - other.y), after = Math.hypot(now.x - other.x, now.y - other.y);
@@ -1529,7 +1692,7 @@ const start = () => {
     if (drag.group) open(drag.group); else select(drag.hit);
   };
   svg.onpointercancel = (ev) => { fingers.delete(ev.pointerId); };
-  svg.onpointerleave = () => mark(state.focus);
+  svg.onpointerleave = () => { mark(state.focus); call(null); };
   svg.addEventListener("wheel", (ev) => {
     ev.preventDefault();
     const p = spot(ev);
@@ -1540,7 +1703,7 @@ const start = () => {
   stage.onkeydown = (ev) => {
     if (ev.target !== stage || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const act = { ArrowLeft: () => { tx += 60; pan(); }, ArrowRight: () => { tx -= 60; pan(); }, ArrowUp: () => { ty += 60; pan(); }, ArrowDown: () => { ty -= 60; pan(); },
-      "+": () => zoom(1.4), "=": () => zoom(1.4), "-": () => zoom(1 / 1.4), 0: fit, Escape: back }[ev.key];
+      "+": () => zoom(1.4), "=": () => zoom(1.4), "-": () => zoom(1 / 1.4), 0: () => fit(), Escape: back }[ev.key];
     if (act) { ev.preventDefault(); land(); act(); }
   };
   let wait, last = stage.clientWidth;
