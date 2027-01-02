@@ -55,10 +55,10 @@ def show(browser, tmp_path):
     """Open a page made from ``facts``; fail on any script error, blocked load or request."""
     opened = []
 
-    def _show(facts, width=1280, height=800, scheme="light", touch=False, **kw):
+    def _show(facts, width=1280, height=800, scheme="light", touch=False, motion="reduce", **kw):
         path = tmp_path / f"{len(opened)}.html"
         path.write_text(build_page(facts, title="Sample notes", command="ompa kg-view", **kw), encoding="utf-8")
-        ctx = browser.new_context(viewport={"width": width, "height": height}, color_scheme=scheme, has_touch=touch)
+        ctx = browser.new_context(viewport={"width": width, "height": height}, color_scheme=scheme, has_touch=touch, reduced_motion=motion)
         ctx.set_default_timeout(10_000)
         page = ctx.new_page()
         page.problems = []
@@ -599,3 +599,313 @@ def test_tap_between_small_circles_goes_to_the_nearest(show):
     assert wanted["d"] < 28
     page.touchscreen.tap(wanted["x"], wanted["y"])
     assert _crumbs(page) == ["Whole map", wanted["name"]]
+
+
+def traders(galaxies=6, systems=12, planets=20, leagues=5, seed=7):
+    """A universe whose planets also trade, each in one league, and the leagues reach across all galaxies."""
+    rng, facts = random.Random(seed), universe(galaxies, systems, planets)
+    names = [f[0] for f in facts if f[1] == "orbits"]
+    league = [names[i::leagues] for i in range(leagues)]
+    for i, name in enumerate(names):
+        facts += [(name, "trades_with", other, None, None, None) for other in rng.sample(league[i % leagues], 3) if other != name]
+    return facts
+
+
+def _layer(page, name):
+    page.locator("#layers").get_by_role("button", name=name, exact=True).click()
+    page.locator("body:not([aria-busy])").wait_for(state="attached")
+
+
+def _pressed(page):
+    return page.locator("#layers [aria-pressed=true]").all_text_contents()
+
+
+HUES = "[...document.querySelectorAll('.ball')].map((b) => [...b.querySelectorAll('.specks path')].map((p) => p.getAttribute('class')))"
+
+
+def test_one_press_on_a_layer_makes_the_map_of_its_relations(show):
+    page = show(traders())
+    assert page.locator("#layers button").all_text_contents() == ["Everything", "Trade", "Part of", "Links"]
+    assert _pressed(page) == ["Everything"] and not page.locator("#hue").is_visible()
+    _layer(page, "Part of")
+    assert _balls(page) == _galaxies(6) and _pressed(page) == ["Part of"]
+    assert page.locator("#relsum").inner_text() == "Relations: 2 of 4 shown"
+    page.get_by_role("button", name="Color these groups instead").click()
+    assert page.evaluate("document.activeElement.textContent") == "Part of"
+    assert not page.locator("#hue").is_visible()
+    assert sorted(h for (h,) in page.evaluate(HUES)) == [f"h{i}" for i in range(6)]
+    _layer(page, "Trade")
+    assert len(_balls(page)) == 5 and page.evaluate(OVERLAPS) == []
+    assert all(len(hues) == 6 for hues in page.evaluate(HUES))
+    assert page.locator("#huetext").inner_text() == 'Colors show the layer you came from, "Part of".'
+    assert page.locator("#say").inner_text() == 'Layer: Trade. Map of groups: 1,440 entities in 5 groups. Colors show the layer you came from, "Part of".'
+    assert "the largest old group makes up 17% of a circle" in page.locator("#panel").inner_text()
+    _layer(page, "Part of")
+    assert page.locator("#huetext").inner_text() == 'Colors show the layer you came from, "Trade".'
+
+
+def test_where_entities_came_from_is_told_in_words_too(show):
+    page = show(traders())
+    _layer(page, "Part of")
+    _layer(page, "Trade")
+    first = page.locator("#panel li", has_text="6 groups in all").first
+    assert re.search(r"288 entities.*, 1[78]% from Galaxy \d \(6 groups in all\)$", first.inner_text())
+    assert '\nIn "Part of": 17% from Galaxy' in page.locator(".ball title").first.text_content()
+    first.get_by_role("button").click()
+    assert page.locator("#panel h3").first.inner_text() == 'Where these were in "Part of"'
+    rows = page.locator("#panel ul").first.locator("li").all_inner_texts()
+    assert sorted(r.split(" ", 2)[1] for r in rows) == list("123456") and all("48 entities, 17%" in r for r in rows)
+
+
+def test_entities_keep_their_color_down_to_the_last_picture(show):
+    page = show(traders(6, 12, 20, leagues=12))
+    _layer(page, "Part of")
+    _layer(page, "Trade")
+    page.locator(".ball").first.click()
+    assert page.locator(".ball").count() == 0 and page.locator(".node").count() == 120
+    hues = page.evaluate("[...document.querySelectorAll('.node')].map((n) => [n.querySelector('title').textContent.split('\\n'), getComputedStyle(n.querySelector('.dot')).fill])")
+    seen = {}
+    for (name, was), fill in hues:
+        galaxy = name.split(" ")[1].split("-")[0]
+        assert was == f'In "Part of": from Galaxy {galaxy}'
+        seen.setdefault(galaxy, set()).add(fill)
+    assert all(len(fills) == 1 for fills in seen.values()) and len({f for (f,) in map(tuple, seen.values())}) == len(seen) > 3
+
+
+def test_switching_layers_from_inside_a_group_colors_that_level(show):
+    page = show(traders())
+    _layer(page, "Part of")
+    _ball(page, "Galaxy 4").click()
+    _layer(page, "Trade")
+    assert _crumbs(page) == [] and "h9" in page.evaluate(HUES)[0] and len(page.evaluate(HUES)[0]) == 7
+    assert page.locator("#huetext").inner_text() == 'Colors show the groups inside Galaxy 4, in "Part of", where you came from.'
+    assert "1 group" not in page.locator("#panel li").first.inner_text() and "(12 groups in all)" in page.locator("#panel li").first.inner_text()
+    assert "Gray: not in a group shown before." in page.locator("#mapkey").inner_text()
+
+
+def test_back_returns_to_the_layer_it_left(show):
+    page = show(traders())
+    _layer(page, "Part of")
+    _ball(page, "Galaxy 4").click()
+    _layer(page, "Trade")
+    page.go_back()
+    sync_api.expect(page.locator("#panel h2")).to_have_text("Group: Galaxy 4")
+    assert _pressed(page) == ["Part of"]
+    page.go_back()
+    sync_api.expect(page.locator("#panel h2")).to_have_text("Map of groups")
+    page.go_back()
+    sync_api.expect(page.locator("#layers [aria-pressed=true]")).to_have_text("Everything")
+    page.go_forward()
+    sync_api.expect(page.locator("#layers [aria-pressed=true]")).to_have_text("Part of")
+
+
+def test_selected_entity_stays_selected_in_another_layer(show):
+    page = show(traders())
+    page.get_by_label("Find an entity").fill("planet 5-2-7")
+    page.locator("#panel").get_by_role("button", name="Planet 5-2-7").click()
+    _layer(page, "Part of")
+    assert _h2(page) == "Planet 5-2-7" and _crumbs(page) == ["Whole map", "Galaxy 5", "System 5-2"]
+    assert page.locator(".node.pick").count() == 1
+
+
+def test_stars_fly_to_their_new_places_unless_less_motion_is_asked(show):
+    page = show(traders(), motion="no-preference")
+    _layer(page, "Part of")
+    page.locator("#sky").wait_for(state="attached")
+    assert _balls(page) == _galaxies(6)
+    page.wait_for_timeout(450)
+    drawn = page.evaluate("(() => { const c = document.getElementById('sky'); return c && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v); })()")
+    assert drawn
+    page.locator("#sky").wait_for(state="detached")
+    assert page.locator("#view.fly").count() == 0
+    # A press does not have to wait for it.
+    page.evaluate("[...document.querySelectorAll('#layers button')].find((b) => b.textContent === 'Trade').click()")
+    page.locator("#stage").focus()
+    page.keyboard.press("+")
+    assert page.locator("#sky").count() == 0
+    page = show(traders())
+    page.evaluate("[...document.querySelectorAll('#layers button')].find((b) => b.textContent === 'Trade').click()")
+    assert page.locator("#sky").count() == 0
+
+
+def test_own_layer_is_named_kept_and_removed(show):
+    page = show(traders())
+    page.locator("#relsum").click()
+    box = page.locator("#rels")
+    box.get_by_label("Part of").uncheck()
+    assert not box.get_by_label("orbits").is_checked() and not box.get_by_label("in_galaxy").is_checked()
+    assert _pressed(page) == []
+    box.get_by_label("orbits").check()
+    assert box.get_by_label("Part of").evaluate("(t) => t.indeterminate")
+    box.get_by_role("button", name="Save as layer").click()
+    assert "Give the layer a name first." in box.inner_text()
+    page.keyboard.type("<b>My trade</b>")
+    page.keyboard.press("Enter")
+    assert "This browser keeps your layers" in box.inner_text()
+    assert _pressed(page) == ["<b>My trade</b>"]
+    page.reload()
+    assert page.locator("#layers button").all_text_contents()[:2] == ["Everything", "<b>My trade</b>"]
+    _layer(page, "<b>My trade</b>")
+    assert page.locator("#relsum").inner_text() == "Relations: 3 of 4 shown"
+    page.locator("#relsum").click()
+    page.get_by_role("button", name="Remove layer <b>My trade</b>").click()
+    assert page.locator("#layers button").count() == 4 and page.evaluate("localStorage.length") == 0
+
+
+def test_what_another_page_left_in_the_browser_does_no_harm(show):
+    page = show(traders())
+    for bad in ("not json", "{}", "[1, null, {\"name\": {}}, {\"name\": \"a\", \"relations\": [1]}]",
+                "[{\"name\": \"<img src=x onerror=window.pwned=1>\", \"relations\": [\"orbits\", \"gone\"]}]"):
+        page.evaluate("(v) => localStorage.setItem('kg-view layers of ompa kg-view: Sample notes', v)", bad)
+        page.reload()
+        assert page.locator("#layers button").count() == (5 if "orbits" in bad else 4)
+    assert page.evaluate("window.pwned") is None and page.locator("img").count() == 0
+
+
+def test_layers_work_for_any_relation_names(show):
+    bad = ["<img src=x onerror=window.pwned=1>", "__proto__", "", "constructor"]
+    rng = random.Random(3)
+    facts = [(f"{i % 10}/{i}", bad[i % 4], f"{i % 10}/{rng.randrange(60) * 10 + i % 10}", None, None, None) for i in range(600)]
+    page = show(facts)
+    assert sorted(page.locator("#layers button").all_text_contents()) == sorted(["Everything", "<img src=x onerror=window.pwned=1>", "proto", "(no name)", "constructor"])
+    for name in ("proto", "<img src=x onerror=window.pwned=1>", "Everything"):
+        _layer(page, name)
+        assert _pressed(page) == [name]
+    assert page.evaluate("window.pwned") is None
+
+
+def test_small_graph_and_a_single_relation_have_no_layers(show):
+    assert not show(SAMPLE).locator("#layers").is_visible()
+    page = show([(f"{i}", "links_to", f"{i * 7 % 400}", None, None, None) for i in range(400)])
+    assert not page.locator("#layers").is_visible() and page.locator("#keep").count() == 0
+
+
+def test_relations_switched_off_by_the_command_can_be_had_back_in_one_press(show):
+    facts = traders() + [(f"Planet {g}-1-1", "in_folder", "stuff", None, None, None) for g in range(1, 7)]
+    page = show(facts, hide=("in_folder",))
+    assert page.locator("#layers button").all_text_contents() == ["Default", "Trade", "Part of", "Links", "Folders"]
+    _layer(page, "Folders")
+    assert page.locator(".node").count() == 7 and page.locator(".ball").count() == 0
+    _layer(page, "Default")
+    assert page.locator("#relsum").inner_text() == "Relations: 4 of 5 shown"
+
+
+@pytest.mark.parametrize("width, height", [(390, 844), (320, 568)])
+def test_layers_on_a_phone(show, width, height):
+    page = show(traders(), width=width, height=height, touch=True)
+    _layer(page, "Part of")
+    _layer(page, "Trade")
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert page.evaluate(OVERLAPS) == [] and page.locator(".ball").count() == 5
+    assert min(b.bounding_box()["height"] for b in page.locator("#layers button, #rehue").all()) >= 24
+
+
+def test_hundred_thousand_entities_change_layers(show):
+    page = show(universe(40, 50, 50))
+    _layer(page, "Part of")
+    assert _balls(page) == _galaxies(40)
+    assert page.evaluate("(() => { const t = performance.now(); document.querySelector('#layers button').click(); return performance.now() - t; })()") < 3000
+    assert _pressed(page) == ["Everything"]
+
+
+def test_note_in_an_obsidian_vault_opens_there(show, tmp_path):
+    vault = tmp_path / "My vault & co"
+    (vault / ".obsidian").mkdir(parents=True)
+    (vault / "a b").mkdir()
+    name = "a b/x&file=y%2F.md"
+    (vault / name).write_text("x", encoding="utf-8")
+    page = show([("x&file=y%2F", "links_to", "Other", "2026-01-01", None, f"{name}:3"), ("Other", "is", "gone", None, None, "gone.md")], notes=[vault])
+    page.locator("#panel").get_by_role("button", name="Other").click()
+    link = page.get_by_role("link", name=f"Open in Obsidian: {name}:3")
+    assert link.get_attribute("href") == "obsidian://open?vault=My%20vault%20%26%20co&file=a%20b%2Fx%26file%3Dy%252F.md"
+    assert page.locator("a").count() == 1 and "gone.md" in page.locator("#panel").inner_text()
+    page.locator("#panel").get_by_role("button", name="x&file=y%2F").click()
+    assert page.locator("#panel > a").count() == 1
+
+
+def test_slices_come_in_the_order_of_the_list(show):
+    """The largest old group first, clockwise from the top, so that color is not the only key."""
+    facts = universe(6, 12, 20)
+    size = {1: 200, 2: 120, 3: 60}
+    for g, n in size.items():
+        planets = [f[0] for f in facts if f[1] == "orbits" and f[0].startswith(f"Planet {g}-")][:n]
+        facts += [(p, "trades_with", "Port", None, None, None) for p in planets]
+        facts += [(p, "trades_with", "Port B", None, None, None) for p in planets[:3]]
+    facts += [(f"ship {i}", "trades_with", "Port B", None, None, None) for i in range(100)]
+    page = show(facts)
+    _layer(page, "Part of")
+    _layer(page, "Trade")
+    page.locator(".ball", has_text="Port").first.click()
+    rows = [r.split(" ", 2)[:2] for r in page.locator("#panel ul").first.locator("li").all_inner_texts() if r.startswith("Galaxy")]
+    assert [int(n) for _, n in rows] == [1, 2, 3]
+
+
+def test_day_before_every_fact_leaves_no_broken_number(show):
+    facts = [(a, r, b, "2020-01-01", None, None) for a, r, b, *_ in traders()]
+    page = show(facts)
+    _layer(page, "Part of")
+    _layer(page, "Trade")
+    page.locator("#day").fill("1999-01-01")
+    page.locator("#day").dispatch_event("change")
+    assert "NaN" not in page.locator("body").inner_text() and "Infinity" not in page.locator("body").inner_text()
+    page.get_by_role("button", name="Today").click()
+    assert len(_balls(page)) == 5
+
+
+def test_pressing_the_same_layer_again_is_no_step_back(show):
+    page = show(traders())
+    _layer(page, "Part of")
+    steps = page.evaluate("history.length")
+    _layer(page, "Part of")
+    assert page.evaluate("history.length") == steps
+
+
+def test_a_layer_that_exists_is_not_saved_twice(show):
+    page = show(traders())
+    page.locator("#relsum").click()
+    page.get_by_label("Name for a layer").fill("All of it")
+    page.keyboard.press("Enter")
+    assert 'These relations are already the layer "Everything".' in page.locator("#rels").inner_text()
+    assert page.locator("#layers button").count() == 4
+
+
+def test_circles_are_placed_by_the_relations_of_their_own_layer(show):
+    """A level that was skipped by a search is laid out while the next layer is already chosen."""
+    facts = traders()
+    page = show(facts)
+    _layer(page, "Part of")
+    page.get_by_label("Find an entity").fill("planet 5-2-7")
+    page.locator("#panel").get_by_role("button", name="Planet 5-2-7").click()
+    _layer(page, "Trade")
+    _layer(page, "Part of")
+    page.locator("#crumbs button", has_text="Galaxy 5").click()
+    clean = show(facts)
+    _layer(clean, "Part of")
+    _ball(clean, "Galaxy 5").click()
+
+    def shape(p):
+        at = {n: [float(v) for v in re.findall(r"-?[\d.]+", t)] for n, t in p.evaluate(PLACES).items()}
+        x0, y0 = at["System 5-1"]
+        far = max(abs(x - x0) + abs(y - y0) for x, y in at.values())
+        return {n: (round((x - x0) / far, 1), round((y - y0) / far, 1)) for n, (x, y) in at.items()}
+
+    assert len(shape(page)) == 12 and shape(page) == shape(clean)
+
+
+def test_relations_close_when_the_keyboard_leaves_them(show):
+    page = show(traders())
+    page.locator("#relsum").focus()
+    page.keyboard.press("Enter")
+    page.get_by_role("button", name="Save as layer").focus()
+    page.keyboard.press("Tab")
+    assert not page.locator("#rels").is_visible()
+    assert page.evaluate("document.activeElement.textContent") == "Everything"
+
+
+def test_names_from_right_to_left_keep_their_place_in_a_sentence(show):
+    name = "\u05d2\u05dc\u05e7\u05e1\u05d9\u05d4"
+    facts = [(a.replace("Galaxy", name), r, b.replace("Galaxy", name), *x) for a, r, b, *x in traders()]
+    page = show(facts)
+    _layer(page, "Part of")
+    _layer(page, "Trade")
+    assert f"from \u2068{name} " in page.locator("#panel li").first.text_content()

@@ -209,6 +209,56 @@ def test_page_and_query_entity_agree_on_what_is_true_on_a_day(tmp_path):
             assert drawn == want, (day, name)
 
 
+def test_notes_in_an_obsidian_vault_get_a_link(tmp_path):
+    vault = tmp_path / "My vault"
+    for name in ("a.md", "deep/er/b.MD", "c.txt", "d #1.md", ".hidden/e.md", "docs/in.md", "one/same.md", "two/same.md"):
+        (vault / name).parent.mkdir(parents=True, exist_ok=True)
+        (vault / name).write_text("x", encoding="utf-8")
+    (tmp_path / "outside.md").write_text("x", encoding="utf-8")
+    sources = ["a.md", "a.md:7", "deep/er/b.MD:1", "c.txt", "d #1.md", ".hidden/e.md", "gone.md", "../outside.md",
+               "x\0y.md", "z" * 400 + ".md", str(vault / "one/same.md"), str(vault / "two/same.md")]
+    facts = [("a", "is", str(i), None, None, s) for i, s in enumerate(sources)]
+
+    def links(folder, facts=facts):
+        page = _build(facts, notes=[folder])
+        assert str(tmp_path) not in page
+        data = _data(page)
+        return {data["sources"][int(i)]: note for i, note in data["notes"].items()}
+
+    assert links(vault) == {}
+    (vault / ".obsidian").mkdir()
+    assert links(vault) == {"a.md": ["My vault", "a.md"], "a.md:7": ["My vault", "a.md"], "deep/er/b.MD:1": ["My vault", "deep/er/b.MD"]}
+    assert links(vault / "docs", [("a", "is", "b", None, None, "in.md")]) == {"in.md": ["My vault", "docs/in.md"]}
+    assert links(vault / "docs", [("a", "is", str(i), None, None, s) for i, s in enumerate(["../a.md", str(vault / "a.md")])]) == {}
+    assert _data(_build(facts))["notes"] == {}
+
+
+@needs_node
+def test_layers_are_suggested_from_relation_names():
+    def layers(*relations):
+        found = _core("core.layers(args[0], args[0].map((_, i) => 100 - i)).map((l) => [l.name, l.has.map((i) => args[0][i])])", list(relations))
+        return {name: has for name, has in found}
+
+    assert layers("links_to", "has_tag", "in_folder", "in_subfolder", "created_on") == {
+        "Links": ["links_to"], "Tags": ["has_tag"], "Folders": ["in_folder", "in_subfolder"], "Dates": ["created_on"]}
+    assert layers("mentioned_in", "tagged_as", "is_a", "works_at", "leads", "part_of", "uses", "dependsOn", "led to", "created") == {
+        "Links": ["mentioned_in"], "Tags": ["tagged_as"], "Kinds": ["is_a"], "People": ["works_at", "leads", "created"],
+        "Part of": ["part_of"], "Dependencies": ["uses", "dependsOn", "led to"]}
+    own = ("leads_to", "in_progress", "in_charge_of", "part_number", "met_goal", "works_hours", "used_to_work_at", "lead_time")
+    assert {n: h for n, h in layers("links_to", *own[:6]).items() if n != "Links"} == {
+        "Dependencies": ["leads_to"], **{o.replace("_", " "): [o] for o in own[1:6]}}
+    assert layers("used_to_work_at", "lead_time", "links_to")["People"] == ["used_to_work_at"]
+    for name, pair in {"Dependencies": ("requires", "required_by", "implements", "implemented_by", "depends_on", "fixes"),
+                       "People": ("owns", "owned_by", "employs", "employee_of", "works_on", "working_on", "reviewed_by"),
+                       "Kinds": ("type", "has_role", "status", "priority"), "Links": ("relates_to", "related_to")}.items():
+        assert layers("orbits", *pair)[name] == [*pair]
+    assert layers("leads", "manages") == {"leads": ["leads"], "manages": ["manages"]}
+    assert layers("geh\u00f6rt_zu", "leitet") == {"geh\u00f6rt zu": ["geh\u00f6rt_zu"], "leitet": ["leitet"]}
+    assert layers("links_to") == {} == layers()
+    many = layers(*"abcdefghijk")
+    assert list(many) == [*"abcdef", "Other"] and many["Other"] == [*"ghijk"]
+
+
 def _cli(*args):
     return CliRunner().invoke(app, ["kg-view", *map(str, args)])
 
@@ -253,6 +303,37 @@ def test_cli_starts_at_an_entity_and_writes_where_asked(vault, tmp_path):
     data = _data((tmp_path / "g.html").read_text(encoding="utf-8"))
     assert data["names"][data["focus"]] == "Leo Brandt"
     assert not (vault / ".palace" / PAGE_NAME).exists()
+
+
+def test_cli_links_notes_of_a_vault_that_is_also_an_obsidian_vault(vault, tmp_path):
+    def notes():
+        assert _cli("--vault-path", vault, "--no-open").exit_code == 0
+        return set(map(tuple, _data((vault / ".palace" / PAGE_NAME).read_text(encoding="utf-8"))["notes"].values()))
+
+    assert notes() == set()
+    (tmp_path / ".obsidian").mkdir()
+    assert notes() == {(tmp_path.name, "team notes/work/active/checkout.md")}
+    (vault / ".obsidian").mkdir()
+    assert notes() == {("team notes", "work/active/checkout.md")}
+
+
+def test_cli_links_only_notes_of_the_vault_it_was_given(vault, tmp_path, monkeypatch):
+    (vault / ".obsidian").mkdir()
+    shutil.copytree(vault, tmp_path / "copy")
+    page = tmp_path / "g.html"
+    assert _cli("--vault-path", tmp_path / "copy", "--no-open", "--out", page).exit_code == 0
+    assert _data(page.read_text(encoding="utf-8"))["notes"] == {}
+    # opened by a relative path, so that sources start with the vault's own folder
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "rel" / ".obsidian").mkdir(parents=True)
+    ao = Ompa("rel", enable_semantic=False)
+    ao.write("See [[Atlas]].", file_path="brain/ana.md")
+    ao.kg_populate()
+    ao.kg.close()
+    assert _cli("--vault-path", "rel", "--no-open", "--out", page).exit_code == 0
+    data = _data(page.read_text(encoding="utf-8"))
+    assert ["rel", "brain/ana.md"] in data["notes"].values()
+    assert all(s.startswith("brain/") for s in data["sources"])
 
 
 def test_cli_explains_a_missing_vault_an_empty_graph_and_an_unknown_entity(vault, tmp_path):
