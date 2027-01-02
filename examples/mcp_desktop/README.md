@@ -136,6 +136,6 @@ Claude should respond with your vault stats. If it can't find the tool, restart 
 
 **"Vault not found" error:** Make sure `OMPA_VAULT_PATH` is an absolute path.
 
-**Cached copy:** Plain `uvx --from ompa ompa-mcp` can reuse a copy `uvx` downloaded earlier. Use `ompa@latest`, or pin `ompa==1.6.0`.
+**Cached copy:** Plain `uvx --from ompa ompa-mcp` can reuse a copy `uvx` downloaded earlier. Use `ompa@latest`, or pin `ompa==1.6.1`.
 
 **Slow first run with a semantic extra:** The first run downloads the `all-MiniLM-L6-v2` model (~90MB). Subsequent runs reuse it.

@@ -26,7 +26,7 @@ Newest CLI with nothing installed:
 uvx ompa@latest --version
 ```
 
-Requires Python 3.10+. `@latest` makes `uvx` check PyPI for a newer release. Pin `ompa==1.6.0` when you need a frozen install.
+Requires Python 3.10+. `@latest` makes `uvx` check PyPI for a newer release. Pin `ompa==1.6.1` when you need a frozen install.
 
 ## Initialize a vault
 
