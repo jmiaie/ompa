@@ -168,12 +168,38 @@ The command writes one HTML page, `.palace/kg-view.html`, and opens it in your b
 - **Pick an entity** in the picture or in the list to see its facts, their dates and the notes they came from. Then *1 step around* and *2 steps around* draw only its surroundings.
 - **Facts true on** chooses the day. Solid lines are true on that day. Tick *Also show ended and future facts* to add ended ones (dashed) and ones that have not started (dotted). Without dated facts these controls are hidden.
 - **Move around** by dragging, and zoom with the wheel, a pinch or the buttons. Zooming in makes room for more labels. With the keyboard, focus the picture and use the arrow keys, `+`, `-` and `0`. The list beside it gives the facts of any entity as text.
-- **Large graphs** open with 150 entities: the best connected one, then its best connected neighbours, and so on. *Show more* goes up to 600, and the search box finds any of the others.
+- **Large graphs**, with more than 150 entities to show, open as a map. See below.
 - **Relations** chooses which kinds of fact to draw. `in_folder`, `in_subfolder` and `created_on` start switched off, because they join nearly every note to the same few dots.
 
 The page is a copy of the graph from when you ran the command: run it again for newer facts. It works offline and contacts nothing. It does hold facts from your notes, so share it with the same care. `ompa forget`, `ompa retention apply` and `ompa trash empty` delete the page in the vault, because it may show what they erase, and `ompa sync` never sends it anywhere. A page saved elsewhere with `--out` is yours to delete.
 
 If your browser cannot open the file (browsers installed as a Linux snap cannot read hidden folders such as `.palace`), use `--out` with a normal folder.
+
+#### Map of a large graph
+
+![The map: forty circles, one for each galaxy, with lines between them](https://raw.githubusercontent.com/jmiaie/ompa/main/docs/assets/kg-map.png)
+
+The map shows the whole graph as groups of entities that belong together. Each circle is a group, sized by how many entities it holds. Each speck in it is a smaller group or an entity. Each line stands for the facts between two groups.
+
+- **Go in** by pressing a circle, or its name in the list. Inside are its own groups, and at the bottom a picture of single entities, as on a small graph. A dot between the circles is an entity that links most of them.
+- **Go back up** with the path at the top left, the *Up to* button, `Escape` or the browser's Back button. The group you just left gets a ring.
+- **Search** tells which group each entity is in. Picking one goes to its place on the map.
+- **Linked to**, in the list, says where the facts that leave a group lead.
+- **The day** changes the sizes and the lines, and nothing moves. A group with no fact on that day is left out, and the page says how many are.
+- **Relations** decide the groups. Switch one off or on and the map is made again. Switch off a relation that gives nearly everything one of a few values, such as `status` or `type`: it pulls the map towards those values. With `in_folder` on, the groups follow your folders more closely.
+- **Show** switches between the map, *single entities* (150 at first, up to 600) and the surroundings of one entity.
+
+**How it is grouped.** By the links alone: entities with more links among themselves than chance would give form a group. The page tries fine and coarse groupings and keeps the one that changes least from one to the next. A relation that gives each entity one place, shared with a moderate number of others, counts twice: `orbits` and `member_of` do, a tag on half of your notes does not. Names, folders and dates play no part. The same facts always give the same map.
+
+**Where it can differ from what you expect:**
+
+- A group is named after the entity that links most of it, which may not be the name you would give it. A name such as *Galaxy 1 + Galaxy 6* means that two entities hold it together, and often that two groups came out as one.
+- With only a few large groups, the map can also open one level lower, with the systems of all galaxies side by side.
+- Something linked as strongly to two groups lands in one of them.
+- A graph whose links are spread evenly is still cut into groups, and these mean little.
+- When there are no groups, such as one entity with a thousand others around it, the page opens with single entities.
+
+**How large.** A made-up universe of 40 galaxies with 102,040 entities and 200,315 facts gives a page of 7.6 MB. It opens in 1 to 2 seconds in desktop Chrome, and in 4 to 5 seconds with the processor slowed down six times, as a stand-in for a phone. Going into a group takes less than a tenth of a second on the desktop. A tangled graph of that size needs about 2.5 seconds more, and one with a million facts can hold the page still for 20 seconds while it opens.
 
 ### `ao kg-stats`
 Show knowledge graph statistics.
