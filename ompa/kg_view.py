@@ -85,6 +85,40 @@ def _source(text: str) -> str:
     return text
 
 
+def _find(source: str, folders: Sequence[Path]) -> Path | None:
+    """The Markdown note a source names, with or without a line number, in the first folder that has it.
+
+    A source is free text. One that leads out of the folder is refused before the disk is
+    asked about it: the answer could come from another computer, or tell of a private file.
+    """
+    for name in (source, re.sub(r":\d+$", "", source)):
+        for folder in folders if name.lower().endswith(".md") else ():
+            root, path = Path(os.path.abspath(folder)), Path(os.path.abspath(folder / name))
+            if path.is_relative_to(root) and os.path.isfile(path):
+                return path
+    return None
+
+
+def _in_obsidian(path: Path | None, vaults: dict[Path, Path | None]) -> tuple[str, str] | None:
+    """The Obsidian vault a note is in, and its path there, if Obsidian can open it."""
+    if path is None:
+        return None
+    folder = path.parent
+    if folder not in vaults:
+        vaults[folder] = next((d for d in path.parents if (d / ".obsidian").is_dir()), None)
+    vault = vaults[folder]
+    if vault is None or not vault.name:
+        return None
+    parts = path.relative_to(vault).parts
+    try:
+        "".join((vault.name, *parts)).encode()
+    except UnicodeEncodeError:
+        return None
+    # Obsidian does not show hidden folders, and reads what follows a "#" as a heading.
+    bad = any(p.startswith(".") or "#" in p for p in parts)
+    return None if bad else (vault.name, "/".join(parts))
+
+
 def build_page(
     facts: Iterable[Fact],
     *,
@@ -92,12 +126,21 @@ def build_page(
     command: str,
     focus: str | None = None,
     hide: Sequence[str] = (),
+    notes: Sequence[Path] = (),
 ) -> str:
-    """The page as text. ``hide`` names relations that start switched off."""
+    """The page as text. ``hide`` names relations that start switched off.
+
+    ``notes`` names the folders that sources are relative to. A note found there, in an
+    Obsidian vault, gets a link that opens it in Obsidian. The page then also holds the
+    vault's name and the note's path in it, and still nothing of where the vault is.
+    """
     names: dict[str, int] = {}
     relations: dict[str, int] = {}
     sources: dict[str, int] = {}
     merged: dict[tuple, dict[int, None]] = {}
+    links: dict[int, tuple[str, str]] = {}
+    vaults: dict[Path, Path | None] = {}
+    raw: dict[int, str] = {}
     for subject, relation, obj, start, end, source in facts:
         key = (
             names.setdefault(subject, len(names)),
@@ -108,7 +151,16 @@ def build_page(
         )
         seen = merged.setdefault(key, {})
         if source:
-            seen[sources.setdefault(_source(source), len(sources))] = None
+            number = sources.setdefault(_source(source), len(sources))
+            seen[number] = None
+            if notes and number not in raw:
+                raw[number] = source
+                link = _in_obsidian(_find(source, notes), vaults)
+                if link:
+                    links[number] = link
+            elif raw.get(number, source) != source:
+                # Two files with one name to show: a link could open the wrong one.
+                links.pop(number, None)
     if not merged:
         raise KGViewError("The graph has no facts yet.")
     title = title.encode("utf-8", "replace").decode()
@@ -124,6 +176,7 @@ def build_page(
         "names": list(names),
         "relations": list(relations),
         "sources": list(sources),
+        "notes": links,
         "facts": [[*key, list(seen)] for key, seen in merged.items()],
     }
     # ASCII only, and no "<": nothing in a note can close the script element.

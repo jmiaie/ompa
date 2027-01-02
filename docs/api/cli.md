@@ -171,7 +171,7 @@ The command writes one HTML page, `.palace/kg-view.html`, and opens it in your b
 - **Large graphs**, with more than 150 entities to show, open as a map. See below.
 - **Relations** chooses which kinds of fact to draw. `in_folder`, `in_subfolder` and `created_on` start switched off, because they join nearly every note to the same few dots.
 
-The page is a copy of the graph from when you ran the command: run it again for newer facts. It works offline and contacts nothing. It does hold facts from your notes, so share it with the same care. `ompa forget`, `ompa retention apply` and `ompa trash empty` delete the page in the vault, because it may show what they erase, and `ompa sync` never sends it anywhere. A page saved elsewhere with `--out` is yours to delete.
+The page is a copy of the graph from when you ran the command: run it again for newer facts. It works offline and contacts nothing. Only a link to Obsidian leads out of it, to the app on your computer, when you press it. It does hold facts from your notes, so share it with the same care. `ompa forget`, `ompa retention apply` and `ompa trash empty` delete the page in the vault, because it may show what they erase, and `ompa sync` never sends it anywhere. A page saved elsewhere with `--out` is yours to delete.
 
 If your browser cannot open the file (browsers installed as a Linux snap cannot read hidden folders such as `.palace`), use `--out` with a normal folder.
 
@@ -179,14 +179,14 @@ If your browser cannot open the file (browsers installed as a Linux snap cannot 
 
 ![The map: forty circles, one for each galaxy, with lines between them](https://raw.githubusercontent.com/jmiaie/ompa/main/docs/assets/kg-map.png)
 
-The map shows the whole graph as groups of entities that belong together. Each circle is a group, sized by how many entities it holds. Each speck in it is a smaller group or an entity. Each line stands for the facts between two groups.
+The map shows the whole graph as groups of entities that belong together. Each circle is a group, sized by how many entities it holds. Each speck in it is an entity, and in a large circle the specks are a sample. Each line stands for the facts between two groups.
 
 - **Go in** by pressing a circle, or its name in the list. Inside are its own groups, and at the bottom a picture of single entities, as on a small graph. A dot between the circles is an entity that links most of them.
 - **Go back up** with the path at the top left, the *Up to* button, `Escape` or the browser's Back button. The group you just left gets a ring.
 - **Search** tells which group each entity is in. Picking one goes to its place on the map.
 - **Linked to**, in the list, says where the facts that leave a group lead.
 - **The day** changes the sizes and the lines, and nothing moves. A group with no fact on that day is left out, and the page says how many are.
-- **Relations** decide the groups. Switch one off or on and the map is made again. Switch off a relation that gives nearly everything one of a few values, such as `status` or `type`: it pulls the map towards those values. With `in_folder` on, the groups follow your folders more closely.
+- **Relations** decide the groups. Press a [layer](#layers), or switch one relation off or on, and the map is made again. Switch off a relation that gives nearly everything one of a few values, such as `status` or `type`: it pulls the map towards those values. With `in_folder` on, the groups follow your folders more closely.
 - **Show** switches between the map, *single entities* (150 at first, up to 600) and the surroundings of one entity.
 
 **How it is grouped.** By the links alone: entities with more links among themselves than chance would give form a group. The page tries fine and coarse groupings and keeps the one that changes least from one to the next. A relation that gives each entity one place, shared with a moderate number of others, counts twice: `orbits` and `member_of` do, a tag on half of your notes does not. Names, folders and dates play no part. The same facts always give the same map.
@@ -199,7 +199,25 @@ The map shows the whole graph as groups of entities that belong together. Each c
 - A graph whose links are spread evenly is still cut into groups, and these mean little.
 - When there are no groups, such as one entity with a thousand others around it, the page opens with single entities.
 
-**How large.** A made-up universe of 40 galaxies with 102,040 entities and 200,315 facts gives a page of 7.6 MB. It opens in 1 to 2 seconds in desktop Chrome, and in 4 to 5 seconds with the processor slowed down six times, as a stand-in for a phone. Going into a group takes less than a tenth of a second on the desktop. A tangled graph of that size needs about 2.5 seconds more, and one with a million facts can hold the page still for 20 seconds while it opens.
+**How large.** A made-up universe of 40 galaxies with 102,040 entities and 200,315 facts gives a page of 7.6 MB. It opens in 1 to 2 seconds in desktop Chrome, and in 4 to 5 seconds with the processor slowed down six times, as a stand-in for a phone. Going into a group takes less than a tenth of a second on the desktop. A tangled graph of that size needs about 2.5 seconds more, and one with a million facts can hold the page still for 20 seconds while it opens. Changing to a layer for the first time takes as long as its map needs: half a second to 3 seconds on a desktop with 102,040 entities and 402,245 facts, and up to 12 with the processor slowed down six times. Going back to one of the last six is quicker. The flight shows a sample of about 5,000 entities.
+
+### Layers
+
+![The same made-up universe under two layers. On the left, twelve galaxies in one color each. On the right, five trading ports, each holding the colors of several galaxies](https://raw.githubusercontent.com/jmiaie/ompa/main/docs/assets/kg-layers.png)
+
+A layer is a set of relations. Press one above the picture, and the map is made from those relations alone: entities grouped by what they are part of, by who works with whom, or by what depends on what. Entities without such a fact are left out, and a layer that fits one picture opens as single entities. The stars glide to their new circles, and each keeps the color of the circle it was in, so a circle of one color stayed together and a circle of many colors did not.
+
+- **Suggested layers** come from the names of your relations: *People* for `leads` and `member_of`, *Dependencies* for `depends_on` and `uses`, *Part of*, *Links*, *Tags* and a few more. The words are English. A relation that none of them fits is a layer of its own. With more than seven, the smallest share one called *Other*. The page opens with *Default*, which leaves out folders and dates, and both are a layer of their own.
+- **Combine layers** under *Relations*, where the same sets have a tick box each. Any mix works, and the map follows.
+- **Make your own** there too: tick what belongs in it, type a name and press *Save as layer*. Your browser keeps it for the next page of this graph. It keeps the name of the graph, of the layer and of its relations, and no fact. Two graphs with one name share their layers. Some browsers do not let a page opened from a file save anything: the layer then lasts until you close the page, and the page says so. To remove a layer, press it, then *Remove layer* under *Relations*.
+- **The colors** show the layer you came from, after a switch. *Color these groups instead* gives each circle its own color again. Gray means that the entity was in none of the circles shown before. There are six colors, so with more circles than that they repeat. The list beside the picture gives the same as names and shares, and inside a group it names every old group, in the order of the slices: clockwise from the top, the largest first.
+- **Back** in the browser returns to the layer before.
+
+The map follows your device's setting for less motion: the circles then change without the flight. A graph that fits one picture has no layers, and neither has one with a single relation.
+
+### Open a note in Obsidian
+
+When a note lies in an Obsidian vault and is the source of a fact, its name in the list of facts has a link, *Open in Obsidian*, and so has the entity that is the note itself. The page looks for the vault's `.obsidian` folder when it is made, and adds a link only for a Markdown note that was there. That can be your OMPA vault or a folder above it. Without Obsidian on the computer, pressing the link does nothing or brings up a message from your browser. Obsidian finds a vault by its name: with two vaults of one name, it may open the other. The page holds the name of the vault and the path of the note inside it, and not where the vault is.
 
 ### `ao kg-stats`
 Show knowledge graph statistics.

@@ -8,9 +8,9 @@
 <meta name="referrer" content="no-referrer">
 <title>Knowledge graph: __TITLE__</title>
 <style>
-:root { color-scheme: light dark; --bg: #fff; --panel: #f6f7f9; --text: #1b1f24; --soft: #55606e; --edge: #c9ced6; --line: #6b7684; --dot: #0b5cad; --pick: #b5006e; --link: #0b5cad; }
-@media (prefers-color-scheme: dark) { :root { --bg: #12161c; --panel: #1a2029; --text: #e8ebf0; --soft: #a7b0bd; --edge: #3a4452; --line: #8b96a5; --dot: #6cb2ff; --pick: #ff7ac1; --link: #8cc2ff; } }
-@media (forced-colors: active) { :root { --bg: Canvas; --panel: Canvas; --text: CanvasText; --soft: CanvasText; --edge: CanvasText; --line: CanvasText; --dot: LinkText; --pick: Highlight; --link: LinkText; } svg { forced-color-adjust: none; } }
+:root { color-scheme: light dark; --bg: #fff; --panel: #f6f7f9; --text: #1b1f24; --soft: #55606e; --edge: #c9ced6; --line: #6b7684; --dot: #0b5cad; --pick: #b5006e; --link: #0b5cad; --h0: #008a17; --h1: #6a4ce2; --h2: #b97a00; --h3: #257de0; --h4: #009a7c; --h5: #e05a12; }
+@media (prefers-color-scheme: dark) { :root { --bg: #12161c; --panel: #1a2029; --text: #e8ebf0; --soft: #a7b0bd; --edge: #3a4452; --line: #8b96a5; --dot: #6cb2ff; --pick: #ff7ac1; --link: #8cc2ff; --h0: #0aac23; --h1: #9887ef; --h2: #d28e05; --h3: #338ced; --h4: #00a888; --h5: #e76624; } }
+@media (forced-colors: active) { :root { --bg: Canvas; --panel: Canvas; --text: CanvasText; --soft: CanvasText; --edge: CanvasText; --line: CanvasText; --dot: LinkText; --pick: Highlight; --link: LinkText; --h0: LinkText; --h1: LinkText; --h2: LinkText; --h3: LinkText; --h4: LinkText; --h5: LinkText; } svg, #layers button { forced-color-adjust: none; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template: auto 1fr / 1fr 23rem; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
@@ -21,6 +21,9 @@ p { margin: .3rem 0; }
 .soft { color: var(--soft); font-size: .87rem; }
 #controls { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: center; margin-top: .5rem; }
 #scope { min-width: 0; max-width: 17rem; }
+#layers { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-top: .5rem; }
+#layers button { border-radius: 99px; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--bg); color: var(--text); }
+#layers button[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
 #controls label, #dates { display: inline-flex; gap: .4rem; align-items: center; max-width: 100%; }
 button, input, select, summary { font: inherit; color: inherit; }
 button, select, input[type=date], input[type=search] { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .3rem .6rem; min-height: 2rem; }
@@ -29,6 +32,11 @@ button, summary, select { cursor: pointer; }
 details { position: relative; }
 #rels { position: absolute; z-index: 3; top: 1.9rem; left: 0; width: max-content; max-width: min(22rem, 90vw); max-height: 50vh; overflow: auto; padding: .6rem .8rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 16px #0004; }
 #rels label { display: flex; padding: .15rem 0; overflow-wrap: anywhere; }
+#rels .kind { font-weight: 600; margin-top: .3rem; }
+#rels .kind ~ .in { margin-left: 1.4rem; }
+#keep { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--edge); display: flex; flex-wrap: wrap; gap: .4rem; }
+#keep input { flex: 1 1 9rem; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .3rem .6rem; }
+#keep p { flex-basis: 100%; margin: 0; }
 main { display: contents; }
 noscript { grid-column: 1 / -1; padding: 1rem; }
 #say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -42,7 +50,7 @@ svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: gra
 #note { padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; }
 #top { position: absolute; left: .7rem; top: .7rem; max-width: calc(100% - 9.5rem); display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; pointer-events: none; }
 #top > * { pointer-events: auto; }
-#crumbs { padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; }
+#crumbs, #hue { padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; }
 #crumbs ol { display: flex; flex-wrap: wrap; gap: .1rem .4rem; margin: 0; padding: 0; list-style: none; }
 #crumbs li { display: flex; align-items: baseline; padding: 0; border: 0; }
 #crumbs li + li::before { content: "\203A"; margin-right: .4rem; color: var(--soft); }
@@ -54,18 +62,27 @@ aside input { width: 100%; margin: .2rem 0 .7rem; }
 ul { list-style: none; margin: .5rem 0; padding: 0; }
 li { padding: .45rem 0; border-top: 1px solid var(--edge); overflow-wrap: anywhere; }
 .name { display: inline; min-height: 0; padding: .1rem 0; border: 0; background: none; color: var(--link); text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.obsidian { color: var(--link); }
+.swatch { display: inline-block; width: .7em; height: .7em; margin-right: .3em; border-radius: 50%; background: var(--hue, var(--dot)); }
 .rel { font-family: ui-monospace, monospace; font-size: .86em; unicode-bidi: isolate; }
 .node { cursor: pointer; }
 .node .dot { fill: var(--dot); stroke: var(--bg); stroke-width: 1.5; }
 .node.pick .dot { fill: var(--pick); }
 .hit { fill: transparent; stroke: none; }
-.ball .dot { fill: color-mix(in srgb, var(--dot) 13%, var(--bg)); stroke: var(--dot); }
-.ball.on text { stroke: color-mix(in srgb, var(--dot) 13%, var(--bg)); stroke-width: 7px; }
+.h0 { --hue: var(--h0); } .h1 { --hue: var(--h1); } .h2 { --hue: var(--h2); } .h3 { --hue: var(--h3); } .h4 { --hue: var(--h4); } .h5 { --hue: var(--h5); } .h9 { --hue: var(--line); }
+.node:not(.pick, .ball) .dot { fill: var(--hue, var(--dot)); }
+.ball .dot { fill: color-mix(in srgb, var(--hue) 13%, var(--bg)); stroke: color-mix(in srgb, var(--hue) 65%, var(--text)); }
+.ball.on text { stroke: color-mix(in srgb, var(--hue) 13%, var(--bg)); stroke-width: 7px; }
 .ball.was .dot { stroke: var(--pick); stroke-width: 3; }
-.specks { fill: none; stroke: var(--dot); stroke-linecap: round; opacity: .7; }
+.specks { fill: none; stroke-linecap: round; }
+.specks path { stroke: var(--hue); }
+#sky { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fly .specks, .fly .node:not(.ball) .dot { visibility: hidden; }
+.fly .ball .dot, .fly text, .fly #edges { animation: come .4s .65s both; }
+@keyframes come { from { opacity: 0; } }
 .map .edge path.ink { opacity: .8; }
 .edge.weak:not(.lit) { display: none; }
-@media (forced-colors: active) { .specks, .map .edge path.ink { opacity: 1; } }
+@media (forced-colors: active) { .map .edge path.ink { opacity: 1; } .tinted { display: none !important; } }
 svg text { fill: var(--text); font: 13px system-ui, sans-serif; text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; unicode-bidi: isolate; }
 .node.pick text { font-weight: 700; }
 .edge text { fill: var(--soft); font-size: 11.5px; }
@@ -97,14 +114,15 @@ svg text { fill: var(--text); font: 13px system-ui, sans-serif; text-anchor: mid
 <label id="otherbox"><input type="checkbox" id="other"> <span id="otherlabel"></span></label>
 <details id="relbox"><summary id="relsum"></summary><div id="rels"></div></details>
 </div>
+<div id="layers" role="group" aria-label="Layers: which relations make the map" hidden></div>
 </header>
 <main>
 <div id="stage" tabindex="0" role="group" aria-label="Picture of the graph. Arrow keys move it, plus and minus zoom, 0 fits it to the window. Escape goes back. To read it as text, pick from the list.">
 <svg id="svg" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path id="tip" d="M0 0 10 5 0 10z"/></marker></defs><g id="view"><g id="edges"></g><g id="nodes"></g></g></svg>
 <div class="zoom"><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="out" aria-label="Zoom out">&minus;</button><button type="button" id="fit">Fit</button></div>
-<div id="top"><nav id="crumbs" aria-label="Place on the map"><ol></ol></nav><div id="note" class="soft"><span id="notetext"></span> <button type="button" id="more">Show more</button></div></div>
+<div id="top"><nav id="crumbs" aria-label="Place on the map"><ol></ol></nav><div id="hue" class="soft tinted" hidden><span id="huetext"></span> <button type="button" id="rehue">Color these groups instead</button></div><div id="note" class="soft"><span id="notetext"></span> <button type="button" id="more">Show more</button></div></div>
 <div id="keys" class="soft">Arrow keys move, + and &minus; zoom, 0 fits, Escape goes back</div>
-<div id="legend" class="soft"><div id="mapkey">Circle: a group. Press it to go inside.<span class="roomy"> Each speck is a smaller group or an entity.</span><span id="keyhub"><br>Dot: an entity that links most of the groups.</span><span id="keyleft"><br>Ring: the group you just left.</span><span class="roomy"><br>Line: facts between two<span id="strong">, the strongest few of each<span class="hover">. Point at a circle for all of its lines</span></span>.</span><span id="hint"> Zoom in for more names.</span></div><div id="datekey"><svg><path class="key" d="M1 4H33"/></svg> <span id="keynow"></span><br><svg><path class="key ended" d="M1 4H33"/></svg> ended<br><svg><path class="key future" d="M1 4H33"/></svg> not started yet</div></div>
+<div id="legend" class="soft"><div id="mapkey">Circle: a group. Press it to go inside.<span class="roomy"> Specks: its entities, or a sample.</span><span id="keyhue" class="tinted"></span><span id="keyhub"><br>Dot: an entity that links most of the groups.</span><span id="keyleft"><br>Ring: the group you just left.</span><span class="roomy"><br>Line: facts between two<span id="strong">, the strongest few of each<span class="hover">. Point at a circle for all of its lines</span></span>.</span><span id="hint"> Zoom in for more names.</span></div><div id="datekey"><svg><path class="key" d="M1 4H33"/></svg> <span id="keynow"></span><br><svg><path class="key ended" d="M1 4H33"/></svg> ended<br><svg><path class="key future" d="M1 4H33"/></svg> not started yet</div></div>
 </div>
 <aside aria-label="Entities and facts">
 <label for="find">Find an entity</label>
@@ -519,6 +537,44 @@ const core = (() => {
     };
   };
 
+  /* A starting set of layers: the relations sorted by what their names say, in English. A relation
+     that no word fits is a layer of its own, so this works, less neatly, for any names. */
+  const KINDS = [
+    ["Tags", /^_((has|is)_)?(hash)?tag(s|ged)?(_(as|with|in))?_$|^_(has_)?(keywords?|topics?|categor(y|ies)|labels?)_$|_labell?ed_/],
+    ["Dates", /_(created|updated|modified|happened|dated|started|ended|completed|finished|published|due)_(on|at)_|_dates?_|_deadline_|^_due_$|_valid_(from|to|until)_|^_last_(updated|modified|seen)_$/],
+    ["Folders", /_(sub)?folders?_|_director(y|ies)_/],
+    ["Kinds", /^_(is|is_an?|(is_)?(type|kind|instance|subclass)_of|(has_)?(type|kind|status|role|state|priority|severity))_$/],
+    ["Dependencies", /_depend(s|ed|ency)?_|_require[sd]?_|_needs_|_uses_|^_use_$|^_used_((by|in)_)?$|_block(s|ed)_|_replace[sd]?_|_supersede[sd]?_|_implement(s|ed)_|_calls_(?!for_)|_imports_|_extends_|_cause[sd]_|_(led|leads)_to_|_affect(s|ed)_|_introduce[sd]_|_enable[sd]_|_runs_on_|_built_(with|on)_|_written_in_|_derived_from_|_fix(es|ed)_/],
+    ["People", /^_leads?_$|_led_|^_manage[sd]?_$|_managed_by_|_reports_to_|^_((has|is)_)?members?_(of_)?$|_work(s|ed|ing)?_(at|on|for|with|in)_|_employ(s|ed|ee|er)_|_hired_|_responsible_|_assigned_|^_((is|co)_)?own(s|ed|er|ers)?_((by|of)_)?$|^_created_(by_)?$|_author(s|ed)?_|_wrote_|_mentors?_|_knows_|^_met_(with_)?$|_attend(s|ed)_|_friends?_|_married_|_(written|maintained|reviewed|approved|decided|developed|built)_by_|_maintains_|_founded_|_founder_|_collaborates_/],
+    ["Trade", /_trade[sd]?_|_sells_|_sold_|_buys_|_bought_|_suppl(y|ies|ied)_|_pays_|_paid_|_exports_/],
+    ["Part of", /_part_of_|^_(has_)?parts?_$|^_in_(?!progress_|charge_|favou?r_|review_|use_)|_inside_|_within_|_belongs_|_contain(s|ed)_|_includes_|_orbits_|_located_|_based_in_|_lives_in_|_(child|parent|subset|subsidiary|division)_of_|^_(child|parent)_$/],
+    ["Links", /_link(s|ed)?_|_mention(s|ed)?_|_reference(s|d)?_|_refers_|_cite[sd]_|_relate[sd]_|_see_|_associated_|_connected_|_near_|_describe[sd]_|_documented_|^_about_$/],
+  ];
+  const layers = (relations, uses) => {
+    const own = (i) => [relations[i].replace(/[\s_]+/g, " ").trim() || "(no name)", [i]];
+    const found = new Map(), all = [...relations.keys()];
+    for (const i of all) {
+      const words = "_" + relations[i].slice(0, 200).replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "") + "_";
+      const kind = KINDS.find(([, fits]) => fits.test(words)), name = kind ? kind[0] : own(i)[0];
+      if (found.has(name)) found.get(name).push(i); else found.set(name, [i]);
+    }
+    // When everything is of one kind, that kind tells nothing: each relation is then a layer.
+    const parts = found.size > 1 ? [...found] : all.map(own), weight = ([, has]) => has.reduce((n, i) => n + uses[i], 0);
+    parts.sort((a, b) => weight(b) - weight(a) || (a[0] < b[0] ? -1 : 1));
+    if (parts.length > 7) parts.push(["Other", parts.splice(6).flatMap(([, has]) => has)]);
+    return parts.length > 1 ? parts.map(([name, has]) => ({ name, has })) : [];
+  };
+
+  /* A number for each name that looks random and is always the same: who comes first when only some fit. */
+  const lots = (names) => {
+    const lot = names.map((name) => {
+      let h = 2166136261;
+      for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
+      return Math.imul(h ^ h >>> 15, 2246822519) >>> 0;
+    });
+    return names.map((_, i) => i).sort((a, b) => lot[a] - lot[b] || (names[a] < names[b] ? -1 : 1));
+  };
+
   const short = (text, most = 30) => {
     if (text.length > most && /[^/]\/[^/]/.test(text)) text = "\u2026/" + text.slice(text.lastIndexOf("/", text.length - 2) + 1);
     const all = Array.from(text);
@@ -542,7 +598,7 @@ const core = (() => {
     return hits.map((h) => h[2]);
   };
 
-  return { S, R, O, FROM, TO, SRC, status, visible, neighbours, choose, lines, layout, atlas, short, packer, search };
+  return { S, R, O, FROM, TO, SRC, status, visible, neighbours, choose, lines, layout, atlas, layers, lots, short, packer, search };
 })();
 
 const start = () => {
@@ -552,7 +608,7 @@ const start = () => {
   const facts = data.facts;
   const names = data.names.map((n) => n.slice(0, 500).replace(/\s+/g, " ").trim() || "(no name)");
   const svgNS = "http://www.w3.org/2000/svg";
-  const PAGE = 150, MOST = 600, LIST = 100, GLANCE = 60;
+  const PAGE = 150, MOST = 600, LIST = 100, GLANCE = 60, HUES = 6, SKY = 5000, FLIGHT = 1100;
   const count = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
   const today = () => {
     const d = new Date();
@@ -570,8 +626,12 @@ const start = () => {
     return e;
   };
 
+  /* A name to put into a sentence: one that runs from right to left may not reorder what follows it. */
+  const isolated = (name) => /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/.test(name) ? `\u2068${name}\u2069` : name;
   const perEntity = names.map(() => []);
   facts.forEach((f, i) => { perEntity[f[S]].push(i); if (f[O] !== f[S]) perEntity[f[O]].push(i); });
+  const perRelation = data.relations.map(() => 0);
+  facts.forEach((f) => { perRelation[f[R]]++; });
   const dated = facts.some((f) => f[FROM] || f[TO]);
   const state = {
     focus: data.focus, seed: data.focus, steps: data.focus === null ? 0 : 1,
@@ -581,6 +641,10 @@ const start = () => {
   };
   /* ``near``: who is linked to whom with these settings. ``around``: the same for what is drawn.
      ``atlas``: the groups, made when the map is first opened. ``world``: its level on screen. */
+  /* Colors. Each circle on screen has its own. Switch the relations, and every entity keeps the color of the
+     circle it was in just before: ``tint`` is then frozen, until the next switch or until you ask for new colors.
+     A tint is { key, name, of: the circle of each entity or -1, groups: [{ name, hue }] }. */
+  let tint = null, frozen = false, flight = null, stars = null, sky = null, crowd = null;
   let shown, near, around, atlas = null, world = null, picked, edges, place, dots, wires, scale = 1, tx = 0, ty = 0;
 
   const ink = document.createElement("canvas").getContext("2d");
@@ -598,19 +662,80 @@ const start = () => {
   };
   const sentence = (f) => `${names[f[S]]} ${data.relations[f[R]]} ${names[f[O]]} (${when(f)})`;
 
+  /* Layers: named sets of relations, one press each. The first is what the page opened with, then the person's own,
+     then the suggested ones. Their own are kept in the browser, by relation name and without any fact. What is found
+     there may come from another page, so it is checked and only shown as text. */
+  const KEPT = `kg-view layers of ${data.command}: ${data.title}`, MINE = 30;
+  const suggested = names.length > PAGE ? core.layers(data.relations, perRelation) : [];
+  const readMine = () => {
+    try {
+      const found = JSON.parse(localStorage.getItem(KEPT));
+      if (Array.isArray(found)) return found.filter((l) => typeof l?.name === "string" && l.name.trim() && Array.isArray(l.relations)).slice(-MINE)
+        .map((l) => ({ name: l.name.slice(0, 40), relations: l.relations.filter((n) => typeof n === "string") }));
+    } catch { /* nothing kept, or the browser forbids it */ }
+    return [];
+  };
+  let mine = readMine(), list = null;
+  const only = (on) => new Set([...data.relations.keys()].filter((i) => !on(i)));
+  const layers = () => list ??= [
+    { name: data.hide.length ? "Default" : "Everything", hidden: new Set(data.hide) },
+    ...mine.map(({ name, relations }) => { const has = new Set(relations); return { name, mine: true, hidden: only((i) => has.has(data.relations[i])) }; }).filter((l) => l.hidden.size < data.relations.length),
+    ...suggested.filter((l) => !mine.some((m) => m.name === l.name)).map(({ name, has }) => { const these = new Set(has); return { name, hidden: only((i) => these.has(i)) }; }),
+  ].map((l) => ({ ...l, key: keyOf(l.hidden) }));
+  const active = (key = keyOf(state.hidden)) => layers().find((l) => l.key === key);
+  const layerName = (key) => active(key) ? `"${isolated(active(key).name)}"` : "the relations ticked before";
+
+  /* Switch to other relations. ``step`` makes it a step for the browser's Back button. */
+  const relate = (hidden, step) => {
+    if (had.all === undefined) return; // the first map is still being made
+    calm();
+    kept.textContent = "";
+    const go = () => { Object.assign(state, { hidden, cap: PAGE }); update(true); remember(!step); };
+    if (state.map && facts.length >= 20000 && !maps.has(keyOf(hidden))) soon(go, "Making the map for these relations.", hidden); else go();
+  };
+  let waiting;
+  const calm = () => { clearTimeout(waiting); document.body.removeAttribute("aria-busy"); };
+  const soon = (work, text, hidden) => {
+    if (hidden) press(hidden);
+    $("note").hidden = false;
+    $("more").hidden = true;
+    $("say").textContent = $("notetext").textContent = text;
+    document.body.setAttribute("aria-busy", "true");
+    clearTimeout(waiting);
+    waiting = setTimeout(() => { work(); calm(); }, 40);
+  };
+  const press = (hidden) => {
+    const key = keyOf(hidden), at = layers().findIndex((l) => l.key === key);
+    $("layers").querySelectorAll("button").forEach((b, i) => { b.ariaPressed = String(i === at); });
+  };
+
   /* What the settings above the picture let through. Costly on a large graph, so only when they change. */
   let had = {};
+  const maps = new Map();
+  const keyOf = (hidden) => [...hidden].sort((a, b) => a - b).join();
   const filter = () => {
-    const links = [...state.hidden].sort().join(), all = `${links} ${state.other || state.day}`;
+    const links = keyOf(state.hidden), all = `${links} ${state.other || state.day}`;
+    if (links !== had.links) {
+      if (place && state.map) {
+        if (frozen && onMap()) tint = dye(shelf());
+        frozen = !!tint;
+        flight = aloft();
+      }
+      atlas = null;
+    }
     if (all !== had.all) {
       shown = core.visible(facts, state);
       near = core.neighbours(facts, shown);
     }
-    if (links !== had.links) atlas = null;
     had = { links, all };
     if (state.map && !atlas) {
       const was = state.path.map((g) => g.lead);
-      atlas = core.atlas(facts, data.names, state.hidden, PAGE, GLANCE);
+      atlas = maps.get(links) ?? core.atlas(facts, data.names, state.hidden, PAGE, GLANCE);
+      atlas.hidden = state.hidden;
+      // The last few maps are kept, so that going back and forth between two layers is instant.
+      maps.delete(links);
+      maps.set(links, atlas);
+      if (maps.size > 6) maps.delete(maps.keys().next().value);
       // The selected entity decides the place. A graph without groups keeps the place for when they return.
       const at = state.focus === null ? null : atlas.around(state.focus);
       if (at) state.path = wayTo(at); else if (atlas.root.parts) state.path = follow(was);
@@ -635,7 +760,8 @@ const start = () => {
 
   /* One level of the map. Groups are numbered -1, -2 and so on, apart from entities. Places and the
      choice of groups come from all dates, so that only sizes and lines change with the day. */
-  const level = (g, aspect) => {
+  const level = (g) => {
+    const { width: wide, height: high } = $("stage").getBoundingClientRect(), aspect = wide / Math.max(high, 1);
     const big = g.parts.filter((p) => p.ids.length > 4).length;
     const most = state.cap === PAGE && big > 2 ? Math.min(big, 2 * GLANCE) : state.cap / PAGE * 2 * GLANCE;
     const parts = g.parts.slice(0, most), top = parts[0].ids.length;
@@ -643,13 +769,14 @@ const start = () => {
     const slot = new Map();
     parts.forEach((p, k) => { for (const id of atlas.entities(p)) slot.set(id, -1 - k); });
     if (g.hub >= 0) slot.set(g.hub, g.hub);
+    g.slot = slot;
     const radius = (size) => 11 + 45 * Math.sqrt(size / top);
     const nodes = [...(g.hub >= 0 ? [g.hub] : []), ...parts.map((_, k) => -1 - k)];
     if (g.drawn !== parts.length) {
       const ties = new Map();
       for (const f of facts) {
         const a = slot.get(f[S]), b = slot.get(f[O]);
-        if (a === undefined || b === undefined || a === b || state.hidden.has(f[R])) continue;
+        if (a === undefined || b === undefined || a === b || atlas.hidden.has(f[R])) continue;
         ties.set(a < b ? `${a} ${b}` : `${b} ${a}`, { a: Math.min(a, b), b: Math.max(a, b) });
       }
       g.place = core.layout(nodes, [...ties.values()].sort((p, q) => p.a - q.a || p.b - q.b), aspect, (k) => k < 0 ? radius(parts[-1 - k].ids.length) : 10);
@@ -676,10 +803,48 @@ const start = () => {
       for (const k of [l.a, l.b]) { kept.set(k, (kept.get(k) ?? 0) + 1); if (kept.get(k) <= (parts.length > 30 ? 2 : 3)) l.weak = false; }
     }
     const drawn = nodes.filter((k) => k < 0 ? size.get(k) : near.has(k));
-    return { parts, nodes: drawn, size, within, radius, lines: all, total: g.parts.length, quiet: parts.length - drawn.filter((k) => k < 0).length };
+    return { parts, slot, nodes: drawn, size, within, radius, lines: all, total: g.parts.length, quiet: parts.length - drawn.filter((k) => k < 0).length };
   };
 
+  /* Colors for the circles of one level: six, in an order where neighbours differ for the common
+     kinds of color blindness too. With more circles than that they repeat, each as often, and far away from each other. */
+  const shelf = () => here().parts ? here() : here().up; // the level with the circles for this place
+  const dye = (g) => {
+    if (!g.slot) level(g);
+    const of = new Int32Array(names.length).fill(-1), spots = [...Array(HUES)].map(() => []), groups = [];
+    for (const [id, k] of g.slot) if (k < 0) of[id] = -1 - k;
+    for (let k = 0; k < g.drawn; k++) {
+      const p = g.place.get(-1 - k), far = (list) => Math.min(...list.map((q) => Math.hypot(p.x - q.x, p.y - q.y)));
+      let hue = k % HUES;
+      if (k >= HUES) hue = spots.reduce((best, list, h) => list.length < spots[best].length || (list.length === spots[best].length && far(list) > far(spots[best])) ? h : best, 0);
+      spots[hue].push(p);
+      groups.push({ name: called(g.parts[k]), hue });
+    }
+    return { g, drawn: g.drawn, key: had.links, name: layerName(had.links), inside: g.up ? isolated(called(g)) : "", of, groups };
+  };
+  /* Where the entities of a group were: [number of the old circle or -1, how many], most first. */
+  const mix = (g) => {
+    if (g.mix?.tint !== tint || g.mix.had !== had.all) {
+      const n = new Map();
+      for (const id of atlas.entities(g)) if (near.has(id)) n.set(tint.of[id], (n.get(tint.of[id]) ?? 0) + 1);
+      g.mix = { tint, had: had.all, rows: [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0]) };
+    }
+    return g.mix.rows;
+  };
+  const NONE = "not in a group shown before";
+  const from = (k) => k < 0 ? NONE : `from ${isolated(tint.groups[k].name)}`;
+  const share = (n, all) => { const p = Math.round(100 * n / all); return p < 1 ? "under 1%" : p > 99 && n < all ? "over 99%" : `${p}%`; };
+  const origin = (g) => {
+    const rows = mix(g), all = rows.reduce((n, r) => n + r[1], 0), old = rows.filter((r) => r[0] >= 0);
+    if (!old.length) return all ? NONE : "";
+    if (rows.length === 1) return `all ${from(old[0][0])}`;
+    return `${share(old[0][1], all)} ${from(old[0][0])}${old.length > 1 ? ` (${old.length} groups in all)` : ""}`;
+  };
+  const colors = () => tint.inside ? `Colors show the groups inside ${tint.inside}, in ${tint.name}, where you came from.` : `Colors show the layer you came from, ${tint.name}.`;
+  const swatch = (k) => el("span", { className: `swatch tinted ${k < 0 ? "h9" : `h${tint.groups[k].hue}`}`, ariaHidden: "true" });
+
   const rebuild = (refit) => {
+    land();
     filter();
     const box = $("stage").getBoundingClientRect(), aspect = box.width / Math.max(box.height, 1);
     world = null;
@@ -687,7 +852,7 @@ const start = () => {
     if (onMap()) {
       const g = here();
       if (g.parts) {
-        world = level(g, aspect);
+        world = level(g);
         around = new Map(world.nodes.map((k) => [k, new Set()]));
         for (const { a, b } of world.lines) { around.get(a).add(b); around.get(b).add(a); }
         edges = world.lines;
@@ -704,38 +869,136 @@ const start = () => {
       edges = core.lines(facts, shown, picked.nodes, state.day);
       place = core.layout(picked.nodes, edges, aspect);
     }
+    if (!onMap() && !frozen) tint = null;
+    else if (!frozen && (tint?.g !== shelf() || tint.drawn !== shelf().drawn)) tint = dye(shelf());
     $("view").classList.toggle("map", !!world);
+    scatter();
     paint();
     controls();
     if (refit) fit(); else label();
+    if (flight) launch(flight);
+    flight = null;
+  };
+  const hueOf = (id) => !tint || !state.map ? "" : tint.of[id] < 0 ? frozen ? "h9" : "" : `h${tint.groups[tint.of[id]].hue}`;
+
+  /* The entities to show as specks, and where in their circle, as [x, y, circle] with a radius of 1.
+     They lie in a spiral. When colors are mixed, each old group gets a slice, the largest first, clockwise
+     from the top: the order of the list beside the picture. */
+  const queue = core.lots(data.names);
+  const scatter = () => {
+    stars = new Map();
+    if (!world) return;
+    const cap = new Map(), lists = new Map(), want = (k) => Math.min(world.size.get(k), Math.max(12, Math.round(150 * (world.radius(world.size.get(k)) / 56) ** 2)));
+    let sum = 0;
+    for (const k of world.nodes) if (k < 0) { cap.set(k, want(k)); lists.set(k, []); sum += want(k); }
+    if (sum > SKY) for (const [k, n] of cap) cap.set(k, Math.ceil(n * SKY / sum));
+    for (const id of queue) {
+      const k = world.slot.get(id), list = lists.get(k);
+      if (list && list.length < cap.get(k) && near.has(id)) list.push(id);
+    }
+    for (const [k, list] of lists) {
+      if (frozen) {
+        const rank = new Map(mix(world.parts[-1 - k]).map(([t], i) => [t, i]));
+        list.sort((a, b) => rank.get(tint.of[a]) - rank.get(tint.of[b]));
+      }
+      const at = list.map((_, i) => { const r = .8 * Math.sqrt((i + .5) / list.length), t = i * 2.399963; return [r * Math.cos(t), r * Math.sin(t), k]; });
+      if (frozen) { const turn = ([x, y]) => (Math.atan2(x, -y) + 2 * Math.PI) % (2 * Math.PI); at.sort((p, q) => turn(p) - turn(q)); }
+      list.forEach((id, i) => stars.set(id, at[i]));
+    }
   };
 
-  /* Specks in a spiral from the middle, as one path of dots, drawn for a circle of radius 1. */
-  const spiral = (n) => {
-    let d = "";
-    for (let i = 0; i < n; i++) { const r = .8 * Math.sqrt((i + .5) / n), t = i * 2.399963; d += `M${(r * Math.cos(t)).toFixed(3)} ${(r * Math.sin(t)).toFixed(3)}h0`; }
-    return d;
+  /* The flight: what was on screen, as a function that tells where an entity was. */
+  const aloft = () => {
+    if (!place || matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+    const at = new Map(), slot = world?.slot, old = new Map(), hues = new Map(), rings = [];
+    for (const [id, dot] of dots) {
+      const p = place.get(id), spot = { x: p.x * scale + tx, y: p.y * scale + ty, r: dot.r };
+      if (id < 0) { at.set(id, spot); rings.push({ ...spot, hue: tint?.g === here() && tint.groups[-1 - id] ? `h${tint.groups[-1 - id].hue}` : "h9" }); } else old.set(id, spot);
+    }
+    for (const [id, [x, y, k]] of stars) { const c = at.get(k); if (c) old.set(id, { x: c.x + x * c.r, y: c.y + y * c.r, r: Math.min(.3, .9 / Math.sqrt(dots.get(k).specks)) * c.r / 2 }); }
+    for (const id of old.keys()) hues.set(id, hueOf(id));
+    return { rings, old, hues, where: (id) => {
+      const c = old.get(id) ?? at.get(slot?.get(id));
+      if (!c || old.has(id)) return c;
+      const t = id * 2.399963, r = .8 * Math.sqrt((id * .618034) % 1) * c.r;
+      return { x: c.x + r * Math.cos(t), y: c.y + r * Math.sin(t), r: 1 };
+    } };
+  };
+  const launch = ({ rings, old, hues, where }) => {
+    const box = $("stage").getBoundingClientRect(), ratio = devicePixelRatio || 1, flock = new Map(), css = getComputedStyle(document.documentElement);
+    const add = (hue, star) => { if (!flock.has(hue)) flock.set(hue, []); flock.get(hue).push(star); };
+    const to = (id, [x, y, k]) => { const p = place.get(k), d = dots.get(k); return { x: p.x * scale + tx + x * d.r, y: p.y * scale + ty + y * d.r, r: Math.min(.3, .9 / Math.sqrt(d.specks)) * d.r / 2 }; };
+    const ends = new Map();
+    for (const [id, star] of stars) ends.set(id, to(id, star));
+    for (const [id, { r }] of dots) if (id >= 0) { const p = place.get(id); ends.set(id, { x: p.x * scale + tx, y: p.y * scale + ty, r }); }
+    for (const [id, b] of ends) { const a = where(id); add(hueOf(id), { a: a ?? b, b, come: !a }); }
+    for (const [id, a] of old) if (!ends.has(id)) add(hues.get(id), { a, b: a, go: true });
+    if (!flock.size) return;
+    const canvas = el("canvas", { id: "sky", width: box.width * ratio, height: box.height * ratio }), pen = canvas.getContext("2d");
+    const color = (hue) => css.getPropertyValue(hue === "h9" ? "--line" : hue ? `--${hue}` : "--dot").trim();
+    $("svg").after(canvas);
+    $("view").classList.add("fly");
+    pen.scale(ratio, ratio);
+    const ease = (t) => t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+    const draw = (now) => {
+      // The clock starts with the first frame, so that work still going on does not eat up the flight.
+      if (now && !sky.start) sky.start = now;
+      const t = now ? Math.min(Math.max(now - sky.start, 0) / FLIGHT, 1) : 0, e = ease(Math.min(t / .85, 1));
+      if (t === 1) return land();
+      pen.clearRect(0, 0, box.width, box.height);
+      pen.globalAlpha = Math.max(0, 1 - t / .4);
+      for (const { x, y, r, hue } of rings) { pen.strokeStyle = color(hue); pen.beginPath(); pen.arc(x, y, r, 0, 7); pen.stroke(); }
+      for (const [hue, list] of flock) for (const [kind, alpha] of [["stay", 1], ["come", e], ["go", Math.max(0, 1 - t / .4)]]) {
+        pen.fillStyle = color(hue);
+        pen.globalAlpha = alpha;
+        pen.beginPath();
+        for (const { a, b, come, go } of list) {
+          if ((come ? "come" : go ? "go" : "stay") !== kind) continue;
+          const x = a.x + (b.x - a.x) * e, y = a.y + (b.y - a.y) * e, r = Math.max(a.r + (b.r - a.r) * e, .6);
+          pen.moveTo(x + r, y);
+          pen.arc(x, y, r, 0, 7);
+        }
+        pen.fill();
+      }
+      sky.frame = requestAnimationFrame(draw);
+    };
+    sky = { canvas, start: 0 };
+    draw(0);
+  };
+  const land = () => {
+    if (!sky) return;
+    cancelAnimationFrame(sky.frame);
+    sky.canvas.remove();
+    sky = null;
+    $("view").classList.remove("fly");
   };
 
   const within = (g) => g.parts ? ` in ${count(g.parts.length, "group", "groups")}` : "";
   const ball = (k) => {
-    const g = world.parts[-1 - k], n = world.size.get(k), specks = Math.min(g.parts ? g.parts.length : n, 150);
-    const inner = sv("path", { class: "specks", d: spiral(specks) });
+    const g = world.parts[-1 - k], n = world.size.get(k), hue = frozen ? "h9" : hueOf(atlas.entities(g)[0]), slices = new Map();
+    for (const id of crowd.get(k)) {
+      const h = hueOf(id), [x, y] = stars.get(id);
+      slices.set(h, `${slices.get(h) ?? ""}M${x.toFixed(3)} ${y.toFixed(3)}h0`);
+    }
+    const inner = sv("g", { class: "specks" }, ...[...slices].map(([h, d]) => sv("path", { class: h, d }))), specks = Math.max(crowd.get(k).length, 1);
     inner.style.strokeWidth = Math.min(.3, .9 / Math.sqrt(specks));
-    const e = sv("g", { class: "node ball", "data-id": k },
-      sv("title", {}, `${called(g)}\n${count(n, "entity", "entities")}${within(g)}, ${count(world.within.get(k), "fact", "facts")} between them\nPress to go inside`),
+    const e = sv("g", { class: `node ball ${hue}`, "data-id": k },
+      sv("title", {}, `${called(g)}\n${count(n, "entity", "entities")}${within(g)}, ${count(world.within.get(k), "fact", "facts")} between them${frozen ? `\nIn ${tint.name}: ${origin(g)}` : ""}\nPress to go inside`),
       sv("circle", { class: "hit" }), sv("circle", { class: "dot" }), inner, sv("text", {}, core.short(called(g), 24)));
     e.classList.toggle("was", g === state.left);
-    dots.set(k, { g: e, wide: world.radius(n), inner });
+    dots.set(k, { g: e, wide: world.radius(n), inner, specks, hue });
     return e;
   };
 
   const paint = () => {
     dots = new Map();
+    crowd = new Map(world?.nodes.map((k) => [k, []]));
+    for (const [id, star] of stars) crowd.get(star[2]).push(id);
     $("nodes").replaceChildren(...(world ?? picked).nodes.map((id) => {
       if (id < 0) return ball(id);
       const r = id === state.focus ? 10 : 5.5 + Math.min(4.5, Math.sqrt(near.get(id)?.size ?? 0) * .9);
-      const g = sv("g", { class: "node", "data-id": id }, sv("title", {}, names[id]),
+      const was = frozen && state.map && hueOf(id) ? `\nIn ${tint.name}: ${from(tint.of[id])}` : "";
+      const g = sv("g", { class: `node ${hueOf(id)}`, "data-id": id }, sv("title", {}, names[id] + was),
         sv("circle", { class: "hit", r: 16 }), sv("circle", { class: "dot", r }), sv("text", { y: r + 14 }, core.short(names[id])));
       dots.set(id, { g, r });
       return g;
@@ -847,7 +1110,7 @@ const start = () => {
     if (!xs.length) return label();
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     const long = world ? Math.max(...[...dots.values()].map((d) => width(d.g.lastChild.textContent, "13px system-ui"))) + 12 : 112,
-      padX = Math.min(112, long, r.width * (world ? .28 : .18)), head = $("top").offsetHeight, top = onMap() ? Math.min(Math.max(76, head + 24), r.height * .3) : Math.min(76, r.height * .2), foot = Math.min(44 + (dated && state.other ? 52 : 0) + (world ? 40 : 0), r.height * .2);
+      padX = Math.min(112, long, r.width * (world ? .28 : .18)), head = $("top").offsetHeight, top = onMap() ? Math.min(Math.max(76, head + 36), r.height * .3) : Math.min(76, r.height * .2), foot = Math.min(44 + $("legend").offsetHeight, r.height * .25);
     scale = Math.min((r.width - 2 * padX) / Math.max(x1 - x0, 1), (r.height - top - foot) / Math.max(y1 - y0, 1), 1.8);
     scale = Math.max(scale, .05);
     tx = r.width / 2 - (x0 + x1) / 2 * scale;
@@ -856,6 +1119,7 @@ const start = () => {
   };
 
   const zoom = (by, cx, cy) => {
+    land();
     const r = $("stage").getBoundingClientRect();
     cx ??= r.width / 2; cy ??= r.height / 2;
     const next = Math.min(Math.max(scale * by, .05), 8), ratio = next / scale;
@@ -884,7 +1148,19 @@ const start = () => {
     $("other").checked = state.other;
     $("otherlabel").textContent = `Also show ended and future facts (${rest.toLocaleString("en-US")})`;
     $("relsum").textContent = `Relations: ${data.relations.length - state.hidden.size} of ${data.relations.length} shown`;
-    for (const b of $("rels").querySelectorAll("input")) b.checked = !state.hidden.has(Number(b.value));
+    for (const { input, has } of ticks) {
+      const on = has.filter((i) => !state.hidden.has(i)).length;
+      input.checked = on === has.length;
+      input.indeterminate = on > 0 && on < has.length;
+    }
+    press(state.hidden);
+    const now = active();
+    dropIt.hidden = !now?.mine;
+    if (now?.mine) dropIt.textContent = `Remove layer ${now.name}`;
+    const old = frozen && state.map;
+    $("hue").hidden = !old;
+    if (old) $("huetext").textContent = colors();
+    $("keyhue").textContent = old ? ` Speck color: its group in ${tint.name}.${world && [...stars.keys()].some((id) => tint.of[id] < 0) ? ` Gray: ${NONE}.` : ""}` : "";
     $("datekey").hidden = !(dated && state.other);
     $("mapkey").hidden = !world;
     $("strong").hidden = !world?.lines.some((l) => l.weak);
@@ -922,7 +1198,7 @@ const start = () => {
 
   /* A list that grows by a button, which hands the focus to the first new row. */
   const longList = (rows, item, step = LIST) => {
-    const list = el("ul");
+    const list = el("ul", { tabIndex: -1 });
     const grow = (from) => {
       const fresh = rows.slice(from, from + step).map(item);
       list.append(...fresh);
@@ -936,15 +1212,34 @@ const start = () => {
     return list;
   };
 
+  /* A link for a note that was in an Obsidian vault when the page was made. It can only be an ``open`` link: the
+     names of the vault and the note are encoded, so nothing in them can add to it. Obsidian opens on this computer. */
+  const noteLink = (s) => {
+    const a = el("a", { className: "obsidian", textContent: "Open in Obsidian", ariaLabel: `Open in Obsidian: ${data.sources[s]}` });
+    a.setAttribute("href", `obsidian://open?vault=${encodeURIComponent(data.notes[s][0])}&file=${encodeURIComponent(data.notes[s][1])}`);
+    return a;
+  };
+  /* An entity that is a note itself: by its path, or by its file name when only one note has it. */
+  const noteNamed = new Map();
+  for (const s of Object.keys(data.notes)) {
+    const path = data.sources[s].replace(/:\d+$/, ""), file = path.replace(/\.md$/i, "");
+    for (const key of new Set([path, file, file.slice(file.lastIndexOf("/") + 1)])) {
+      const was = noteNamed.get(key);
+      noteNamed.set(key, was === undefined || (was !== null && data.notes[was][1] === data.notes[s][1] && data.notes[was][0] === data.notes[s][0]) ? s : null);
+    }
+  }
+
   const factRow = (i) => {
     const f = facts[i], side = (id) => id === state.focus ? el("span", { dir: "auto", textContent: names[id] }) : nameButton(id);
-    const src = f[SRC].slice(0, 3).map((s) => data.sources[s]).join(", ") + (f[SRC].length > 3 ? ` and ${f[SRC].length - 3} more` : "");
+    const src = f[SRC].slice(0, 3).flatMap((s, k) => [k ? ", " : "", el("bdi", { textContent: data.sources[s] }), ...(data.notes[s] ? [" ", noteLink(s)] : [])]);
+    if (f[SRC].length > 3) src.push(` and ${f[SRC].length - 3} more`);
+    if (dated) src.unshift(when(f), src.length ? " \u00b7 " : "");
     return el("li", {}, side(f[S]), " ", el("span", { className: "rel", textContent: data.relations[f[R]] }), " ", side(f[O]),
-      el("div", { className: "soft", textContent: [dated && when(f), src].filter(Boolean).join(" \u00b7 ") || "no source" }));
+      el("div", { className: "soft" }, ...(src.length ? src : ["no source"])));
   };
 
   const groupRow = (g, note) => el("li", {}, el("button", { type: "button", className: "name", dir: "auto", textContent: called(g), ariaLabel: `${called(g)}, group`, onclick: () => open(g) }),
-    el("span", { className: "soft", textContent: ` ${note ?? count(alive(g), "entity", "entities") + within(g)}` }));
+    el("span", { className: "soft", textContent: ` ${note ?? count(alive(g), "entity", "entities") + within(g)}` }, ...(frozen && !note && origin(g) ? [", ", swatch(mix(g).find((r) => r[0] >= 0)?.[0] ?? -1), origin(g)] : [])));
 
   /* Where the facts that leave a group lead: to the largest group around the other end that does not
      hold this one too, or to the entity itself where it stands between groups. */
@@ -964,6 +1259,13 @@ const start = () => {
     return [...out].sort((a, b) => b[1] - a[1]);
   };
 
+  /* How far two layers agree, leaving out what had no group before. */
+  const agreement = () => {
+    let all = 0, most = 0;
+    for (const g of atlas.root.parts) for (const [i, [, n]] of mix(g).filter((r) => r[0] >= 0).entries()) { all += n; if (!i) most += n; }
+    return all ? `On average, the largest old group makes up ${share(most, all)} of a circle. Near 100%, the two layers group things alike. The lower it is, the more they differ.` : "";
+  };
+
   /* The list for a place on the map: what is inside, then where its facts lead. */
   const overview = (into, g, entities, total) => {
     const top = !g.up, out = top ? [] : ways(g), name = top ? "Map of groups" : `Group: ${called(g)}`;
@@ -974,7 +1276,9 @@ const start = () => {
       el("p", { className: "soft", textContent: says }),
       top ? el("p", { className: "soft", textContent: "Groups come from the links alone. Each is named after the entity that ties it together. Pick one here or in the picture to go inside." })
         : el("button", { type: "button", textContent: g.up.up ? `Up to ${core.short(called(g.up))}` : "Up to the whole map", onclick: () => open(g.up, g) }),
+      frozen && el("p", { className: "soft" }, el("span", { className: "tinted", textContent: `${colors()} ${tint.groups.length > HUES ? `Six colors for ${tint.groups.length} groups, so one color can mean several. ` : ""}` }), top ? agreement() : ""),
       g.hub >= 0 && near.has(g.hub) && el("p", {}, "Between the groups: ", nameButton(g.hub)),
+      ...(frozen && !top ? part(`Where these were in ${tint.name}`, longList(mix(g), ([k, n]) => el("li", {}, swatch(k), el("span", { dir: "auto", textContent: k < 0 ? NONE : tint.groups[k].name }), el("span", { className: "soft", textContent: ` ${count(n, "entity", "entities")}, ${share(n, total)}` })), 10)) : []),
       ...(g.parts ? part("Groups inside", longList(g.parts.map((p) => [p, alive(p)]).filter((p) => p[1]).sort((a, b) => b[1] - a[1]).map((p) => p[0]), (p) => groupRow(p), 20)) : []),
       ...(out.length ? part("Linked to", longList(out, ([to, n]) => {
         const note = count(n, "fact", "facts");
@@ -1017,9 +1321,10 @@ const start = () => {
         el("h2", { textContent: names[state.focus], tabIndex: -1, dir: "auto" }),
         el("p", { className: "soft", textContent: says }),
         el("button", { type: "button", textContent: "Clear selection", onclick: () => select(null) }),
+        ...(noteNamed.get(data.names[state.focus]) ? [" ", noteLink(noteNamed.get(data.names[state.focus]))] : []),
         ...(left ? [el("p", { className: "soft" }, `${count(left, "more is", "more are")} hidden by the settings above. `, el("button", {
           type: "button", textContent: "Turn on all dates and relations",
-          onclick: () => { state.other = true; state.hidden.clear(); update(true); },
+          onclick: () => { state.other = true; relate(new Set()); },
         }))] : []),
         longList(rows, factRow));
       says = `${names[state.focus]}: ${says}`;
@@ -1028,10 +1333,15 @@ const start = () => {
     return says;
   };
 
+  let told;
   const update = (refit) => {
     rebuild(refit);
     const says = panel();
-    $("say").textContent = `${world?.parts.includes(state.left) ? `Back from ${called(state.left)}. ` : ""}${says}. ${$("note").hidden ? world ? count(world.parts.length, "group", "groups") + " drawn" : count(picked.nodes.length, "entity", "entities") + " drawn" : $("notetext").textContent}`;
+    const switched = told !== undefined && told !== had.links;
+    told = had.links;
+    const drawn = world ? `${count(world.parts.length, "group", "groups")} drawn` : `${count(picked.nodes.length, "entity", "entities")} drawn`;
+    $("say").textContent = switched ? `${active() ? `Layer: ${active().name}` : "Other relations"}. ${says}.${$("note").hidden ? "" : ` ${$("notetext").textContent}`}${frozen && onMap() ? ` ${colors()}` : ""}`
+      : `${world?.parts.includes(state.left) ? `Back from ${called(state.left)}. ` : ""}${says}. ${$("note").hidden ? drawn : $("notetext").textContent}`;
   };
 
   /* Brings the selected entity into the picture when it was moved or zoomed out of sight. */
@@ -1041,7 +1351,7 @@ const start = () => {
   };
 
   const remember = (over) => {
-    const entry = { name: state.focus === null ? null : data.names[state.focus], map: state.map, steps: state.steps, path: onMap() ? state.path.map((g) => data.names[g.lead]) : [] };
+    const entry = { name: state.focus === null ? null : data.names[state.focus], map: state.map, steps: state.steps, off: [...state.hidden].map((i) => data.relations[i]), path: onMap() ? state.path.map((g) => data.names[g.lead]) : [] };
     try { history[over ? "replaceState" : "pushState"](entry, ""); } catch { /* some viewers forbid it */ }
   };
 
@@ -1071,18 +1381,61 @@ const start = () => {
   $("title").textContent = `Knowledge graph: ${data.title}`;
   $("counts").textContent = `${count(names.length, "entity", "entities")}, ${count(facts.length, "fact", "facts")}`;
   $("foot").textContent = `A copy of the graph as it was on ${data.made}. Run ${data.command} again, with the same options, for newer facts. The page works offline and sends nothing, but it holds facts from your notes, so share it with the same care.`;
-  const perRelation = data.relations.map(() => 0);
-  facts.forEach((f) => { perRelation[f[R]]++; });
-  const setAll = (on) => { state.hidden = new Set(on ? [] : data.relations.keys()); update(true); };
+  const ticks = [];
+  const tick = (has, className, ...text) => {
+    const input = el("input", { type: "checkbox" });
+    input.onchange = () => {
+      const hidden = new Set(state.hidden);
+      for (const i of has) if (input.checked) hidden.delete(i); else hidden.add(i);
+      relate(hidden);
+    };
+    ticks.push({ input, has });
+    return el("label", { className }, input, " ", ...text);
+  };
+  const number = (has) => el("span", { className: "soft", textContent: has.reduce((n, i) => n + perRelation[i], 0).toLocaleString("en-US") });
+  const relation = (i, className = "") => tick([i], className, el("span", { className: "rel", textContent: data.relations[i] }), number([i]));
   $("rels").append(
-    el("button", { type: "button", textContent: "All", onclick: () => setAll(true) }), " ",
-    el("button", { type: "button", textContent: "None", onclick: () => setAll(false) }),
-    ...data.relations.map((name, i) => {
-      const tick = el("input", { type: "checkbox", value: String(i) });
-      tick.onchange = () => { if (tick.checked) state.hidden.delete(i); else state.hidden.add(i); update(true); };
-      return el("label", {}, tick, " ", el("span", { className: "rel", textContent: name }), el("span", { className: "soft", textContent: perRelation[i].toLocaleString("en-US") }));
-    }));
+    el("button", { type: "button", textContent: "All", onclick: () => relate(new Set()) }), " ",
+    el("button", { type: "button", textContent: "None", onclick: () => relate(new Set(data.relations.keys())) }),
+    ...(suggested.length ? suggested.flatMap(({ name, has }) => has.length > 1 ? [tick(has, "kind", name, number(has)), ...has.map((i) => relation(i, "in"))] : [relation(has[0])]) : data.relations.map((_, i) => relation(i))));
+  const keepIt = el("button", { type: "button", textContent: "Save as layer" }), dropIt = el("button", { type: "button" }), kept = el("p", { className: "soft" });
+  const naming = el("input", { type: "text", id: "layername", maxLength: 40, placeholder: "Name", ariaLabel: "Name for a layer of the relations ticked here", autocomplete: "off", spellcheck: false });
+  const tell = (text) => { $("say").textContent = kept.textContent = text; };
+  keepIt.onclick = () => {
+    const name = naming.value.replace(/\s+/g, " ").trim(), has = [...data.relations.keys()].filter((i) => !state.hidden.has(i)), same = active();
+    const others = (readMine().length ? readMine() : mine).filter((l) => l.name !== name);
+    const no = !name ? "Give the layer a name first." : !has.length ? "Tick at least one relation first."
+      : same && same.name !== name ? `These relations are already the layer "${same.name}".` : others.length >= MINE ? `There is room for ${MINE} layers. Remove one first.` : "";
+    if (no) { tell(no); naming.focus(); return; }
+    mine = [...others, { name, relations: has.map((i) => data.relations[i]) }];
+    naming.value = "";
+    keepLayers(`Saved ${name}.`);
+  };
+  naming.onkeydown = (ev) => { if (ev.key === "Enter") keepIt.click(); };
+  dropIt.onclick = () => { const { name } = active(); mine = (readMine().length ? readMine() : mine).filter((l) => l.name !== name); keepLayers(`Removed ${name}.`); naming.focus(); };
+  const keepLayers = (says) => {
+    let safe = true;
+    list = null;
+    try { if (mine.length) localStorage.setItem(KEPT, JSON.stringify(mine)); else localStorage.removeItem(KEPT); } catch { safe = false; }
+    if (tint) tint.name = layerName(tint.key);
+    const text = `${says} ${safe ? "This browser keeps your layers for the next page of this graph." : "This browser does not let the page save, so your layers last until you close it."}`;
+    chips();
+    controls();
+    tell(text);
+  };
+  if (suggested.length) $("rels").append(el("div", { id: "keep" }, naming, keepIt, dropIt, kept));
+  const summary = ({ name, hidden }) => {
+    const has = data.relations.filter((_, i) => !hidden.has(i));
+    return `${name}: ${has.slice(0, 5).map((n) => core.short(n, 40)).join(", ")}${has.length > 5 ? ` and ${has.length - 5} more` : ""}`;
+  };
+  const chips = () => {
+    $("layers").hidden = !suggested.length;
+    $("layers").replaceChildren(el("span", { className: "soft", textContent: "Layers", ariaHidden: "true" }), ...layers().map((l) => el("button", {
+      type: "button", dir: "auto", textContent: l.name, title: summary(l), onclick: () => { if (l.key !== keyOf(state.hidden)) relate(l.hidden, true); },
+    })));
+  };
   $("relbox").onkeydown = (ev) => { if (ev.key === "Escape") { $("relbox").open = false; $("relsum").focus(); } };
+  $("relbox").addEventListener("focusout", (ev) => { if (ev.relatedTarget && !$("relbox").contains(ev.relatedTarget)) $("relbox").open = false; });
   document.addEventListener("pointerdown", (ev) => { if (!$("relbox").contains(ev.target)) $("relbox").open = false; });
   $("scope").onchange = () => {
     const to = $("scope").value;
@@ -1099,19 +1452,28 @@ const start = () => {
   $("more").onclick = () => { state.cap = Math.min(state.cap * 2, MOST); update(true); if ($("more").hidden) stage.focus(); };
   $("in").onclick = () => zoom(1.4);
   $("out").onclick = () => zoom(1 / 1.4);
-  $("fit").onclick = fit;
+  $("fit").onclick = () => { land(); fit(); };
+  $("rehue").onclick = () => { 
+    frozen = false;
+    tint = null;
+    update(false);
+    $("say").textContent = "Each circle now has its own color.";
+    ($("layers").querySelector("[aria-pressed=true]") ?? stage).focus();
+  };
   let typed;
   $("find").oninput = () => { panel(); clearTimeout(typed); typed = setTimeout(() => { $("say").textContent = $("panel").querySelector("p").textContent; }, 500); };
   // By name, because a page made again numbers its entities anew.
   addEventListener("popstate", (ev) => {
-    const to = ev.state ?? { name: data.names[data.focus] ?? null, map: opened, steps: opened || data.focus === null ? 0 : 1, path: [] }, id = data.names.indexOf(to.name);
+    calm();
+    const to = ev.state ?? { name: data.names[data.focus] ?? null, map: opened, steps: opened || data.focus === null ? 0 : 1, path: [] }, off = to.off && new Set(to.off), id = data.names.indexOf(to.name);
     const held = $("crumbs").contains(document.activeElement);
-    if (to.map !== state.map || to.steps !== state.steps) {
-      Object.assign(state, { map: to.map, steps: to.steps });
+    const hidden = off ? only((i) => !off.has(data.relations[i])) : new Set(data.hide);
+    if (to.map !== state.map || to.steps !== state.steps || keyOf(hidden) !== had.links) {
+      Object.assign(state, { map: to.map, steps: to.steps, hidden });
       filter();
       dots.clear(); // another kind of picture, so it has to be drawn anew
     }
-    if (onMap() && id < 0) {
+    if (onMap() && (id < 0 || !atlas.around(id))) {
       const path = follow(to.path.map((n) => data.names.indexOf(n)));
       state.left = state.path[path.length] ?? null;
       state.path = path;
@@ -1137,6 +1499,7 @@ const start = () => {
   let pressed = null;
   svg.onpointerdown = (ev) => {
     if (ev.button) return;
+    land();
     fingers.set(ev.pointerId, spot(ev));
     svg.setPointerCapture(ev.pointerId);
     const hit = fingers.size === 1 ? under(ev) : null;
@@ -1178,28 +1541,26 @@ const start = () => {
     if (ev.target !== stage || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const act = { ArrowLeft: () => { tx += 60; pan(); }, ArrowRight: () => { tx -= 60; pan(); }, ArrowUp: () => { ty += 60; pan(); }, ArrowDown: () => { ty -= 60; pan(); },
       "+": () => zoom(1.4), "=": () => zoom(1.4), "-": () => zoom(1 / 1.4), 0: fit, Escape: back }[ev.key];
-    if (act) { ev.preventDefault(); act(); }
+    if (act) { ev.preventDefault(); land(); act(); }
   };
   let wait, last = stage.clientWidth;
   new ResizeObserver(() => {
     if (stage.clientWidth === last) return;
     last = stage.clientWidth;
     clearTimeout(wait);
-    wait = setTimeout(() => { if (place) fit(); }, 120);
+    wait = setTimeout(() => { if (place) { land(); fit(); } }, 120);
   }).observe(stage);
   // A graph that fits one picture opens as that picture, and a larger one as a map.
   let opened = false;
   const begin = () => {
+    chips();
     filter();
     opened = state.map = data.focus === null && near.size > PAGE;
     update(true);
-    document.body.removeAttribute("aria-busy");
   };
   if (facts.length < 20000) return begin();
-  document.body.setAttribute("aria-busy", "true");
-  $("top").querySelector("#crumbs").hidden = $("more").hidden = true;
-  $("notetext").textContent = "Drawing a large graph. This can take a few seconds.";
-  setTimeout(begin, 40);
+  $("crumbs").hidden = true;
+  soon(begin, "Drawing a large graph. This can take a few seconds.");
 };
 
 if (typeof document !== "undefined") start();

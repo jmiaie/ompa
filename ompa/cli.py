@@ -396,6 +396,7 @@ def kg_view(
             command="ompa kg-view",
             focus=" ".join(entity) if entity else None,
             hide=("in_folder", "in_subfolder", "created_on"),
+            notes=[root],
         )
         path = write_page(out or root / ".palace" / PAGE_NAME, page).resolve()
     except (KGViewError, AccessDeniedError) as e:
@@ -413,6 +414,11 @@ def _fact_source(t, vault: Path) -> str | None:
     path = Path(t.source_file)
     if path.is_relative_to(vault):
         path = path.relative_to(vault)
+    elif not path.is_absolute() and vault.name in path.parts[:-1] and ".." not in path.parts:
+        # A vault opened by a relative path: what leads to the vault is part of the source.
+        inside = Path(*path.parts[path.parts.index(vault.name) + 1 :])
+        if not (vault / path).is_file() and (vault / inside).is_file():
+            path = inside
     return f"{path.as_posix()}:{t.source_line}" if t.source_line else path.as_posix()
 
 
