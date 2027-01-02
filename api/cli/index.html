@@ -1582,6 +1582,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Layers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#folders-as-circles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Folders as circles
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -2266,6 +2283,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Layers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#folders-as-circles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Folders as circles
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -2570,7 +2604,7 @@
 <ul>
 <li><strong>Pick an entity</strong> in the picture or in the list to see its facts, their dates and the notes they came from. Then <em>1 step around</em> and <em>2 steps around</em> draw only its surroundings.</li>
 <li><strong>Facts true on</strong> chooses the day. Solid lines are true on that day. Tick <em>Also show ended and future facts</em> to add ended ones (dashed) and ones that have not started (dotted). Without dated facts these controls are hidden.</li>
-<li><strong>Move around</strong> by dragging, and zoom with the wheel, a pinch or the buttons. Zooming in makes room for more labels. With the keyboard, focus the picture and use the arrow keys, <code>+</code>, <code>-</code> and <code>0</code>. The list beside it gives the facts of any entity as text.</li>
+<li><strong>Move around</strong> by dragging, and zoom with the wheel, a pinch or the buttons. With more than about 30 entities in one picture, only a part of the names shows at first, the best connected ones, so that they stay readable. Zooming in brings the others, and then the words on the lines. Point at a dot to read its name at any time, or press it: the chosen entity always shows its name. With the keyboard, focus the picture and use the arrow keys, <code>+</code>, <code>-</code> and <code>0</code>. The list beside it gives the facts of any entity as text.</li>
 <li><strong>Large graphs</strong>, with more than 150 entities to show, open as a map. See below.</li>
 <li><strong>Relations</strong> chooses which kinds of fact to draw. <code>in_folder</code>, <code>in_subfolder</code> and <code>created_on</code> start switched off, because they join nearly every note to the same few dots.</li>
 </ul>
@@ -2588,7 +2622,7 @@
 <li><strong>Relations</strong> decide the groups. Press a <a href="#layers">layer</a>, or switch one relation off or on, and the map is made again. Switch off a relation that gives nearly everything one of a few values, such as <code>status</code> or <code>type</code>: it pulls the map towards those values. With <code>in_folder</code> on, the groups follow your folders more closely.</li>
 <li><strong>Show</strong> switches between the map, <em>single entities</em> (150 at first, up to 600) and the surroundings of one entity.</li>
 </ul>
-<p><strong>How it is grouped.</strong> By the links alone: entities with more links among themselves than chance would give form a group. The page tries fine and coarse groupings and keeps the one that changes least from one to the next. A relation that gives each entity one place, shared with a moderate number of others, counts twice: <code>orbits</code> and <code>member_of</code> do, a tag on half of your notes does not. Names, folders and dates play no part. The same facts always give the same map.</p>
+<p><strong>How it is grouped.</strong> By the links alone: entities with more links among themselves than chance would give form a group. The page tries fine and coarse groupings and keeps the one that changes least from one to the next. A relation that gives each entity one place, shared with a moderate number of others, counts twice: <code>orbits</code> and <code>member_of</code> do, a tag on half of your notes does not. Names and dates play no part, and folders only in the <a href="#folders-as-circles">folder layer</a>. The same facts always give the same map.</p>
 <p><strong>Where it can differ from what you expect:</strong></p>
 <ul>
 <li>A group is named after the entity that links most of it, which may not be the name you would give it. A name such as <em>Galaxy 1 + Galaxy 6</em> means that two entities hold it together, and often that two groups came out as one.</li>
@@ -2603,12 +2637,22 @@
 <p>A layer is a set of relations. Press one above the picture, and the map is made from those relations alone: entities grouped by what they are part of, by who works with whom, or by what depends on what. Entities without such a fact are left out, and a layer that fits one picture opens as single entities. The stars glide to their new circles, and each keeps the color of the circle it was in, so a circle of one color stayed together and a circle of many colors did not.</p>
 <ul>
 <li><strong>Suggested layers</strong> come from the names of your relations: <em>People</em> for <code>leads</code> and <code>member_of</code>, <em>Dependencies</em> for <code>depends_on</code> and <code>uses</code>, <em>Part of</em>, <em>Links</em>, <em>Tags</em> and a few more. The words are English. A relation that none of them fits is a layer of its own. With more than seven, the smallest share one called <em>Other</em>. The page opens with <em>Default</em>, which leaves out folders and dates, and both are a layer of their own.</li>
+<li><strong>Two layers of the same relations share one button,</strong> which gives both names: <em>Default (Links)</em> when your default view holds nothing but links. A second button would show the same map.</li>
 <li><strong>Combine layers</strong> under <em>Relations</em>, where the same sets have a tick box each. Any mix works, and the map follows.</li>
 <li><strong>Make your own</strong> there too: tick what belongs in it, type a name and press <em>Save as layer</em>. Your browser keeps it for the next page of this graph. It keeps the name of the graph, of the layer and of its relations, and no fact. Two graphs with one name share their layers. Some browsers do not let a page opened from a file save anything: the layer then lasts until you close the page, and the page says so. To remove a layer, press it, then <em>Remove layer</em> under <em>Relations</em>.</li>
-<li><strong>The colors</strong> show the layer you came from, after a switch. <em>Color these groups instead</em> gives each circle its own color again. Gray means that the entity was in none of the circles shown before. There are six colors, so with more circles than that they repeat. The list beside the picture gives the same as names and shares, and inside a group it names every old group, in the order of the slices: clockwise from the top, the largest first.</li>
+<li><strong>The colors</strong> show the layer you came from, after a switch. <em>Color these circles instead</em> gives each circle its own color again. Gray means that the entity was in none of the circles shown before. There are six colors, so with more circles than that they repeat. The list beside the picture gives the same as names and shares, and inside a group it names every old group, in the order of the slices: clockwise from the top, the largest first.</li>
 <li><strong>Back</strong> in the browser returns to the layer before.</li>
 </ul>
 <p>The map follows your device's setting for less motion: the circles then change without the flight. A graph that fits one picture has no layers, and neither has one with a single relation.</p>
+<h4 id="folders-as-circles">Folders as circles<a class="headerlink" href="#folders-as-circles" title="Permanent link">&para;</a></h4>
+<p>A layer that only says which folder a note is in (<code>in_folder</code>, <code>in_subfolder</code> and the like) is not worked out from links. Each folder is a circle with its notes in it.</p>
+<ul>
+<li><strong>Go in</strong> to see the folders inside, or the names of the notes, in rows. With notes beside inner folders, those notes have a circle too: <em>work itself</em>.</li>
+<li><strong>With one folder around everything,</strong> the map starts with the folders inside it. If there are none, it is a single circle, and the page says so.</li>
+<li><strong>The day</strong> counts here: each note is in the folder it was in on that day.</li>
+<li><strong>A line between two folders</strong> stands for a note that is in both. Notes are known by name, so two files called <code>README.md</code> are one entity. It is drawn in one of its folders, and its list of facts gives the others.</li>
+<li><strong>Tick another relation</strong> as well, and the map is made from links again, with the folders as part of them.</li>
+</ul>
 <h3 id="open-a-note-in-obsidian">Open a note in Obsidian<a class="headerlink" href="#open-a-note-in-obsidian" title="Permanent link">&para;</a></h3>
 <p>When a note lies in an Obsidian vault and is the source of a fact, its name in the list of facts has a link, <em>Open in Obsidian</em>, and so has the entity that is the note itself. The page looks for the vault's <code>.obsidian</code> folder when it is made, and adds a link only for a Markdown note that was there. That can be your OMPA vault or a folder above it. Without Obsidian on the computer, pressing the link does nothing or brings up a message from your browser. Obsidian finds a vault by its name: with two vaults of one name, it may open the other. The page holds the name of the vault and the path of the note inside it, and not where the vault is.</p>
 <h3 id="ao-kg-stats"><code>ao kg-stats</code><a class="headerlink" href="#ao-kg-stats" title="Permanent link">&para;</a></h3>
