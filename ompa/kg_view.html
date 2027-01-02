@@ -20,8 +20,8 @@ h2 { margin: 0 0 .2rem; font-size: 1.1rem; overflow-wrap: anywhere; }
 p { margin: .3rem 0; }
 .soft { color: var(--soft); font-size: .87rem; }
 #controls { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: center; margin-top: .5rem; }
-#scope { max-width: 17rem; }
-#controls label, #dates { display: inline-flex; gap: .4rem; align-items: center; }
+#scope { min-width: 0; max-width: 17rem; }
+#controls label, #dates { display: inline-flex; gap: .4rem; align-items: center; max-width: 100%; }
 button, input, select, summary { font: inherit; color: inherit; }
 button, select, input[type=date], input[type=search] { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .3rem .6rem; min-height: 2rem; }
 button, summary, select { cursor: pointer; }
@@ -39,8 +39,15 @@ svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: gra
 #keys { display: none; position: absolute; right: .7rem; bottom: .7rem; padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; }
 #stage:focus-visible #keys { display: block; }
 .zoom button { min-width: 2.4rem; min-height: 2.4rem; }
-#note { position: absolute; left: .7rem; top: .7rem; max-width: 60%; padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; }
-#legend { position: absolute; left: .7rem; bottom: .7rem; padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; pointer-events: none; }
+#note { padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; }
+#top { position: absolute; left: .7rem; top: .7rem; max-width: calc(100% - 9.5rem); display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; pointer-events: none; }
+#top > * { pointer-events: auto; }
+#crumbs { padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; }
+#crumbs ol { display: flex; flex-wrap: wrap; gap: .1rem .4rem; margin: 0; padding: 0; list-style: none; }
+#crumbs li { display: flex; align-items: baseline; padding: 0; border: 0; }
+#crumbs li + li::before { content: "\203A"; margin-right: .4rem; color: var(--soft); }
+h3 { margin: 1rem 0 0; font-size: .95rem; }
+#legend { position: absolute; left: .7rem; bottom: .7rem; max-width: calc(100% - 1.4rem); padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; pointer-events: none; }
 #legend svg { display: inline-block; width: 34px; height: 8px; vertical-align: middle; }
 aside { overflow: auto; padding: .9rem 1rem; background: var(--panel); border-left: 1px solid var(--edge); }
 aside input { width: 100%; margin: .2rem 0 .7rem; }
@@ -52,6 +59,13 @@ li { padding: .45rem 0; border-top: 1px solid var(--edge); overflow-wrap: anywhe
 .node .dot { fill: var(--dot); stroke: var(--bg); stroke-width: 1.5; }
 .node.pick .dot { fill: var(--pick); }
 .hit { fill: transparent; stroke: none; }
+.ball .dot { fill: color-mix(in srgb, var(--dot) 13%, var(--bg)); stroke: var(--dot); }
+.ball.on text { stroke: color-mix(in srgb, var(--dot) 13%, var(--bg)); stroke-width: 7px; }
+.ball.was .dot { stroke: var(--pick); stroke-width: 3; }
+.specks { fill: none; stroke: var(--dot); stroke-linecap: round; opacity: .7; }
+.map .edge path.ink { opacity: .8; }
+.edge.weak:not(.lit) { display: none; }
+@media (forced-colors: active) { .specks, .map .edge path.ink { opacity: 1; } }
 svg text { fill: var(--text); font: 13px system-ui, sans-serif; text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; unicode-bidi: isolate; }
 .node.pick text { font-weight: 700; }
 .edge text { fill: var(--soft); font-size: 11.5px; }
@@ -65,7 +79,9 @@ svg text { fill: var(--text); font: 13px system-ui, sans-serif; text-anchor: mid
 .edge.dim { opacity: .35; }
 .edge.dim text { display: none; }
 .off text { display: none; }
+@media (hover: none) { .hover { display: none; } }
 @media (max-width: 800px) {
+  .roomy { display: none; }
   body { display: block; height: auto; }
   #stage { height: 58vh; height: 58dvh; min-height: 22rem; border-bottom: 1px solid var(--edge); }
   aside { border-left: 0; overflow: visible; }
@@ -76,19 +92,19 @@ svg text { fill: var(--text); font: 13px system-ui, sans-serif; text-anchor: mid
 <header>
 <h1 id="title" dir="auto"></h1> <span class="soft"><span id="counts"></span><span id="match"></span></span>
 <div id="controls">
-<label>Show <select id="scope"><option value="0">whole graph</option><option value="1"></option><option value="2"></option></select></label>
+<label>Show <select id="scope"><option value="map">map of groups</option><option value="0"></option><option value="1"></option><option value="2"></option></select></label>
 <span id="dates"><label>Facts true on <input type="date" id="day"></label> <button type="button" id="today">Today</button></span>
 <label id="otherbox"><input type="checkbox" id="other"> <span id="otherlabel"></span></label>
 <details id="relbox"><summary id="relsum"></summary><div id="rels"></div></details>
 </div>
 </header>
 <main>
-<div id="stage" tabindex="0" role="group" aria-label="Picture of the graph. Arrow keys move it, plus and minus zoom, 0 fits it to the window. To read the facts as text, pick an entity in the list.">
+<div id="stage" tabindex="0" role="group" aria-label="Picture of the graph. Arrow keys move it, plus and minus zoom, 0 fits it to the window. Escape goes back. To read it as text, pick from the list.">
 <svg id="svg" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path id="tip" d="M0 0 10 5 0 10z"/></marker></defs><g id="view"><g id="edges"></g><g id="nodes"></g></g></svg>
 <div class="zoom"><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="out" aria-label="Zoom out">&minus;</button><button type="button" id="fit">Fit</button></div>
-<div id="note" class="soft"><span id="notetext"></span> <button type="button" id="more">Show more</button></div>
-<div id="keys" class="soft">Arrow keys move, + and &minus; zoom, 0 fits</div>
-<div id="legend" class="soft"><svg><path class="key" d="M1 4H33"/></svg> <span id="keynow"></span><br><svg><path class="key ended" d="M1 4H33"/></svg> ended<br><svg><path class="key future" d="M1 4H33"/></svg> not started yet</div>
+<div id="top"><nav id="crumbs" aria-label="Place on the map"><ol></ol></nav><div id="note" class="soft"><span id="notetext"></span> <button type="button" id="more">Show more</button></div></div>
+<div id="keys" class="soft">Arrow keys move, + and &minus; zoom, 0 fits, Escape goes back</div>
+<div id="legend" class="soft"><div id="mapkey">Circle: a group. Press it to go inside.<span class="roomy"> Each speck is a smaller group or an entity.</span><span id="keyhub"><br>Dot: an entity that links most of the groups.</span><span id="keyleft"><br>Ring: the group you just left.</span><span class="roomy"><br>Line: facts between two<span id="strong">, the strongest few of each<span class="hover">. Point at a circle for all of its lines</span></span>.</span><span id="hint"> Zoom in for more names.</span></div><div id="datekey"><svg><path class="key" d="M1 4H33"/></svg> <span id="keynow"></span><br><svg><path class="key ended" d="M1 4H33"/></svg> ended<br><svg><path class="key future" d="M1 4H33"/></svg> not started yet</div></div>
 </div>
 <aside aria-label="Entities and facts">
 <label for="find">Find an entity</label>
@@ -216,9 +232,23 @@ const core = (() => {
     return [x, y];
   };
 
+  /* Moves circles that overlap away from each other. Dots have no size here, so they stay. */
+  const apart = (x, y, r) => {
+    for (let round = 0, hit = r.some((v) => v); hit && round < 300; round++) {
+      hit = false;
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
+        const ux = x[i] - x[j], uy = y[i] - y[j], len = Math.hypot(ux, uy) || 1, lack = r[i] + r[j] + 28 - len;
+        if (lack <= .5) continue;
+        hit = true;
+        x[i] += ux / len * lack / 2; y[i] += uy / len * lack / 2;
+        x[j] -= ux / len * lack / 2; y[j] -= uy / len * lack / 2;
+      }
+    }
+  };
+
   /* Each connected part is laid out by itself, then the parts are packed side by
      side: in one shared simulation, unconnected parts push each other far apart. */
-  const layout = (nodes, edges, aspect) => {
+  const layout = (nodes, edges, aspect, size = () => 0) => {
     const near = new Map(nodes.map((id) => [id, []])), part = new Map(), parts = [];
     for (const e of edges) { near.get(e.a).push(e.b); near.get(e.b).push(e.a); }
     for (const id of nodes) {
@@ -234,10 +264,13 @@ const core = (() => {
     for (const p of parts) {
       let [x, y] = spread(p.nodes, p.edges);
       if (p.nodes.length === 2) { x = [0, 190 / wide]; y = [0, 0]; }
-      const x0 = Math.min(...x) * wide, y0 = Math.min(...y);
-      p.w = Math.max(...x) * wide - x0 + 2 * padX;
-      p.h = Math.max(...y) - y0 + 2 * padY;
-      p.at = p.nodes.map((id, i) => [id, x[i] * wide - x0 + padX, y[i] - y0 + padY]);
+      x = x.map((v) => v * wide);
+      const r = p.nodes.map(size);
+      apart(x, y, r);
+      const x0 = Math.min(...x.map((v, i) => v - r[i])), y0 = Math.min(...y.map((v, i) => v - r[i]));
+      p.w = Math.max(...x.map((v, i) => v + r[i])) - x0 + 2 * padX;
+      p.h = Math.max(...y.map((v, i) => v + r[i])) - y0 + 2 * padY;
+      p.at = p.nodes.map((id, i) => [id, x[i] - x0 + padX, y[i] - y0 + padY]);
     }
     const placed = [], corners = [[0, 0]], out = new Map();
     let W = 0, H = 0;
@@ -256,6 +289,234 @@ const core = (() => {
       for (const [id, x, y] of p.at) out.set(id, { x: x + p.x, y: y + p.y });
     }
     return out;
+  };
+
+  /* Groups by Louvain's method. Each node moves to the neighbouring group it has more
+     links with than chance would give; then the groups become the nodes, and it starts
+     again. ``ease`` below 1 asks for fewer, larger groups. Every number is a whole one,
+     or one divided by a power of two, and ties go to the first group, so the result is
+     exact and the same on every computer. ``home`` holds a group number for each node. */
+  const same = (n) => Int32Array.from({ length: n }, (_, i) => i);
+  const settle = ({ n, from, to, weight, degree, all }, home, ease) => {
+    const links = new Float64Array(n), sum = new Float64Array(n), met = [];
+    for (let i = 0; i < n; i++) sum[home[i]] += degree[i];
+    for (let round = 0, moves = 1; moves && round < 50; round++) {
+      moves = 0;
+      for (let i = 0; i < n; i++) {
+        met.length = 0;
+        for (let e = from[i]; e < from[i + 1]; e++) {
+          if (to[e] === i) continue;
+          const h = home[to[e]];
+          if (!links[h]) met.push(h);
+          links[h] += weight[e];
+        }
+        const old = home[i];
+        sum[old] -= degree[i];
+        let best = old, most = links[old] * all - ease * degree[i] * sum[old];
+        for (const h of met) {
+          const worth = links[h] * all - ease * degree[i] * sum[h];
+          if (worth > most || (worth === most && best !== old && h < best)) { best = h; most = worth; }
+        }
+        sum[best] += degree[i];
+        if (best !== old) { home[i] = best; moves++; }
+        for (const h of met) links[h] = 0;
+      }
+    }
+    return home;
+  };
+  const network = (n, from, to, weight) => {
+    const degree = new Float64Array(n);
+    let all = 0;
+    for (let i = 0; i < n; i++) for (let e = from[i]; e < from[i + 1]; e++) { degree[i] += weight[e]; all += weight[e]; }
+    return { n, from, to, weight, degree, all };
+  };
+  /* The groups as nodes, and which of these nodes each old one became. */
+  const fold = ({ n, from, to, weight }, home) => {
+    const number = new Int32Array(n).fill(-1), members = [], links = new Float64Array(n), met = [];
+    for (let i = 0; i < n; i++) {
+      if (number[home[i]] < 0) { number[home[i]] = members.length; members.push([]); }
+      members[number[home[i]]].push(i);
+    }
+    const of = home.map((h) => number[h]), start = [0], ends = [], weights = [];
+    for (const mine of members) {
+      met.length = 0;
+      for (const i of mine) for (let e = from[i]; e < from[i + 1]; e++) {
+        const h = of[to[e]];
+        if (!links[h]) met.push(h);
+        links[h] += weight[e];
+      }
+      for (const h of met) { ends.push(h); weights.push(links[h]); links[h] = 0; }
+      start.push(ends.length);
+    }
+    return { of, net: network(members.length, start, ends, weights) };
+  };
+  const gather = (net, ease) => {
+    for (let of = same(net.n), now = net; ;) {
+      const next = fold(now, settle(now, same(now.n), ease));
+      of = of.map((g) => next.of[g]);
+      if (next.net.n === now.n) return { of, net: now };
+      now = next.net;
+    }
+  };
+  /* Starts with many small groups and joins them step by step, from fine to coarse.
+     Which step is the right one? The one whose groups hold longest before they join again:
+     real groups survive a change of scale, accidental ones do not. Few groups hold long by
+     themselves, so they have to hold longer. Without such a step it is the usual scale (ease 1),
+     or the first one after it that is not too many to take in at a glance.
+     Then back down: each smaller group, and last each node, chooses again between the
+     groups found, because what joined early may turn out to belong elsewhere. */
+  const groups = (net, goal) => {
+    const tell = ({ n, from, to }, of, last) => {
+      const size = new Float64Array(n);
+      of.forEach((g, i) => { size[g] += last[i]; });
+      let tied = 0;
+      for (let i = 0; i < n; i++) for (let e = from[i]; e < from[i + 1]; e++) if (to[e] !== i) { tied++; break; }
+      return { size, tied, seen: size.reduce((a, v) => a + (v > 4), 0) };
+    };
+    const steps = [{ net, of: null, ease: 0, size: new Float64Array(net.n).fill(1) }];
+    for (let k = -20; k < 120; k++) {
+      // 1, 7/8, 6/8 and 5/8, then half of these, and so on.
+      const ease = (8 - (k & 3)) / 8 / 2 ** (k >> 2), last = steps.at(-1), next = gather(last.net, ease);
+      steps.push({ ...next, ease, ...tell(next.net, next.of, last.size) });
+      if (steps.at(-1).tied < 3) break;
+    }
+    const fits = (s, most) => s.ease <= 1 && s.ease > 0 && s.seen > 2 && s.seen <= most;
+    let pick = steps.findIndex((s) => fits(s, goal)), best = 0;
+    if (pick < 0) pick = steps.length - 1;
+    steps.forEach((s, i) => {
+      if (!fits(s, 2 * goal)) return;
+      let k = i;
+      while (k + 1 < steps.length && s.net.n - steps[k + 1].net.n <= s.tied * .1) k++;
+      const holds = k - i + 1 - 6 / s.seen;
+      if (k > i && holds >= best) { pick = i; best = holds; }
+    });
+    let home = same(steps[pick].net.n);
+    for (let i = pick; i > 0; i--) home = settle(steps[i - 1].net, steps[i].of.map((g) => home[g]), steps[pick].ease);
+    return home;
+  };
+
+  /* The map: groups inside groups, worked out from the links that are switched on.
+     Dates are left out on purpose, so the map stays in place when the day changes.
+     A group is opened up the first time it is needed.
+
+     A group is { up, ids, parts, hub, lead, also }. ``lead`` is the entity it is named after,
+     with ``also`` when a second one ties it together nearly as well.
+     ``hub`` is the lead when it ties most of the parts together: it is then shown between
+     them, because putting it inside any one of them would be arbitrary. ``parts`` is null
+     when the group fits one picture or has no groups inside. */
+  const atlas = (facts, names, hidden, room, goal) => {
+    const count = names.length, order = Int32Array.from(names.keys()).sort((a, b) => names[a] < names[b] ? -1 : 1);
+    const rank = new Int32Array(count), from = new Int32Array(count + 1), used = new Uint8Array(count);
+    order.forEach((id, i) => { rank[id] = i; });
+    const on = facts.filter((f) => !hidden.has(f[R]));
+    for (const f of on) { used[rank[f[S]]] = used[rank[f[O]]] = 1; if (f[S] !== f[O]) { from[rank[f[S]]]++; from[rank[f[O]]]++; } }
+    for (let i = 0, sum = 0; i <= count; i++) { const k = from[i]; from[i] = sum; sum += k; }
+    /* A relation that gives each entity one place, shared with some others (orbits, part of,
+       member of), says more about where it belongs than a passing mention, so it counts twice.
+       Not when the places are few and crowded: a tag or a status is no place to live. */
+    const uses = new Map();
+    for (const f of on) {
+      if (!uses.has(f[R])) uses.set(f[R], { from: new Set(), to: new Set(), facts: 0 });
+      const u = uses.get(f[R]);
+      u.from.add(f[S]); u.to.add(f[O]); u.facts++;
+    }
+    for (const u of uses.values()) u.weight = u.facts < u.from.size * 1.1 && u.from.size >= u.to.size * 5 && u.from.size <= u.to.size * 100 ? 2 : 1;
+    const to = new Int32Array(from[count]), weight = new Uint8Array(from[count]), next = from.slice();
+    for (const f of on) if (f[S] !== f[O]) {
+      const a = rank[f[S]], b = rank[f[O]];
+      weight[next[a]] = weight[next[b]] = uses.get(f[R]).weight;
+      to[next[a]++] = b; to[next[b]++] = a;
+    }
+
+    // Entities are numbered by name from here on. ``mark`` tells which of them are being looked at.
+    const mark = new Int32Array(count).fill(-1);
+    const pieces = (list) => {
+      const out = [];
+      for (const i of list) mark[i] = 0;
+      for (const start of list) {
+        if (mark[start]) continue;
+        const piece = [start];
+        mark[start] = 1;
+        for (let k = 0; k < piece.length; k++) for (let e = from[piece[k]]; e < from[piece[k] + 1]; e++) if (!mark[to[e]]) { mark[to[e]] = 1; piece.push(to[e]); }
+        out.push(piece.sort((a, b) => a - b));
+      }
+      for (const i of list) mark[i] = -1;
+      return out;
+    };
+    const divide = (list) => {
+      const start = [0], ends = [], weights = [];
+      list.forEach((i, k) => { mark[i] = k; });
+      for (const i of list) {
+        for (let e = from[i]; e < from[i + 1]; e++) if (mark[to[e]] >= 0) { ends.push(mark[to[e]]); weights.push(weight[e]); }
+        start.push(ends.length);
+      }
+      for (const i of list) mark[i] = -1;
+      const of = groups(network(list.length, start, ends, weights), goal), parts = [];
+      list.forEach((i, k) => (parts[of[k]] ??= []).push(i));
+      return parts.flatMap(pieces);
+    };
+    const inside = (ids) => { const s = new Set(ids); return (i) => s.has(i); };
+    const split = (g) => {
+      if (g.parts !== undefined) return g;
+      Object.assign(g, { parts: null, hub: -1, lead: -1 });
+      if (!g.ids.length) return g;
+      const degree = (i) => { let d = 0; for (let e = from[i]; e < from[i + 1]; e++) d += has(to[e]); return d; };
+      const has = inside(g.ids);
+      let found = [];
+      // Pieces with no link between them are groups as they are. When one of them is most of the whole,
+      // the large ones are divided instead, and together, so that all of them are cut at the same scale.
+      const apart = pieces(g.ids), large = apart.filter((p) => p.length > room);
+      if (g.ids.length <= room) found = [];
+      else if (!apart.some((p) => p.length * 2 > g.ids.length)) found = apart.some((p) => p.length > 4) ? apart : [];
+      else if (large.length) found = [...apart.filter((p) => p.length <= room), ...divide(large.flat().sort((a, b) => a - b))];
+      // One large group with a few strays beside it is no map either.
+      if (found.filter((p) => p.length > 4).length < 2) found = [];
+      const slot = new Map();
+      found.forEach((ids, k) => ids.forEach((i) => slot.set(i, k)));
+      let best = null;
+      const all = [];
+      for (const i of g.ids) {
+        const ties = found.length ? new Set() : null;
+        if (ties) for (let e = from[i]; e < from[i + 1]; e++) if (slot.has(to[e])) ties.add(slot.get(to[e]));
+        const mine = { i, ties: ties?.size ?? 0, degree: degree(i) };
+        if (mine.ties > 2) all.push(mine);
+        if (!best || mine.ties > best.ties || (mine.ties === best.ties && mine.degree > best.degree)) best = mine;
+      }
+      g.lead = order[best.i];
+      if (!found.length) return g;
+      // A second entity that ties nearly as many parts: two groups may have come out as one, so both are named.
+      const next = all.filter((m) => m !== best && m.ties > best.ties * .75).sort((a, b) => b.ties - a.ties || b.degree - a.degree || a.i - b.i)[0];
+      if (next) g.also = order[next.i];
+      const piece = inside(apart.find((p) => p.includes(best.i)));
+      if (best.ties > 2 && best.ties > found.filter((p) => piece(p[0])).length / 2) {
+        const k = slot.get(best.i), rest = found[k].filter((i) => i !== best.i);
+        const left = pieces(rest);
+        if (left.length < 2 || left.every((p) => p.length > 4)) {
+          g.hub = g.lead;
+          found.splice(k, 1, ...left);
+        }
+      }
+      g.parts = found.sort((a, b) => b.length - a.length || a[0] - b[0]).map((ids) => ({ up: g, ids }));
+      return g;
+    };
+    const root = split({ up: null, ids: [...order.keys()].filter((i) => used[i]) });
+    const holds = (g, id) => { // ids are in order, so halve the list
+      const want = rank[id];
+      let a = 0, b = g.ids.length - 1;
+      while (a <= b) { const m = (a + b) >> 1; if (g.ids[m] === want) return true; if (g.ids[m] < want) a = m + 1; else b = m - 1; }
+      return false;
+    };
+    return {
+      root, split, holds,
+      entities: (g) => g.ids.map((i) => order[i]),
+      /* The smallest group around an entity: the one in whose picture it is a dot. */
+      around: (id) => {
+        if (!holds(root, id)) return null;
+        let g = root;
+        while (g.parts && g.hub !== id) g = split(g.parts.find((p) => holds(p, id)));
+        return g;
+      },
+    };
   };
 
   const short = (text, most = 30) => {
@@ -281,7 +542,7 @@ const core = (() => {
     return hits.map((h) => h[2]);
   };
 
-  return { S, R, O, FROM, TO, SRC, status, visible, neighbours, choose, lines, layout, short, packer, search };
+  return { S, R, O, FROM, TO, SRC, status, visible, neighbours, choose, lines, layout, atlas, short, packer, search };
 })();
 
 const start = () => {
@@ -291,7 +552,7 @@ const start = () => {
   const facts = data.facts;
   const names = data.names.map((n) => n.slice(0, 500).replace(/\s+/g, " ").trim() || "(no name)");
   const svgNS = "http://www.w3.org/2000/svg";
-  const PAGE = 150, MOST = 600, LIST = 100;
+  const PAGE = 150, MOST = 600, LIST = 100, GLANCE = 60;
   const count = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
   const today = () => {
     const d = new Date();
@@ -315,8 +576,12 @@ const start = () => {
   const state = {
     focus: data.focus, seed: data.focus, steps: data.focus === null ? 0 : 1,
     day: today(), other: false, hidden: new Set(data.hide), cap: PAGE,
+    // The map: the groups gone into, outermost first, and the group last left.
+    map: false, path: [], left: null,
   };
-  let shown, near, picked, edges, place, dots, wires, scale = 1, tx = 0, ty = 0;
+  /* ``near``: who is linked to whom with these settings. ``around``: the same for what is drawn.
+     ``atlas``: the groups, made when the map is first opened. ``world``: its level on screen. */
+  let shown, near, around, atlas = null, world = null, picked, edges, place, dots, wires, scale = 1, tx = 0, ty = 0;
 
   const ink = document.createElement("canvas").getContext("2d");
   const widths = new Map();
@@ -333,21 +598,142 @@ const start = () => {
   };
   const sentence = (f) => `${names[f[S]]} ${data.relations[f[R]]} ${names[f[O]]} (${when(f)})`;
 
+  /* What the settings above the picture let through. Costly on a large graph, so only when they change. */
+  let had = {};
+  const filter = () => {
+    const links = [...state.hidden].sort().join(), all = `${links} ${state.other || state.day}`;
+    if (all !== had.all) {
+      shown = core.visible(facts, state);
+      near = core.neighbours(facts, shown);
+    }
+    if (links !== had.links) atlas = null;
+    had = { links, all };
+    if (state.map && !atlas) {
+      const was = state.path.map((g) => g.lead);
+      atlas = core.atlas(facts, data.names, state.hidden, PAGE, GLANCE);
+      // The selected entity decides the place. A graph without groups keeps the place for when they return.
+      const at = state.focus === null ? null : atlas.around(state.focus);
+      if (at) state.path = wayTo(at); else if (atlas.root.parts) state.path = follow(was);
+      state.left = null;
+    }
+  };
+
+  /* The same way down in a map made again, as far as it still exists. */
+  const follow = (leads) => {
+    const path = [];
+    for (let g = atlas.root, i = 0; g?.parts && i < leads.length; i++) {
+      g = g.parts.find((p) => atlas.split(p).lead === leads[i]);
+      if (g) path.push(g);
+    }
+    return path;
+  };
+  const wayTo = (g) => { const path = []; for (; g?.up; g = g.up) path.unshift(g); return path; };
+  const onMap = () => state.map && !!atlas?.root.parts;
+  const called = (g) => { atlas.split(g); return names[g.lead] + (g.also === undefined ? "" : ` + ${names[g.also]}`); };
+  const here = () => state.path.at(-1) ?? atlas.root;
+  const alive = (g) => atlas.entities(g).reduce((n, id) => n + near.has(id), 0);
+
+  /* One level of the map. Groups are numbered -1, -2 and so on, apart from entities. Places and the
+     choice of groups come from all dates, so that only sizes and lines change with the day. */
+  const level = (g, aspect) => {
+    const big = g.parts.filter((p) => p.ids.length > 4).length;
+    const most = state.cap === PAGE && big > 2 ? Math.min(big, 2 * GLANCE) : state.cap / PAGE * 2 * GLANCE;
+    const parts = g.parts.slice(0, most), top = parts[0].ids.length;
+    parts.forEach(atlas.split);
+    const slot = new Map();
+    parts.forEach((p, k) => { for (const id of atlas.entities(p)) slot.set(id, -1 - k); });
+    if (g.hub >= 0) slot.set(g.hub, g.hub);
+    const radius = (size) => 11 + 45 * Math.sqrt(size / top);
+    const nodes = [...(g.hub >= 0 ? [g.hub] : []), ...parts.map((_, k) => -1 - k)];
+    if (g.drawn !== parts.length) {
+      const ties = new Map();
+      for (const f of facts) {
+        const a = slot.get(f[S]), b = slot.get(f[O]);
+        if (a === undefined || b === undefined || a === b || state.hidden.has(f[R])) continue;
+        ties.set(a < b ? `${a} ${b}` : `${b} ${a}`, { a: Math.min(a, b), b: Math.max(a, b) });
+      }
+      g.place = core.layout(nodes, [...ties.values()].sort((p, q) => p.a - q.a || p.b - q.b), aspect, (k) => k < 0 ? radius(parts[-1 - k].ids.length) : 10);
+      g.drawn = parts.length;
+    }
+    const size = new Map(parts.map((p, k) => [-1 - k, alive(p)])), within = new Map(nodes.map((k) => [k, 0])), lines = new Map();
+    for (const i of shown) {
+      const a = slot.get(facts[i][S]), b = slot.get(facts[i][O]);
+      if (a === undefined || b === undefined) continue;
+      if (a === b) { within.set(a, within.get(a) + 1); continue; }
+      const key = a < b ? `${a} ${b}` : `${b} ${a}`;
+      if (!lines.has(key)) lines.set(key, { a: Math.min(a, b), b: Math.max(a, b), facts: [], bend: 0 });
+      lines.get(key).facts.push(i);
+    }
+    for (const l of lines.values()) {
+      const found = new Set(l.facts.map((i) => core.status(facts[i], state.day)));
+      l.status = found.has("now") || found.size > 1 ? "now" : [...found][0];
+    }
+    // With more lines than an eye can follow, each group keeps its two or three strongest, and of equal ones the shortest.
+    const long = ({ a, b }) => Math.hypot(g.place.get(a).x - g.place.get(b).x, g.place.get(a).y - g.place.get(b).y);
+    const all = [...lines.values()].sort((p, q) => q.facts.length - p.facts.length || long(p) - long(q)), kept = new Map();
+    if (all.length > 90) for (const l of all) {
+      l.weak = true;
+      for (const k of [l.a, l.b]) { kept.set(k, (kept.get(k) ?? 0) + 1); if (kept.get(k) <= (parts.length > 30 ? 2 : 3)) l.weak = false; }
+    }
+    const drawn = nodes.filter((k) => k < 0 ? size.get(k) : near.has(k));
+    return { parts, nodes: drawn, size, within, radius, lines: all, total: g.parts.length, quiet: parts.length - drawn.filter((k) => k < 0).length };
+  };
+
   const rebuild = (refit) => {
-    shown = core.visible(facts, state);
-    near = core.neighbours(facts, shown);
-    picked = core.choose(near, { ...state, seed: state.focus ?? state.seed });
-    edges = core.lines(facts, shown, picked.nodes, state.day);
-    const box = $("stage").getBoundingClientRect();
-    place = core.layout(picked.nodes, edges, box.width / Math.max(box.height, 1));
+    filter();
+    const box = $("stage").getBoundingClientRect(), aspect = box.width / Math.max(box.height, 1);
+    world = null;
+    around = near;
+    if (onMap()) {
+      const g = here();
+      if (g.parts) {
+        world = level(g, aspect);
+        around = new Map(world.nodes.map((k) => [k, new Set()]));
+        for (const { a, b } of world.lines) { around.get(a).add(b); around.get(b).add(a); }
+        edges = world.lines;
+        place = new Map(world.nodes.map((k) => [k, g.place.get(k)]));
+      } else {
+        const mine = new Set(atlas.entities(g));
+        around = new Map();
+        for (const id of mine) if (near.has(id)) around.set(id, new Set([...near.get(id)].filter((n) => mine.has(n))));
+      }
+    }
+    if (!world) {
+      const seed = state.focus ?? state.seed;
+      picked = core.choose(around, { ...state, steps: onMap() ? 0 : state.steps, seed: around.has(seed) ? seed : null });
+      edges = core.lines(facts, shown, picked.nodes, state.day);
+      place = core.layout(picked.nodes, edges, aspect);
+    }
+    $("view").classList.toggle("map", !!world);
     paint();
-    if (refit) fit(); else label();
     controls();
+    if (refit) fit(); else label();
+  };
+
+  /* Specks in a spiral from the middle, as one path of dots, drawn for a circle of radius 1. */
+  const spiral = (n) => {
+    let d = "";
+    for (let i = 0; i < n; i++) { const r = .8 * Math.sqrt((i + .5) / n), t = i * 2.399963; d += `M${(r * Math.cos(t)).toFixed(3)} ${(r * Math.sin(t)).toFixed(3)}h0`; }
+    return d;
+  };
+
+  const within = (g) => g.parts ? ` in ${count(g.parts.length, "group", "groups")}` : "";
+  const ball = (k) => {
+    const g = world.parts[-1 - k], n = world.size.get(k), specks = Math.min(g.parts ? g.parts.length : n, 150);
+    const inner = sv("path", { class: "specks", d: spiral(specks) });
+    inner.style.strokeWidth = Math.min(.3, .9 / Math.sqrt(specks));
+    const e = sv("g", { class: "node ball", "data-id": k },
+      sv("title", {}, `${called(g)}\n${count(n, "entity", "entities")}${within(g)}, ${count(world.within.get(k), "fact", "facts")} between them\nPress to go inside`),
+      sv("circle", { class: "hit" }), sv("circle", { class: "dot" }), inner, sv("text", {}, core.short(called(g), 24)));
+    e.classList.toggle("was", g === state.left);
+    dots.set(k, { g: e, wide: world.radius(n), inner });
+    return e;
   };
 
   const paint = () => {
     dots = new Map();
-    $("nodes").replaceChildren(...picked.nodes.map((id) => {
+    $("nodes").replaceChildren(...(world ?? picked).nodes.map((id) => {
+      if (id < 0) return ball(id);
       const r = id === state.focus ? 10 : 5.5 + Math.min(4.5, Math.sqrt(near.get(id)?.size ?? 0) * .9);
       const g = sv("g", { class: "node", "data-id": id }, sv("title", {}, names[id]),
         sv("circle", { class: "hit", r: 16 }), sv("circle", { class: "dot", r }), sv("text", { y: r + 14 }, core.short(names[id])));
@@ -356,23 +742,28 @@ const start = () => {
     }));
     wires = edges.map((e) => {
       const rels = [...new Set(e.facts.map((i) => data.relations[facts[i][R]]))];
-      const text = core.short(rels.slice(0, 2).join(", ") + (rels.length > 2 ? ` +${rels.length - 2}` : ""), 34);
+      const text = world ? edges.length > 40 ? "" : count(e.facts.length, "fact", "facts") : core.short(rels.slice(0, 2).join(", ") + (rels.length > 2 ? ` +${rels.length - 2}` : ""), 34);
       const tip = e.facts.slice(0, 12).map((i) => sentence(facts[i])).join("\n") + (e.facts.length > 12 ? "\n\u2026" : "");
       const wide = sv("path", { class: "wide" }), line = sv("path", { class: "ink" }), words = sv("text", {}, text);
-      line.setAttribute(e.back ? "marker-start" : "marker-end", "url(#arrow)");
-      return { e, text, wide, line, words, g: sv("g", { class: `edge ${e.status}` }, sv("title", {}, tip), wide, line, words) };
+      if (world) line.style.strokeWidth = 1 + 3 * Math.log(e.facts.length) / Math.log(Math.max(edges[0].facts.length, 8));
+      else line.setAttribute(e.back ? "marker-start" : "marker-end", "url(#arrow)");
+      return { e, text, wide, line, words, g: sv("g", { class: `edge ${e.status}${e.weak ? " weak" : ""}` }, sv("title", {}, tip), wide, line, words) };
     });
     $("edges").replaceChildren(...wires.map((w) => w.g));
     mark(state.focus);
   };
 
   const mark = (id) => {
-    const keep = id !== null && dots.has(id) ? new Set([id, ...(near.get(id) ?? [])]) : null;
+    const keep = id !== null && dots.has(id) ? new Set([id, ...(around.get(id) ?? [])]) : null;
     for (const [n, { g }] of dots) {
       g.classList.toggle("pick", n === state.focus);
       g.classList.toggle("dim", !!keep && !keep.has(n));
     }
-    for (const { g, e } of wires) g.classList.toggle("dim", !!keep && e.a !== id && e.b !== id);
+    for (const { g, e } of wires) {
+      const mine = !!keep && (e.a === id || e.b === id);
+      g.classList.toggle("dim", !!keep && !mine);
+      g.classList.toggle("lit", mine);
+    }
   };
 
   const box = (x, y, w, h) => ({ x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 });
@@ -381,13 +772,20 @@ const start = () => {
      makes room for the labels that did not fit before. */
   const label = () => {
     const pack = core.packer(), pos = new Map();
-    for (const [id, { g, r }] of dots) {
-      const p = place.get(id), q = { x: p.x * scale, y: p.y * scale };
+    for (const [id, dot] of dots) {
+      const { g } = dot;
+      if (dot.wide) { // a group is land on the map, so it grows with it
+        dot.r = Math.max(dot.wide * scale, 5);
+        g.children[1].setAttribute("r", Math.max(dot.r, 14).toFixed(1));
+        g.children[2].setAttribute("r", dot.r.toFixed(1));
+        dot.inner.setAttribute("transform", `scale(${dot.r.toFixed(2)})`);
+      }
+      const r = dot.r, p = place.get(id), q = { x: p.x * scale, y: p.y * scale };
       pos.set(id, q);
       g.setAttribute("transform", `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)})`);
       pack.add(box(q.x, q.y, r * 2, r * 2));
     }
-    const first = state.focus === null ? new Set() : new Set([state.focus, ...(near.get(state.focus) ?? [])]);
+    const first = state.focus === null ? new Set() : new Set([state.focus, ...(around.get(state.focus) ?? [])]);
     const order = [...dots.keys()].sort((a, b) => (b === state.focus) - (a === state.focus) || first.has(b) - first.has(a));
     const ways = new Map([...dots.keys()].map((id) => [id, []]));
     for (const { e: { a, b } } of wires) {
@@ -395,19 +793,26 @@ const start = () => {
       ways.get(a).push([ux, uy]);
       ways.get(b).push([-ux, -uy]);
     }
+    let hidden = 0;
     for (const id of order) {
       const { g, r } = dots.get(id), q = pos.get(id);
-      const w = width(core.short(names[id]), id === state.focus ? "700 13px system-ui" : "13px system-ui") + 6;
+      const w = width(g.lastChild.textContent, id === state.focus ? "700 13px system-ui" : "13px system-ui") + 6;
       // Below, above, right, left: the side with the fewest lines first.
       const sides = [[0, 1, 0, r + 14], [0, -1, 0, -r - 6], [1, 0, r + w / 2 + 2, 4], [-1, 0, -r - w / 2 - 2, 4]]
         .map(([x, y, tx, ty], i) => ({ tx, ty, cost: ways.get(id).filter(([ux, uy]) => ux * x + uy * y > (y ? .5 : .85)).length + i * .1 }))
         .sort((a, b) => a.cost - b.cost);
-      const side = sides.find((s) => pack.fits(box(q.x + s.tx, q.y + s.ty - 4, w, 15)));
+      // A group's name goes on the circle, where nothing else can be, if it is not much wider.
+      if (dots.get(id).wide) { const on = w - 6 <= 2 * r + 26 * scale; sides.unshift({ tx: 0, ty: 4, free: on, skip: !on }); }
+      const side = sides.find((s) => s.free) ?? sides.find((s) => !s.skip && pack.fits(box(q.x + s.tx, q.y + s.ty - 4, w, 15)));
+      if (side?.free) pack.add(box(q.x, q.y, w, 15));
       g.classList.toggle("off", !side);
+      g.classList.toggle("on", !!side?.free);
+      if (!side) hidden++;
       if (side) { g.lastChild.setAttribute("x", side.tx); g.lastChild.setAttribute("y", side.ty); }
     }
+    $("hint").hidden = !hidden;
     const touches = (w) => w.e.a === state.focus || w.e.b === state.focus;
-    for (const w of [...wires].sort((a, b) => touches(b) - touches(a))) {
+    for (const w of [...wires].sort((a, b) => touches(b) - touches(a) || (world ? b.e.facts.length - a.e.facts.length : 0))) {
       const { a, b, bend } = w.e, A = pos.get(a), B = pos.get(b), ra = dots.get(a).r + 2, rb = dots.get(b).r + 2;
       let at, spots;
       if (a === b) {
@@ -427,7 +832,7 @@ const start = () => {
       w.wide.setAttribute("d", w.d);
       w.line.setAttribute("d", w.d);
       const size = width(w.text, "11.5px system-ui") + 6;
-      const spot = spots.map(at).find((p) => pack.fits(box(p.x, p.y, size, 14)));
+      const spot = w.text && spots.map(at).find((p) => pack.fits(box(p.x, p.y, size, 14)));
       w.g.classList.toggle("off", !spot);
       if (spot) { w.words.setAttribute("x", spot.x.toFixed(1)); w.words.setAttribute("y", (spot.y + 4).toFixed(1)); }
     }
@@ -438,10 +843,11 @@ const start = () => {
 
   const fit = () => {
     const r = $("stage").getBoundingClientRect(), xs = [], ys = [];
-    for (const p of place.values()) { xs.push(p.x); ys.push(p.y); }
+    for (const [id, { x, y }] of place) { const r = dots.get(id).wide ?? 0; xs.push(x - r, x + r); ys.push(y - r, y + r); }
     if (!xs.length) return label();
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const padX = Math.min(112, r.width * .18), top = Math.min(76, r.height * .2), foot = Math.min(dated && state.other ? 96 : 44, r.height * .2);
+    const long = world ? Math.max(...[...dots.values()].map((d) => width(d.g.lastChild.textContent, "13px system-ui"))) + 12 : 112,
+      padX = Math.min(112, long, r.width * (world ? .28 : .18)), head = $("top").offsetHeight, top = onMap() ? Math.min(Math.max(76, head + 24), r.height * .3) : Math.min(76, r.height * .2), foot = Math.min(44 + (dated && state.other ? 52 : 0) + (world ? 40 : 0), r.height * .2);
     scale = Math.min((r.width - 2 * padX) / Math.max(x1 - x0, 1), (r.height - top - foot) / Math.max(y1 - y0, 1), 1.8);
     scale = Math.max(scale, .05);
     tx = r.width / 2 - (x0 + x1) / 2 * scale;
@@ -460,8 +866,13 @@ const start = () => {
   };
 
   const controls = () => {
-    $("scope").value = String(state.steps);
-    for (const o of [...$("scope").options].slice(1)) {
+    const large = names.length > PAGE, flat = large && !!atlas && !atlas.root.parts;
+    const [first, whole, ...nearby] = $("scope").options;
+    first.hidden = first.disabled = !large || flat;
+    whole.textContent = large ? "single entities" : "whole graph";
+    $("scope").value = onMap() ? "map" : String(state.steps);
+    crumbs();
+    for (const o of nearby) {
       const steps = o.value === "1" ? "1 step" : "2 steps";
       o.disabled = state.focus === null;
       o.textContent = o.disabled ? `${steps} around (pick an entity first)` : `${steps} around ${core.short(names[state.focus], 24)}`;
@@ -474,26 +885,51 @@ const start = () => {
     $("otherlabel").textContent = `Also show ended and future facts (${rest.toLocaleString("en-US")})`;
     $("relsum").textContent = `Relations: ${data.relations.length - state.hidden.size} of ${data.relations.length} shown`;
     for (const b of $("rels").querySelectorAll("input")) b.checked = !state.hidden.has(Number(b.value));
-    $("legend").hidden = !(dated && state.other);
+    $("datekey").hidden = !(dated && state.other);
+    $("mapkey").hidden = !world;
+    $("strong").hidden = !world?.lines.some((l) => l.weak);
+    $("keyhub").hidden = !world?.nodes.some((k) => k >= 0);
+    $("keyleft").hidden = !world?.parts.includes(state.left);
+    $("legend").hidden = $("datekey").hidden && $("mapkey").hidden;
     $("keynow").textContent = `true on ${state.day}`;
+    if (world) {
+      const cut = world.total - world.parts.length, { quiet } = world;
+      $("note").hidden = !cut && !quiet;
+      const small = cut && here().parts[world.parts.length].ids.length;
+      $("notetext").textContent = [cut && `Drawing the ${world.parts.length} largest of ${count(world.total, "group", "groups")}.`,
+        small && small < 5 && `The others hold ${small} entities or fewer.`,
+        quiet && `${count(quiet, "group has", "groups have")} nothing to show with these settings.`].filter(Boolean).join(" ");
+      $("more").hidden = !cut || state.cap >= MOST;
+      return;
+    }
     const cut = picked.total > picked.nodes.length, none = !picked.nodes.length;
     $("note").hidden = !cut && !none;
     $("notetext").textContent = none ? "Nothing to draw with these settings." : `Drawing ${picked.nodes.length} of ${count(picked.total, "entity", "entities")}, starting from ${state.focus === null ? "the best connected" : "the selected one"}.`;
     $("more").hidden = !cut || state.cap >= MOST;
   };
 
+  /* The way down to this place on the map, each step a way back up. */
+  const crumbs = () => {
+    $("crumbs").hidden = !onMap() || !state.path.length;
+    if ($("crumbs").hidden) return;
+    const steps = [atlas.root, ...state.path], name = (g) => g.up ? called(g) : "Whole map";
+    $("crumbs").firstChild.replaceChildren(...steps.map((g, i) => el("li", {}, i === steps.length - 1
+      ? el("span", { dir: "auto", ariaCurrent: "location", textContent: core.short(name(g)) })
+      : el("button", { type: "button", className: "name", dir: "auto", textContent: core.short(name(g)), onclick: () => open(g, steps[i + 1]) }))));
+  };
+
   const nameButton = (id) => el("button", { type: "button", className: "name", dir: "auto", textContent: names[id], onclick: () => select(id) });
 
   /* A list that grows by a button, which hands the focus to the first new row. */
-  const longList = (rows, item) => {
+  const longList = (rows, item, step = LIST) => {
     const list = el("ul");
     const grow = (from) => {
-      const fresh = rows.slice(from, from + LIST).map(item);
+      const fresh = rows.slice(from, from + step).map(item);
       list.append(...fresh);
       const left = rows.length - from - fresh.length;
       if (left > 0) list.append(el("li", {}, el("button", {
         type: "button", textContent: `Show more (${left.toLocaleString("en-US")} left)`,
-        onclick: (ev) => { ev.target.parentNode.remove(); grow(from + LIST); (list.children[from + LIST].querySelector("button") ?? list).focus(); },
+        onclick: (ev) => { ev.target.parentNode.remove(); grow(from + step); (list.children[from + step].querySelector("button") ?? list).focus(); },
       })));
     };
     grow(0);
@@ -507,6 +943,48 @@ const start = () => {
       el("div", { className: "soft", textContent: [dated && when(f), src].filter(Boolean).join(" \u00b7 ") || "no source" }));
   };
 
+  const groupRow = (g, note) => el("li", {}, el("button", { type: "button", className: "name", dir: "auto", textContent: called(g), ariaLabel: `${called(g)}, group`, onclick: () => open(g) }),
+    el("span", { className: "soft", textContent: ` ${note ?? count(alive(g), "entity", "entities") + within(g)}` }));
+
+  /* Where the facts that leave a group lead: to the largest group around the other end that does not
+     hold this one too, or to the entity itself where it stands between groups. */
+  const ways = (g) => {
+    const out = new Map();
+    for (const id of atlas.entities(g)) for (const i of perEntity[id]) {
+      const other = facts[i][S] === id ? facts[i][O] : facts[i][S];
+      if (atlas.holds(g, other) || !near.get(id)?.has(other) || state.hidden.has(facts[i][R]) || !(state.other || core.status(facts[i], state.day) === "now")) continue;
+      let at = atlas.root, end = null;
+      while (end === null) {
+        if (at.hub === other) { end = other; break; }
+        at = atlas.split(at.parts.find((p) => atlas.holds(p, other)));
+        if (!atlas.holds(at, id)) end = at;
+      }
+      out.set(end, (out.get(end) ?? 0) + 1);
+    }
+    return [...out].sort((a, b) => b[1] - a[1]);
+  };
+
+  /* The list for a place on the map: what is inside, then where its facts lead. */
+  const overview = (into, g, entities, total) => {
+    const top = !g.up, out = top ? [] : ways(g), name = top ? "Map of groups" : `Group: ${called(g)}`;
+    const says = count(total, "entity", "entities") + within(g);
+    const part = (title, list) => [el("h3", { textContent: title }), list];
+    into.replaceChildren(...[
+      el("h2", { textContent: name, tabIndex: -1, dir: "auto" }),
+      el("p", { className: "soft", textContent: says }),
+      top ? el("p", { className: "soft", textContent: "Groups come from the links alone. Each is named after the entity that ties it together. Pick one here or in the picture to go inside." })
+        : el("button", { type: "button", textContent: g.up.up ? `Up to ${core.short(called(g.up))}` : "Up to the whole map", onclick: () => open(g.up, g) }),
+      g.hub >= 0 && near.has(g.hub) && el("p", {}, "Between the groups: ", nameButton(g.hub)),
+      ...(g.parts ? part("Groups inside", longList(g.parts.map((p) => [p, alive(p)]).filter((p) => p[1]).sort((a, b) => b[1] - a[1]).map((p) => p[0]), (p) => groupRow(p), 20)) : []),
+      ...(out.length ? part("Linked to", longList(out, ([to, n]) => {
+        const note = count(n, "fact", "facts");
+        return typeof to === "number" ? el("li", {}, nameButton(to), el("span", { className: "soft", textContent: ` ${note}` })) : groupRow(to, `(group) ${note}`);
+      }, 20)) : []),
+      ...part(g.parts ? "Most connected" : "Entities", entities),
+    ].filter(Boolean));
+    return `${name}: ${says}`;
+  };
+
   /* The list beside the picture. Returns what it shows, for the announcement. */
   const panel = () => {
     const into = $("panel"), held = into.contains(document.activeElement), text = $("find").value;
@@ -515,14 +993,21 @@ const start = () => {
     if (text.trim()) {
       const found = core.search(names, text);
       says = count(found.length, "match", "matches");
-      into.replaceChildren(el("p", { className: "soft", textContent: says }), longList(found, factCount((id) => perEntity[id].length)));
+      into.replaceChildren(el("p", { className: "soft", textContent: says }), longList(found, (id) => {
+        const row = factCount(() => perEntity[id].length)(id), g = onMap() && atlas.root.parts.find((p) => atlas.holds(p, id));
+        if (g) row.lastChild.append(` \u00b7 in ${core.short(called(g))}`);
+        return row;
+      }));
     } else if (state.focus === null) {
-      const here = names.map(() => 0);
-      for (const i of shown) { here[facts[i][S]]++; if (facts[i][O] !== facts[i][S]) here[facts[i][O]]++; }
-      const most = [...near.keys()].sort((a, b) => here[b] - here[a] || a - b);
+      const uses = names.map(() => 0);
+      for (const i of shown) { uses[facts[i][S]]++; if (facts[i][O] !== facts[i][S]) uses[facts[i][O]]++; }
+      const most = [...(onMap() ? atlas.entities(here()).filter((id) => near.has(id)) : near.keys())].sort((a, b) => uses[b] - uses[a] || a - b);
+      if (onMap()) says = overview(into, here(), longList(most, factCount((id) => uses[id]), 20), most.length);
+      else {
       says = `${count(most.length, "entity", "entities")} to pick from`;
       into.replaceChildren(el("h2", { textContent: "Most connected", tabIndex: -1 }), el("p", { className: "soft", textContent: "Pick one here or in the picture to see its facts." }),
-        longList(most, factCount((id) => here[id])));
+        longList(most, factCount((id) => uses[id])));
+      }
     } else {
       const mine = perEntity[state.focus], live = new Set(core.visible(mine.map((i) => facts[i]), state).map((k) => mine[k]));
       const rows = mine.filter((i) => live.has(i)).sort((a, b) => (facts[b][FROM] ?? "").localeCompare(facts[a][FROM] ?? "") || a - b);
@@ -546,7 +1031,7 @@ const start = () => {
   const update = (refit) => {
     rebuild(refit);
     const says = panel();
-    $("say").textContent = `${says}. ${$("note").hidden ? count(picked.nodes.length, "entity", "entities") + " drawn" : $("notetext").textContent}`;
+    $("say").textContent = `${world?.parts.includes(state.left) ? `Back from ${called(state.left)}. ` : ""}${says}. ${$("note").hidden ? world ? count(world.parts.length, "group", "groups") + " drawn" : count(picked.nodes.length, "entity", "entities") + " drawn" : $("notetext").textContent}`;
   };
 
   /* Brings the selected entity into the picture when it was moved or zoomed out of sight. */
@@ -555,14 +1040,32 @@ const start = () => {
     if (x < 20 || y < 20 || x > r.width - 20 || y > r.height - 20) { tx += r.width / 2 - x; ty += r.height / 2 - y; }
   };
 
+  const remember = (over) => {
+    const entry = { name: state.focus === null ? null : data.names[state.focus], map: state.map, steps: state.steps, path: onMap() ? state.path.map((g) => data.names[g.lead]) : [] };
+    try { history[over ? "replaceState" : "pushState"](entry, ""); } catch { /* some viewers forbid it */ }
+  };
+
+  /* Go to a group. ``from`` is the one just left on the way up: it gets a ring. */
+  const open = (g, from = null) => {
+    const held = $("crumbs").contains(document.activeElement);
+    Object.assign(state, { path: wayTo(g), focus: null, seed: null, left: from, cap: PAGE });
+    $("find").value = "";
+    update(true);
+    if (held) $("panel").querySelector("h2").focus({ preventScroll: true });
+    remember();
+  };
+
   const select = (id, back) => {
-    const there = id !== null && dots.has(id);
+    // On the map, an entity is shown in the smallest group around it.
+    const g = id !== null && onMap() ? atlas.around(id) : null, moved = !!g && g !== here();
+    if (moved) { state.path = wayTo(g); state.left = null; }
+    const there = id !== null && !moved && dots.has(id);
     state.focus = id;
     if (id === null) state.steps = 0;
     $("find").value = "";
     if (state.steps || !there) { state.seed = id; state.cap = PAGE; update(true); }
     else { reveal(id); paint(); label(); controls(); $("say").textContent = panel(); }
-    if (!back) try { history.pushState({ name: id === null ? null : data.names[id] }, ""); } catch { /* some viewers forbid it */ }
+    if (!back) remember();
   };
 
   $("title").textContent = `Knowledge graph: ${data.title}`;
@@ -581,11 +1084,18 @@ const start = () => {
     }));
   $("relbox").onkeydown = (ev) => { if (ev.key === "Escape") { $("relbox").open = false; $("relsum").focus(); } };
   document.addEventListener("pointerdown", (ev) => { if (!$("relbox").contains(ev.target)) $("relbox").open = false; });
-  $("scope").onchange = () => { state.steps = Number($("scope").value); state.seed = state.focus; state.cap = PAGE; update(true); };
-  $("day").onchange = () => { if ($("day").value) { state.day = $("day").value; update(true); } };
+  $("scope").onchange = () => {
+    const to = $("scope").value;
+    Object.assign(state, { map: to === "map", steps: Number(to) || 0, seed: state.focus, cap: PAGE });
+    filter();
+    if (onMap()) state.path = wayTo(state.focus === null ? null : atlas.around(state.focus));
+    update(true);
+    remember(true);
+  };
+  $("day").onchange = () => { if ($("day").value) { state.day = $("day").value; update(!world); } };
   $("day").onblur = () => { $("day").value = state.day; };
-  $("today").onclick = () => { state.day = today(); update(true); };
-  $("other").onchange = () => { state.other = $("other").checked; update(true); };
+  $("today").onclick = () => { state.day = today(); update(!world); };
+  $("other").onchange = () => { state.other = $("other").checked; update(!world); };
   $("more").onclick = () => { state.cap = Math.min(state.cap * 2, MOST); update(true); if ($("more").hidden) stage.focus(); };
   $("in").onclick = () => zoom(1.4);
   $("out").onclick = () => zoom(1 / 1.4);
@@ -594,23 +1104,47 @@ const start = () => {
   $("find").oninput = () => { panel(); clearTimeout(typed); typed = setTimeout(() => { $("say").textContent = $("panel").querySelector("p").textContent; }, 500); };
   // By name, because a page made again numbers its entities anew.
   addEventListener("popstate", (ev) => {
-    const id = ev.state ? data.names.indexOf(ev.state.name) : data.focus;
-    select(id === -1 ? null : id, true);
+    const to = ev.state ?? { name: data.names[data.focus] ?? null, map: opened, steps: opened || data.focus === null ? 0 : 1, path: [] }, id = data.names.indexOf(to.name);
+    const held = $("crumbs").contains(document.activeElement);
+    if (to.map !== state.map || to.steps !== state.steps) {
+      Object.assign(state, { map: to.map, steps: to.steps });
+      filter();
+      dots.clear(); // another kind of picture, so it has to be drawn anew
+    }
+    if (onMap() && id < 0) {
+      const path = follow(to.path.map((n) => data.names.indexOf(n)));
+      state.left = state.path[path.length] ?? null;
+      state.path = path;
+    }
+    select(id < 0 ? null : id, true);
+    if (held) $("panel").querySelector("h2")?.focus({ preventScroll: true });
   });
 
   const stage = $("stage"), svg = $("svg"), fingers = new Map();
   let drag = null;
   const spot = (ev) => { const r = stage.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+  /* What is under the pointer. On the map circles can be small and close together, so the one nearest to the pointer counts. */
+  const under = (ev) => {
+    if (!world) { const hit = ev.target.closest(".node"); return hit ? Number(hit.dataset.id) : null; }
+    const p = spot(ev);
+    let best = null, least = 1;
+    for (const [id, { r }] of dots) {
+      const q = place.get(id), far = Math.hypot(q.x * scale + tx - p.x, q.y * scale + ty - p.y) / Math.max(r, 14);
+      if (far <= least) { best = id; least = far; }
+    }
+    return best;
+  };
+  let pressed = null;
   svg.onpointerdown = (ev) => {
     if (ev.button) return;
     fingers.set(ev.pointerId, spot(ev));
     svg.setPointerCapture(ev.pointerId);
-    const hit = ev.target.closest(".node");
-    drag = { hit: fingers.size === 1 && hit ? Number(hit.dataset.id) : null, far: fingers.size > 1, from: spot(ev) };
+    const hit = fingers.size === 1 ? under(ev) : null;
+    drag = { hit, group: hit < 0 ? world.parts[-1 - hit] : null, far: fingers.size > 1, from: spot(ev) };
   };
   svg.onpointermove = (ev) => {
     const was = fingers.get(ev.pointerId), now = spot(ev);
-    if (!was) { const hit = ev.target.closest(".node"); mark(hit ? Number(hit.dataset.id) : state.focus); return; }
+    if (!was) { mark(under(ev) ?? state.focus); return; }
     if (fingers.size === 2) {
       const [other] = [...fingers].filter(([id]) => id !== ev.pointerId).map(([, p]) => p);
       const before = Math.hypot(was.x - other.x, was.y - other.y), after = Math.hypot(now.x - other.x, now.y - other.y);
@@ -624,8 +1158,12 @@ const start = () => {
     fingers.set(ev.pointerId, now);
   };
   svg.onpointerup = (ev) => {
-    fingers.delete(ev.pointerId);
-    if (drag && !drag.far && drag.hit !== null) select(drag.hit);
+    if (!fingers.delete(ev.pointerId) || !drag || drag.far || drag.hit === null) return;
+    // The second half of a double click is no second step down.
+    const twice = pressed && ev.timeStamp - pressed.at < 350 && Math.hypot(drag.from.x - pressed.x, drag.from.y - pressed.y) < 8;
+    pressed = drag.group ? { at: ev.timeStamp, ...drag.from } : null;
+    if (twice) return;
+    if (drag.group) open(drag.group); else select(drag.hit);
   };
   svg.onpointercancel = (ev) => { fingers.delete(ev.pointerId); };
   svg.onpointerleave = () => mark(state.focus);
@@ -634,10 +1172,12 @@ const start = () => {
     const p = spot(ev);
     zoom(Math.exp(-Math.max(-120, Math.min(120, ev.deltaMode ? ev.deltaY * 30 : ev.deltaY)) / 400), p.x, p.y);
   }, { passive: false });
+  const back = () => { if (state.focus === null && onMap() && state.path.length) open(here().up, here()); else if (state.focus !== null || !onMap()) select(null); };
+  for (const part of [$("panel"), $("crumbs")]) part.onkeydown = (ev) => { if (ev.key === "Escape") back(); };
   stage.onkeydown = (ev) => {
     if (ev.target !== stage || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const act = { ArrowLeft: () => { tx += 60; pan(); }, ArrowRight: () => { tx -= 60; pan(); }, ArrowUp: () => { ty += 60; pan(); }, ArrowDown: () => { ty -= 60; pan(); },
-      "+": () => zoom(1.4), "=": () => zoom(1.4), "-": () => zoom(1 / 1.4), 0: fit, Escape: () => select(null) }[ev.key];
+      "+": () => zoom(1.4), "=": () => zoom(1.4), "-": () => zoom(1 / 1.4), 0: fit, Escape: back }[ev.key];
     if (act) { ev.preventDefault(); act(); }
   };
   let wait, last = stage.clientWidth;
@@ -645,9 +1185,21 @@ const start = () => {
     if (stage.clientWidth === last) return;
     last = stage.clientWidth;
     clearTimeout(wait);
-    wait = setTimeout(fit, 120);
+    wait = setTimeout(() => { if (place) fit(); }, 120);
   }).observe(stage);
-  update(true);
+  // A graph that fits one picture opens as that picture, and a larger one as a map.
+  let opened = false;
+  const begin = () => {
+    filter();
+    opened = state.map = data.focus === null && near.size > PAGE;
+    update(true);
+    document.body.removeAttribute("aria-busy");
+  };
+  if (facts.length < 20000) return begin();
+  document.body.setAttribute("aria-busy", "true");
+  $("top").querySelector("#crumbs").hidden = $("more").hidden = true;
+  $("notetext").textContent = "Drawing a large graph. This can take a few seconds.";
+  setTimeout(begin, 40);
 };
 
 if (typeof document !== "undefined") start();
