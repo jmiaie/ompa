@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Universal AI agent memory layer — vault + palace + temporal knowledge graph">
+        <meta name="description" content="Give your agent a memory it can write and cite">
       
       
         <meta name="author" content="Micap AI">
@@ -432,6 +432,25 @@
         </a>
       </li>
     
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../RELEASING/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Releasing
+
+      </a>
+    </li>
   
 
       
@@ -1554,6 +1573,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../../RELEASING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releasing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../changelog/" class="md-nav__link">
         
   
@@ -1791,7 +1837,7 @@
 <li>Write a memory of your own and search for it: <code>ompa write-note "We chose weekly releases on Tuesdays." --file-path work/decisions/release-day.md --vault-path ompa-demo</code></li>
 <li>Look at the latest entries of the audit log: <code>ompa audit log --last 8 --vault-path ompa-demo</code>. The <code>note.write</code> and <code>forget</code> rows are the ones to read.</li>
 <li>Open a note in <code>ompa-demo/work/</code> in any editor, change a word, and run <code>ompa audit verify --vault-path ompa-demo</code> to see it reported.</li>
-<li>Give the vault to your agent over MCP. Claude Code: <code>claude mcp add ompa-demo --env OMPA_VAULT_PATH=/absolute/path/to/ompa-demo -- uvx --from ompa ompa-mcp</code>. Tell it "Remember that Dana wants pricing changes in writing first." In a new session ask "What does Dana want before a pricing meeting, and where is that written?"</li>
+<li>Give the vault to your agent over MCP. Claude Code: <code>claude mcp add ompa-demo --env OMPA_VAULT_PATH=/absolute/path/to/ompa-demo -- uvx --from ompa@latest ompa-mcp</code>. Tell it "Remember that Dana wants pricing changes in writing first." In a new session ask "What does Dana want before a pricing meeting, and where is that written?"</li>
 </ol>
 <p>When you are done, delete the <code>ompa-demo</code> folder. Running <code>ompa demo --reset</code> also removes anything you added to it.</p>
 <h2 id="for-maintainers">For maintainers<a class="headerlink" href="#for-maintainers" title="Permanent link">&para;</a></h2>

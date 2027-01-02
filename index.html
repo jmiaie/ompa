@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Universal AI agent memory layer — vault + palace + temporal knowledge graph">
+        <meta name="description" content="Give your agent a memory it can write and cite">
       
       
         <meta name="author" content="Micap AI">
@@ -439,6 +439,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="RELEASING/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Releasing
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="changelog/" class="md-tabs__link">
         
   
@@ -564,10 +583,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#install" class="md-nav__link">
+  <a href="#install-or-upgrade" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Install
+        Install or upgrade
       
     </span>
   </a>
@@ -1503,6 +1522,33 @@
   
   
     <li class="md-nav__item">
+      <a href="RELEASING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releasing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="changelog/" class="md-nav__link">
         
   
@@ -1550,10 +1596,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#install" class="md-nav__link">
+  <a href="#install-or-upgrade" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Install
+        Install or upgrade
       
     </span>
   </a>
@@ -1625,32 +1671,29 @@
 
 
 <h1 id="ompa">OMPA<a class="headerlink" href="#ompa" title="Permanent link">&para;</a></h1>
-<p><strong>Universal AI Agent Memory Layer</strong> — Vault · Palace · Temporal Knowledge Graph</p>
-<p><a href="https://github.com/jmiaie/ompa/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/jmiaie/ompa/actions/workflows/ci.yml/badge.svg" /></a>
-<a href="https://pypi.org/project/ompa/"><img alt="PyPI" src="https://img.shields.io/pypi/v/ompa?color=blue" /></a>
+<p><strong>Give your agent a memory it can write and cite.</strong></p>
+<p>A verbatim markdown vault, a temporal knowledge graph and local search, served over MCP. With an audit trail and right-to-erasure. No LLM calls to store or search.</p>
+<p><a href="https://pypi.org/project/ompa/"><img alt="PyPI" src="https://img.shields.io/pypi/v/ompa?color=blue" /></a>
 <a href="https://pypi.org/project/ompa/"><img alt="Python" src="https://img.shields.io/pypi/pyversions/ompa" /></a>
-<a href="https://github.com/jmiaie/ompa/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/pypi/l/ompa" /></a></p>
+<a href="https://github.com/jmiaie/ompa/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/pypi/l/ompa" /></a>
+<a href="https://registry.modelcontextprotocol.io/?q=io.github.jmiaie/ompa"><img alt="MCP Registry" src="https://img.shields.io/badge/MCP%20Registry-listed-blueviolet?logo=modelcontextprotocol&amp;logoColor=white" /></a></p>
 <hr />
-<p>OMPA gives any AI agent persistent memory in one <code>pip install</code>. It combines three layers:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>┌──────────────────────────────────────────────────────┐
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>│  Layer 1: Vault  — human-navigable markdown          │
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>├──────────────────────────────────────────────────────┤
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│  Layer 2: Palace — agent-accessible metadata         │
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>├──────────────────────────────────────────────────────┤
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│  Layer 3: Knowledge Graph — temporal SQLite triples  │
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>└──────────────────────────────────────────────────────┘
+<p>OMPA stores what an agent writes as markdown a person can read, and search returns the note path and the line it is on. LongMemEval-S R@5 <strong>0.970</strong> out of the box (keyword, no ML dependencies); <strong>0.981</strong> with <code>[semantic]</code> (hybrid BM25 + local MiniLM). 470 questions, 0 LLM calls. See <a href="benchmarks/">Benchmarks</a>.</p>
+<h2 id="install-or-upgrade">Install or upgrade<a class="headerlink" href="#install-or-upgrade" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span>ompa<span class="w">     </span><span class="c1"># CLI on PATH; upgrades a previous uv tool install</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>pip<span class="w"> </span>install<span class="w"> </span>-U<span class="w"> </span>ompa<span class="w">                </span><span class="c1"># upgrade in the current Python environment</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>uvx<span class="w"> </span>ompa@latest<span class="w"> </span>--version<span class="w">          </span><span class="c1"># newest CLI with nothing installed</span>
 </code></pre></div>
-<p>Verbatim storage plus local hybrid search (BM25 + embeddings). Measured on the full LongMemEval-S (n=470): R@5 <strong>0.979</strong> for hybrid search and <strong>0.970</strong> for keyword-only search. See <a href="https://github.com/jmiaie/ompa/blob/main/benchmarks/README.md">benchmarks/README.md</a>.</p>
-<h2 id="install">Install<a class="headerlink" href="#install" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip<span class="w"> </span>install<span class="w"> </span>ompa<span class="w">          </span><span class="c1"># Core</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>pip<span class="w"> </span>install<span class="w"> </span>ompa<span class="o">[</span>all<span class="o">]</span><span class="w">     </span><span class="c1"># Core + local semantic search</span>
-</code></pre></div>
+<p><code>@latest</code> makes <code>uvx</code> check PyPI for a newer release. Pin <code>ompa==1.6.1</code> when you need a frozen install. These lines are alternatives. <code>uv tool install</code> isolates the CLI, so add a semantic extra with the same installer (<code>uv tool install --upgrade "ompa[semantic-lite]"</code>), not with a later <code>pip install</code>.</p>
 <h2 id="quick-start">Quick start<a class="headerlink" href="#quick-start" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>ao<span class="w"> </span>init
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>ao<span class="w"> </span>session-start
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>ao<span class="w"> </span>classify<span class="w"> </span><span class="s2">"We decided to use Postgres"</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>ao<span class="w"> </span>search<span class="w"> </span><span class="s2">"database decisions"</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>ao<span class="w"> </span>wrap-up
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip<span class="w"> </span>install<span class="w"> </span>ompa
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>mkdir<span class="w"> </span>my-vault<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>my-vault<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>ompa<span class="w"> </span>init
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>ompa<span class="w"> </span>write-note<span class="w"> </span><span class="s2">"We decided to use Postgres for sessions."</span><span class="w"> </span>--file-path<span class="w"> </span>work/decisions/postgres.md
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>ompa<span class="w"> </span>search<span class="w"> </span><span class="s2">"Postgres sessions"</span>
+</code></pre></div>
+<p><code>ompa</code> is the CLI and <code>ompa-mcp</code> is the MCP server. <code>ao</code> and <code>ao-mcp</code> are the same commands under their older names.</p>
+<p>MCP clients (Claude Code shown):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>claude<span class="w"> </span>mcp<span class="w"> </span>add<span class="w"> </span>ompa<span class="w"> </span>--env<span class="w"> </span><span class="nv">OMPA_VAULT_PATH</span><span class="o">=</span><span class="nv">$HOME</span>/ompa-vault<span class="w"> </span>--<span class="w"> </span>uvx<span class="w"> </span>--from<span class="w"> </span>ompa@latest<span class="w"> </span>ompa-mcp
 </code></pre></div>
 <h2 id="why-ompa-vs-raw-obsidian">Why OMPA (vs raw Obsidian)?<a class="headerlink" href="#why-ompa-vs-raw-obsidian" title="Permanent link">&para;</a></h2>
 <p><strong><a href="why-ompa/">OMPA vs raw Obsidian</a></strong>: what OMPA adds for an agent on top of a markdown vault, and when a plain vault is enough.</p>
@@ -1679,12 +1722,12 @@
 </table>
 <h2 id="whats-next">What's next<a class="headerlink" href="#whats-next" title="Permanent link">&para;</a></h2>
 <ul>
-<li><a href="ompa-vs-locus/">Locus vs OMPA</a> — which library to install</li>
-<li><a href="why-ompa/">OMPA vs raw Obsidian</a>: what OMPA adds for an agent</li>
 <li><a href="quickstart/">Quickstart guide</a> — detailed walkthrough</li>
+<li><a href="quickstart/#install-or-upgrade">Install or upgrade</a></li>
 <li><a href="guides/hooks/">Lifecycle Hooks</a> — wire OMPA into any agent</li>
 <li><a href="guides/mcp/">MCP Server</a> — Claude Desktop / Cursor setup</li>
 <li><a href="api/ompa/">API Reference</a> — full Python API docs</li>
+<li><a href="RELEASING/">Release checklist</a> — keep public descriptions in sync</li>
 </ul>
 
 

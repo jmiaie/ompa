@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Universal AI agent memory layer — vault + palace + temporal knowledge graph">
+        <meta name="description" content="Give your agent a memory it can write and cite">
       
       
         <meta name="author" content="Micap AI">
@@ -432,6 +432,25 @@
         </a>
       </li>
     
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../RELEASING/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Releasing
+
+      </a>
+    </li>
   
 
       
@@ -1649,6 +1668,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../../RELEASING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releasing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../changelog/" class="md-nav__link">
         
   
@@ -1924,14 +1970,14 @@
 <p>Every core tool accepts an optional <code>vault_path</code>, and the tool list advertises <code>"."</code> as its default. That is not what the server does: when a call leaves <code>vault_path</code> out, the server uses <code>OMPA_VAULT_PATH</code>. When a call sends <code>"."</code>, the server reads it as its working directory and refuses it with <code>Invalid vault_path</code>, unless that directory is the configured vault.</p>
 <p>Two things put that default into calls:</p>
 <ul>
-<li><strong>Models copy it.</strong> With the README's command (<code>uvx --from ompa ompa-mcp</code> with <code>OMPA_VAULT_PATH</code> set, started from some other folder), Qwen2.5 3B sent <code>vault_path</code> in 10 of 24 runs, Llama 3.2 3B in 14 of 24 and Qwen2.5 1.5B in 15 of 24. The model had picked the right tool, the server refused the call, and the model then told the user to set <code>OMPA_VAULT_PATH</code>, which was already set. Qwen2.5 7B sent it in 6 of its 8 runs.</li>
+<li><strong>Models copy it.</strong> With the command used for that measurement (<code>uvx --from ompa ompa-mcp</code> with <code>OMPA_VAULT_PATH</code> set, started from some other folder), Qwen2.5 3B sent <code>vault_path</code> in 10 of 24 runs, Llama 3.2 3B in 14 of 24 and Qwen2.5 1.5B in 15 of 24. The model had picked the right tool, the server refused the call, and the model then told the user to set <code>OMPA_VAULT_PATH</code>, which was already set. Qwen2.5 7B sent it in 6 of its 8 runs.</li>
 <li><strong><code>mcpo</code> fills it in.</strong> <code>mcpo</code> 0.0.22 adds schema defaults to every call. With the README's command, all four calls tried were refused with <code>Invalid vault_path</code>.</li>
 </ul>
 <p>Nothing is written or changed by a refused call. The cost is that the model's request fails and its advice to the user is wrong.</p>
 <p><strong>Workaround, tested:</strong> start the server with the vault as its working directory. Then <code>"."</code> is the configured vault and the call goes through. The models send the path just as often; it then points at the right place.</p>
 <p>To check a setup, ask for the vault status. An <code>Invalid vault_path</code> reply means the server's working directory is not the vault.</p>
 <p>The workaround does not help when a model invents some other path. <code>"shared"</code>, <code>"vault"</code> and <code>"/path/to/vault"</code> were each seen; the server refuses them.</p>
-<p>This page describes 1.3.0 as released. <strong>Fixed in 1.3.1:</strong> the core tool list no longer lists <code>vault_path</code>, and no tool advertises <code>"."</code> as its default. The argument is still accepted, and <code>--profile full</code> still lists it. No folder setup is needed with the fix. How each model did with it is in <a href="#after-the-fix-131">After the fix</a>. If <code>uvx</code> already downloaded 1.3.0, run the server once as <code>uvx --from ompa@latest ompa-mcp</code>, or pin a release from 1.3.1 on, such as <code>uvx --from ompa==1.6.0 ompa-mcp</code>; plain <code>uvx --from ompa</code> can keep using the copy it has.</p>
+<p>This page describes 1.3.0 as released. <strong>Fixed in 1.3.1:</strong> the core tool list no longer lists <code>vault_path</code>, and no tool advertises <code>"."</code> as its default. The argument is still accepted, and <code>--profile full</code> still lists it. No folder setup is needed with the fix. How each model did with it is in <a href="#after-the-fix-131">After the fix</a>. If <code>uvx</code> already downloaded 1.3.0, run the server once as <code>uvx --from ompa@latest ompa-mcp</code>, or pin a release from 1.3.1 on, such as <code>uvx --from ompa==1.6.1 ompa-mcp</code>; plain <code>uvx --from ompa</code> can keep using the copy it has.</p>
 <h2 id="after-the-fix-131">After the fix (1.3.1)<a class="headerlink" href="#after-the-fix-131" title="Permanent link">&para;</a></h2>
 <p>The same test was run again on <code>main</code> after the fix, with the README's command and no folder setup, on 2026-12-11 and 12. The method, every transcript and the test builds are in <a href="https://github.com/jmiaie/ompa/blob/main/benchmarks/published/2026-12-12-after-the-fix/README.md"><code>benchmarks/published/2026-12-12-after-the-fix/</code></a>. Passed runs:</p>
 <table>
@@ -1980,7 +2026,7 @@
 </ul>
 <p>The test builds are kept as diffs in the benchmark folder, so the decision can be checked again with other models.</p>
 <h2 id="setup">Setup<a class="headerlink" href="#setup" title="Permanent link">&para;</a></h2>
-<p>You need <a href="https://docs.astral.sh/uv/">uv</a> installed, so that <code>uvx</code> is on the path. Desktop apps do not always see your shell's path; LM Studio's release notes say <code>uvx</code> has to be on the system path. If a server fails to start, try the full path that <code>which uvx</code> prints. Running <code>uvx --from ompa ompa --version</code> once in a terminal downloads OMPA ahead of time, so the first tool call does not wait on it.</p>
+<p>You need <a href="https://docs.astral.sh/uv/">uv</a> installed, so that <code>uvx</code> is on the path. Desktop apps do not always see your shell's path; LM Studio's release notes say <code>uvx</code> has to be on the system path. If a server fails to start, try the full path that <code>which uvx</code> prints. Running <code>uvx --from ompa@latest ompa --version</code> once in a terminal downloads OMPA ahead of time, so the first tool call does not wait on it.</p>
 <p>The vault folder has to exist before the server can start from inside it:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>/path/to/vault
 </code></pre></div>
@@ -2008,14 +2054,14 @@
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">"mcpServers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">"ompa"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">      </span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sh"</span><span class="p">,</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">      </span><span class="nt">"args"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"-c"</span><span class="p">,</span><span class="w"> </span><span class="s2">"cd '/path/to/vault' &amp;&amp; exec uvx --from ompa ompa-mcp"</span><span class="p">],</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">      </span><span class="nt">"args"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"-c"</span><span class="p">,</span><span class="w"> </span><span class="s2">"cd '/path/to/vault' &amp;&amp; exec uvx --from ompa@latest ompa-mcp"</span><span class="p">],</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">      </span><span class="nt">"env"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"OMPA_VAULT_PATH"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/path/to/vault"</span><span class="w"> </span><span class="p">}</span>
 <a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">    </span><span class="p">}</span>
 <a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">  </span><span class="p">}</span>
 <a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">}</span>
 </code></pre></div>
 <p>The <code>cd</code> sets the working directory, because that documentation shows no <code>cwd</code> field. <code>exec</code> replaces the shell with the server, so the front end talks to the server directly. Keep the single quotes if the path has spaces. This command form was tested with a plain MCP client on Linux, not inside LM Studio.</p>
-<p>On Windows, which was not tested, the equivalent is <code>"command": "cmd"</code> with <code>"args": ["/c", "cd /d C:\\path\\to\\vault &amp;&amp; uvx --from ompa ompa-mcp"]</code>.</p>
+<p>On Windows, which was not tested, the equivalent is <code>"command": "cmd"</code> with <code>"args": ["/c", "cd /d C:\\path\\to\\vault &amp;&amp; uvx --from ompa@latest ompa-mcp"]</code>.</p>
 <p>LM Studio's documentation warns that MCP servers can "use excessive amounts of tokens" and "trigger frequent context overflows" with local models. See <a href="#context">Context</a>.</p>
 <h3 id="jan-from-vendor-documentation-not-tested">Jan (from vendor documentation, not tested)<a class="headerlink" href="#jan-from-vendor-documentation-not-tested" title="Permanent link">&para;</a></h3>
 <p>Jan has marked MCP support stable since v0.6.9. Its <a href="https://docs.jan.ai/desktop/integrations/mcp-servers">documentation</a> (read 2026-12-11) says to open <strong>Settings &gt; MCP Servers &gt; + Add MCP Server</strong> and enter:</p>
@@ -2037,7 +2083,7 @@
 </tr>
 <tr>
 <td>Args</td>
-<td>two arguments: <code>-c</code> and <code>cd '/path/to/vault' &amp;&amp; exec uvx --from ompa ompa-mcp</code></td>
+<td>two arguments: <code>-c</code> and <code>cd '/path/to/vault' &amp;&amp; exec uvx --from ompa@latest ompa-mcp</code></td>
 </tr>
 <tr>
 <td>Env</td>
@@ -2047,7 +2093,7 @@
 </table>
 <p>How Jan splits the Args field was not checked. If the server does not start, put the command in a two-line script and use the script as the command, with no arguments:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="ch">#!/bin/sh</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nb">cd</span><span class="w"> </span><span class="s1">'/path/to/vault'</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">exec</span><span class="w"> </span>uvx<span class="w"> </span>--from<span class="w"> </span>ompa<span class="w"> </span>ompa-mcp
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nb">cd</span><span class="w"> </span><span class="s1">'/path/to/vault'</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">exec</span><span class="w"> </span>uvx<span class="w"> </span>--from<span class="w"> </span>ompa@latest<span class="w"> </span>ompa-mcp
 </code></pre></div>
 <p>Jan's documentation also says to enable tool calling in the model's parameters for local models.</p>
 <h3 id="open-webui-through-mcpo-bridge-tested-open-webui-not-tested">Open WebUI through <code>mcpo</code> (bridge tested, Open WebUI not tested)<a class="headerlink" href="#open-webui-through-mcpo-bridge-tested-open-webui-not-tested" title="Permanent link">&para;</a></h3>
@@ -2056,7 +2102,7 @@
 <li>Start the bridge from inside the vault:</li>
 </ol>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nb">cd</span><span class="w"> </span>/path/to/vault
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nv">OMPA_VAULT_PATH</span><span class="o">=</span>/path/to/vault<span class="w"> </span>uvx<span class="w"> </span>mcpo<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span><span class="w"> </span>--<span class="w"> </span>uvx<span class="w"> </span>--from<span class="w"> </span>ompa<span class="w"> </span>ompa-mcp
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nv">OMPA_VAULT_PATH</span><span class="o">=</span>/path/to/vault<span class="w"> </span>uvx<span class="w"> </span>mcpo<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span><span class="w"> </span>--<span class="w"> </span>uvx<span class="w"> </span>--from<span class="w"> </span>ompa@latest<span class="w"> </span>ompa-mcp
 </code></pre></div>
 <ol>
 <li>In Open WebUI, open <strong>Settings &gt; Integrations</strong>. In the <strong>Tools</strong> section, next to <strong>Connectors</strong>, click <strong>+</strong> and choose <strong>OpenAPI</strong>.</li>
@@ -2069,7 +2115,7 @@
 <p>Ollama's documentation gives a default context of 4,096 tokens on machines with less than 24 GiB of VRAM and recommends a much larger one for tools and agents (<code>OLLAMA_CONTEXT_LENGTH</code>). A first request with the OMPA tool list is over 40% of 4,096.</p>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
 <p>These tables come from a test script acting as the MCP client. Each cell shows passed runs out of total runs. A run is one user message with no system prompt, default <code>llama-server</code> sampling (temperature 0.8), context 8,192 and up to 6 model turns. It passes when the model called an accepted tool with arguments the server accepted and, where the task has one, the final reply contains the expected fact or the vault shows the expected change. Tasks and pass rules are in the <a href="https://github.com/jmiaie/ompa/blob/main/benchmarks/published/2026-12-11-local-models/README.md">benchmark folder</a>.</p>
-<p>"README's command" is <code>uvx --from ompa ompa-mcp</code> with <code>OMPA_VAULT_PATH</code> set, started from another folder. "Setup on this page" is the working-directory workaround; the result files call it <code>pinned</code>. The two columns use the same seeds, so they differ only in what the server did with each call.</p>
+<p>"README's command" in these tables is the command used for the measurement (<code>uvx --from ompa ompa-mcp</code> with <code>OMPA_VAULT_PATH</code> set, started from another folder). Current setup uses <code>uvx --from ompa@latest ompa-mcp</code>. "Setup on this page" is the working-directory workaround; the result files call it <code>pinned</code>. The two columns use the same seeds, so they differ only in what the server did with each call.</p>
 <table>
 <thead>
 <tr>

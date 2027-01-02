@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Universal AI agent memory layer — vault + palace + temporal knowledge graph">
+        <meta name="description" content="Give your agent a memory it can write and cite">
       
       
         <meta name="author" content="Micap AI">
@@ -432,6 +432,25 @@
         </a>
       </li>
     
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../RELEASING/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Releasing
+
+      </a>
+    </li>
   
 
       
@@ -1516,6 +1535,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../RELEASING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releasing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../changelog/" class="md-nav__link">
         
   
@@ -1652,19 +1698,23 @@
 <p>The longer walkthrough behind the README quick start: install, vault, a session, the Python API and the opt-in ranking switches with their measured effect. Moved here from the README. Back to the <a href="https://github.com/jmiaie/ompa/blob/main/README.md">README</a>.</p>
 <p>The <a href="https://github.com/jmiaie/ompa/blob/main/README.md#quick-start">quick start</a> writes one note and searches it. The same install, with the CLI and the rest of the Python API:</p>
 <h3 id="1-install">1. Install<a class="headerlink" href="#1-install" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span>ompa<span class="w">          </span><span class="c1"># Core: keyword (BM25) search, no ML dependencies</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"ompa[all]"</span><span class="w">   </span><span class="c1"># Adds local semantic search for hybrid ranking</span>
+<p>Pick one installer. <code>uv tool install</code> isolates the CLI, so a later <code>pip install</code> does not add extras to that <code>ompa</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span>ompa<span class="w">                  </span><span class="c1"># CLI on PATH; keyword search</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span><span class="s2">"ompa[semantic-lite]"</span><span class="w"> </span><span class="c1"># same CLI, hybrid search without PyTorch</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>pip<span class="w"> </span>install<span class="w"> </span>-U<span class="w"> </span>ompa<span class="w">                             </span><span class="c1"># current Python environment; keyword search</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>pip<span class="w"> </span>install<span class="w"> </span>-U<span class="w"> </span><span class="s2">"ompa[all]"</span><span class="w">                      </span><span class="c1"># current Python environment; hybrid search plus tiktoken</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>uvx<span class="w"> </span>ompa@latest<span class="w"> </span>--version<span class="w">                       </span><span class="c1"># newest CLI with nothing installed</span>
 </code></pre></div>
 <h3 id="2-initialize-a-vault">2. Initialize a vault<a class="headerlink" href="#2-initialize-a-vault" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>ao<span class="w"> </span>init<span class="w">              </span><span class="c1"># Create vault structure</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>ao<span class="w"> </span>status<span class="w">            </span><span class="c1"># Verify everything looks good</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>ompa<span class="w"> </span>init<span class="w">              </span><span class="c1"># Create vault structure</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>ompa<span class="w"> </span>status<span class="w">            </span><span class="c1"># Verify everything looks good</span>
 </code></pre></div>
 <h3 id="3-use-in-a-session">3. Use in a session<a class="headerlink" href="#3-use-in-a-session" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>ao<span class="w"> </span>session-start<span class="w">                              </span><span class="c1"># ~2K token context injection</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>ao<span class="w"> </span>classify<span class="w"> </span><span class="s2">"We decided to go with Postgres"</span><span class="w">  </span><span class="c1"># Routes to right folder automatically</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>ao<span class="w"> </span>search<span class="w"> </span><span class="s2">"authentication decisions"</span><span class="w">          </span><span class="c1"># Local hybrid search (keyword-only without ompa[semantic])</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>ao<span class="w"> </span>kg-query<span class="w"> </span>Kai<span class="w">                               </span><span class="c1"># Query the knowledge graph</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>ao<span class="w"> </span>wrap-up<span class="w">                                    </span><span class="c1"># Session summary + save to vault</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>ompa<span class="w"> </span>session-start<span class="w">                              </span><span class="c1"># ~2K token context injection</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>ompa<span class="w"> </span>classify<span class="w"> </span><span class="s2">"We decided to go with Postgres"</span><span class="w">  </span><span class="c1"># Routes to right folder automatically</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>ompa<span class="w"> </span>search<span class="w"> </span><span class="s2">"authentication decisions"</span><span class="w">          </span><span class="c1"># Local hybrid search (keyword-only without ompa[semantic])</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>ompa<span class="w"> </span>kg-query<span class="w"> </span>Kai<span class="w">                               </span><span class="c1"># Query the knowledge graph</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>ompa<span class="w"> </span>wrap-up<span class="w">                                    </span><span class="c1"># Session summary + save to vault</span>
 </code></pre></div>
 <h3 id="4-python-api">4. Python API<a class="headerlink" href="#4-python-api" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">ompa</span><span class="w"> </span><span class="kn">import</span> <span class="n">Ompa</span>

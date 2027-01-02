@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Universal AI agent memory layer — vault + palace + temporal knowledge graph">
+        <meta name="description" content="Give your agent a memory it can write and cite">
       
       
         <meta name="author" content="Micap AI">
@@ -432,6 +432,25 @@
         </a>
       </li>
     
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../RELEASING/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Releasing
+
+      </a>
+    </li>
   
 
       
@@ -1516,6 +1535,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../RELEASING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Releasing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../changelog/" class="md-nav__link">
         
   
@@ -1698,10 +1744,10 @@
 <li><strong>Vault</strong>: brain / work / org / perf layout. Every significant event is markdown a person can read and audit.</li>
 <li><strong>Palace</strong>: wings, rooms and drawers, with tunnels across wings. A structure over the vault that an agent can navigate.</li>
 <li><strong>Knowledge graph</strong>: subject, predicate, object triples with validity windows, so you can ask what was true at a point in time.</li>
-<li><strong>28 MCP tools (8 listed by default) and a CLI (<code>ompa</code>)</strong>: works with Claude Desktop, Cursor, Windsurf or any MCP host.</li>
+<li><strong>28 MCP tools (9 listed by default) and a CLI (<code>ompa</code>)</strong>: works with Claude Desktop, Cursor, Windsurf or any MCP host.</li>
 <li><strong>Dual-vault isolation</strong>: a shared team vault and personal notes, kept apart.</li>
 </ul>
-<p>Benchmark: on the full LongMemEval-S (n=470), OMPA's own measured R@5 is <strong>0.979</strong> with hybrid search and <strong>0.970</strong> with keyword-only search. These are retrieval metrics, not answer accuracy. Storage is verbatim, and local search has no per-query API cost. See <a href="https://github.com/jmiaie/ompa/blob/main/benchmarks/README.md">benchmarks/README.md</a>.</p>
+<p>Benchmark: on the full LongMemEval-S (n=470), R@5 is <strong>0.970</strong> out of the box (keyword, no ML dependencies) and <strong>0.981</strong> with <code>[semantic]</code> (hybrid BM25 + local MiniLM). These are retrieval metrics, not answer accuracy. Storage is verbatim, and local search has no per-query API cost. See <a href="../benchmarks/">docs/benchmarks.md</a> and <a href="https://github.com/jmiaie/ompa/blob/main/benchmarks/README.md">benchmarks/README.md</a>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip<span class="w"> </span>install<span class="w"> </span>ompa
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>ompa<span class="w"> </span>init<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>ompa<span class="w"> </span>session-start
 </code></pre></div>
