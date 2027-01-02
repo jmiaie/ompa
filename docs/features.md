@@ -78,7 +78,7 @@ legal hold, right-to-erasure with proof of deletion, and per-vault ACLs.
 Stdlib-only (`pip install ompa[audit]` adds Ed25519). Off by default.
 
 ```python
-ompa = Ompa(vault_path="./vault", audit=True, principal="agent-7")
+ao = Ompa(vault_path="./vault", audit=True, principal="agent-7")
 ao.search("Orion budget")[0].citation
 ao.audit_verify()["ok"]
 ```
@@ -98,7 +98,7 @@ config = DualVaultConfig(
     personal_vault="./private-vault",
     mode=IsolationMode.AUTO,
 )
-ompa = Ompa(config=config)
+ao = Ompa(config=config)
 ```
 
 ## CLI Reference

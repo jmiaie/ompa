@@ -14,14 +14,14 @@ Dual-vault mode separates **shared** (team/org) content from **personal** (priva
 from ompa import Ompa, DualVaultConfig, IsolationMode
 
 # Auto mode — content is classified automatically
-ompa = Ompa(
+ao = Ompa(
     shared_vault_path="./team-vault",
     personal_vault_path="~/.ompa-personal",
     isolation_mode="auto",
 )
 
 # Strict mode — explicit routing required
-ompa = Ompa(
+ao = Ompa(
     shared_vault_path="./team-vault",
     personal_vault_path="~/.ompa-personal",
     isolation_mode="strict",
@@ -38,7 +38,7 @@ config = DualVaultConfig(
     personal_path="~/.ompa-personal",
     isolation_mode=IsolationMode.AUTO,
 )
-ompa = Ompa(config=config)
+ao = Ompa(config=config)
 ```
 
 ## Isolation modes
@@ -130,7 +130,7 @@ ompa import-note work/decisions/postgres.md \
 ## Migrating from single vault
 
 ```python
-ompa = Ompa("./my-existing-vault")
+ao = Ompa("./my-existing-vault")
 result = ao.migrate_to_dual_vault(
     shared_path="./team-vault",
     personal_path="~/.ompa-personal",

@@ -21,7 +21,7 @@ needs the optional `cryptography` package: `pip install ompa[audit]`.
 ```python
 from ompa import Ompa
 
-ompa = Ompa(vault_path="./vault", audit=True, principal="agent-7")   # audit on
+ao = Ompa(vault_path="./vault", audit=True, principal="agent-7")   # audit on
 ao.write("Kai owns the Orion budget. [[Kai]]", file_path="work/orion.md")
 ao.kg_add("Kai", "works_on", "Orion")
 

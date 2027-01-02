@@ -265,6 +265,15 @@ def test_docs_home_and_quickstart_use_current_commands_and_numbers():
         assert needle in (ROOT / "README.md").read_text(encoding="utf-8"), needle
         assert needle in index, needle
         assert needle in quickstart, needle
+    for rel in (
+        "docs/setup.md",
+        "docs/features.md",
+        "docs/AUDIT.md",
+        "docs/guides/dual-vault.md",
+    ):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "ompa = Ompa(" not in text, rel
+        assert "ao = Ompa(" in text, rel
     releasing = (ROOT / "docs" / "RELEASING.md").read_text(encoding="utf-8")
     for needle in (
         "server.json",

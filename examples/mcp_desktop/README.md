@@ -103,7 +103,24 @@ pip install -U "ompa[semantic-lite]"
 
 ## Dual-vault with MCP
 
-List both vaults in `OMPA_VAULT_ROOTS`. See the [dual-vault guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/dual-vault.md).
+`OMPA_VAULT_ROOTS` only authorizes extra directories. Dual-vault mode starts when a tool call supplies both `shared_vault_path` and `personal_vault_path`. Start the server with `--profile full` so `ao_export` and `ao_import` are listed, and include both vaults in `OMPA_VAULT_ROOTS`:
+
+```json
+{
+  "mcpServers": {
+    "ompa": {
+      "command": "uvx",
+      "args": ["--from", "ompa@latest", "ompa-mcp", "--profile", "full"],
+      "env": {
+        "OMPA_VAULT_PATH": "/path/to/personal-vault",
+        "OMPA_VAULT_ROOTS": "/path/to/shared-vault:/path/to/personal-vault"
+      }
+    }
+  }
+}
+```
+
+Then a write or search that should use both vaults passes those two paths, for example `ao_write` with `"shared_vault_path": "/path/to/shared-vault"` and `"personal_vault_path": "/path/to/personal-vault"`. See the [dual-vault guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/dual-vault.md) and [which directories the server will open](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md#which-directories-the-server-will-open).
 
 ## Verifying the connection
 

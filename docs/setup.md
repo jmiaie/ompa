@@ -35,7 +35,7 @@ ompa wrap-up                                    # Session summary + save to vaul
 ```python
 from ompa import Ompa
 
-ompa = Ompa(vault_path="./workspace")
+ao = Ompa(vault_path="./workspace")
 
 # Lifecycle
 context = ao.session_start().output       # ~2K-token context string (HookResult.output)
@@ -61,7 +61,7 @@ ao.palace.create_tunnel("Kai", "Orion", "auth-migration")
 ```python
 ao.write(content=transcript, file_path="work/chats/2023-05-20.md", date="2023-05-20")  # when it happened (default: today)
 ao.search("what did I buy two weeks ago?", temporal=True, reference_date="2023-05-30")
-ompa = Ompa(vault_path="./workspace", temporal_ranking=True)    # or make it the default
+ao = Ompa(vault_path="./workspace", temporal_ranking=True)    # or make it the default
 ```
 
 Point-in-time phrases ("3 weeks ago", "last Tuesday", "yesterday", "last weekend", "last week", "last month") are resolved against `reference_date` (default: today). Notes whose frontmatter `date` falls in that window are boosted by reciprocal rank fusion. Duration ranges ("past few months") and windows wider than 45 days are ignored. Undated notes are never boosted, and there is no general recency boost. A query without such a phrase returns exactly the normal ranking.
@@ -71,7 +71,7 @@ Point-in-time phrases ("3 weeks ago", "last Tuesday", "yesterday", "last weekend
 ### 6. Time-aware query expansion and contextual indexing (opt-in, off by default)
 
 ```python
-ompa = Ompa(vault_path="./workspace", contextual_index=True)  # prepend source, title, date before BM25
+ao = Ompa(vault_path="./workspace", contextual_index=True)  # prepend source, title, date before BM25
 ao.search("appointments in March", time_expand=True, reference_date="2023-05-30")
 ao.retrieve("appointments in March", limit=3, max_chars=1500)  # search, then read a bounded slice
 ao.kg_add("Kai", "lives_in", "Berlin", valid_from="2026-02-01", supersede=True)  # close the previous city
