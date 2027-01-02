@@ -265,6 +265,11 @@ def test_docs_home_and_quickstart_use_current_commands_and_numbers():
         assert needle in (ROOT / "README.md").read_text(encoding="utf-8"), needle
         assert needle in index, needle
         assert needle in quickstart, needle
+    setup = (ROOT / "docs" / "setup.md").read_text(encoding="utf-8")
+    for text in (quickstart, setup, (ROOT / "README.md").read_text(encoding="utf-8")):
+        assert 'uv tool install --upgrade "ompa[semantic-lite]"' in text
+    assert 'pip install -U "ompa[semantic]"' in quickstart
+    assert "isolates" in index
     for rel in (
         "docs/setup.md",
         "docs/features.md",
@@ -288,5 +293,10 @@ def test_docs_home_and_quickstart_use_current_commands_and_numbers():
         "Locus",
         "uv tool install --upgrade ompa",
         "tests/test_distribution.py",
+        "Publish to PyPI",
+        "pypi",
+        "trusted publishing",
     ):
         assert needle in releasing, needle
+    assert "this repository cannot do them" not in releasing
+    assert "Publish the package" not in releasing

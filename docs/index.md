@@ -21,7 +21,7 @@ pip install -U ompa                # upgrade in the current Python environment
 uvx ompa@latest --version          # newest CLI with nothing installed
 ```
 
-`@latest` makes `uvx` check PyPI for a newer release. Pin `ompa==1.6.0` when you need a frozen install.
+`@latest` makes `uvx` check PyPI for a newer release. Pin `ompa==1.6.0` when you need a frozen install. These lines are alternatives. `uv tool install` isolates the CLI, so add a semantic extra with the same installer (`uv tool install --upgrade "ompa[semantic-lite]"`), not with a later `pip install`.
 
 ## Quick start
 

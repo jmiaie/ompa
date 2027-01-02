@@ -12,14 +12,17 @@ Run `pytest tests/test_distribution.py` before tagging. That file fails if the v
 4. **Docs site source.** Update `docs/index.md`, `docs/quickstart.md`, `docs/setup.md`, `docs/features.md`, `docs/api/cli.md`, `docs/guides/mcp.md` and any other page that still shows old commands, tool counts or benchmark leads. Historical release notes and published benchmark reports stay as written.
 5. **CHANGELOG.md.** Move `[Unreleased]` notes under the new version and date. Add `docs/releases/vX.Y.Z.md`.
 6. **Hugging Face demo Space source.** Raise the pin in `space/requirements.txt` to the new version. Keep `space/README.md` and `space/app.py` on the released install lines (`uvx ompa@latest demo`).
-7. **Install docs.** Re-check the Install or upgrade commands against PyPI after the new version is published, then keep them in the README and on the docs site.
+7. **Install docs.** Re-check the Install or upgrade commands against PyPI after the new version is published, then keep them in the README and on the docs site. Keep extras on the same installer as the CLI: `uv tool install` isolates `ompa`, so a later `pip install` does not add semantic packages to that executable.
 8. **Drift check.** `pytest tests/test_distribution.py` must pass.
 
-## After the tag (owner actions; this repository cannot do them)
+## After the tag
 
-9. **PyPI.** Publish the package. The PyPI summary is `pyproject.toml` `description`; it changes only when a new version is uploaded.
-10. **MCP Registry.** Republish with `mcp-publisher` (`mcp-publisher login github` as the owner, then `mcp-publisher publish`) so `io.github.jmiaie/ompa` lists the new `server.json`.
-11. **Docs site.** GitHub Pages at https://jmiaie.github.io/ompa/ updates when the Deploy Docs workflow runs on `main`. Confirm the live home page shows the current tagline, `ompa` commands and README benchmark numbers.
+9. **PyPI.** Pushing a `v*` tag starts `.github/workflows/ci.yml`. After the required checks, the **Publish to PyPI** job uploads the package with trusted publishing. That job uses the `pypi` environment, which waits for owner approval: monitor the workflow and approve the deployment. Do not upload a second copy by hand. The PyPI summary is `pyproject.toml` `description`; it changes only when a new version is uploaded.
+10. **Docs site.** GitHub Pages at https://jmiaie.github.io/ompa/ updates when the Deploy Docs workflow runs on `main`. Confirm the live home page shows the current tagline, `ompa` commands and README benchmark numbers.
+
+## After the tag (owner actions outside this repository)
+
+11. **MCP Registry.** Republish with `mcp-publisher` (`mcp-publisher login github` as the owner, then `mcp-publisher publish`) so `io.github.jmiaie/ompa` lists the new `server.json`.
 12. **Hugging Face Space.** Upload `space/README.md`, `space/app.py` and `space/requirements.txt` to https://huggingface.co/spaces/jmiaie/ompa-demo after the pin is on PyPI. See `space/DEPLOY.md`.
 13. **GitHub repository About.** Update the description if it no longer matches the README.
 14. **Companion Locus repo.** Check cross-links in https://github.com/jmiaie/locus (`README.md`, `docs/locus-vs-ompa.md`) so they still name the current OMPA commands, docs URL and LongMemEval-S numbers.

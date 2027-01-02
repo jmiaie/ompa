@@ -4,11 +4,26 @@ This guide walks you from zero to a running OMPA vault in under 5 minutes.
 
 ## Install or upgrade
 
+Pick one installer. `uv tool install` keeps the CLI in its own environment, so a later `pip install` does not add packages to that `ompa`. Install extras with the same installer.
+
+CLI on PATH:
+
 ```bash
-uv tool install --upgrade ompa     # CLI on PATH; upgrades a previous uv tool install
-pip install -U ompa                # Core: keyword (BM25) search, no ML dependencies
-uvx ompa@latest --version          # newest CLI with nothing installed
-pip install -U "ompa[all]"         # Adds local semantic search (sentence-transformers)
+uv tool install --upgrade ompa                  # keyword search; upgrades a previous uv tool install
+uv tool install --upgrade "ompa[semantic-lite]" # hybrid search without PyTorch
+```
+
+Current Python environment, including the Python API examples below:
+
+```bash
+pip install -U ompa                # keyword search, no ML dependencies
+pip install -U "ompa[all]"         # hybrid search (sentence-transformers) plus tiktoken
+```
+
+Newest CLI with nothing installed:
+
+```bash
+uvx ompa@latest --version
 ```
 
 Requires Python 3.10+. `@latest` makes `uvx` check PyPI for a newer release. Pin `ompa==1.6.0` when you need a frozen install.
@@ -110,9 +125,12 @@ See the [MCP Server guide](guides/mcp.md) for full setup instructions.
 Semantic search is optional and uses local embeddings — no OpenAI/Anthropic API calls.
 
 ```bash
-pip install -U "ompa[semantic]"   # or ompa[semantic-lite] without PyTorch
-ompa rebuild-index                # Build the index from your vault
-ompa search "your query"          # hybrid ranking when a semantic extra is installed
+# Same installer as the CLI:
+uv tool install --upgrade "ompa[semantic]"   # or "ompa[semantic-lite]" without PyTorch
+# or, in the current Python environment:
+pip install -U "ompa[semantic]"              # or "ompa[semantic-lite]"
+ompa rebuild-index                           # Build the index from your vault
+ompa search "your query"                     # hybrid ranking when a semantic extra is installed
 ```
 
 ## Next steps

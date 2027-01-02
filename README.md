@@ -78,7 +78,7 @@ That prints the note path, `keyword`, and `line 7`. Without the semantic extra, 
 
 `ompa` is the CLI and `ompa-mcp` is the MCP server. Both names arrived in release 1.3.0. On 1.2.1 and earlier the same commands are `ao` and `ao-mcp`, which keep working. From 1.3.0, every one of these commands accepts `--version`.
 
-Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`. For the same model without PyTorch (203 MB installed instead of 5.6 GB), install `"ompa[semantic-lite]"`; it is used when `sentence-transformers` is not installed (pass `semantic_backend="lite"` or set `OMPA_SEMANTIC_BACKEND=lite` to choose it when both are); see [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md).
+Optional hybrid search (local embeddings, still no API): `pip install "ompa[semantic]"`. `pip install "ompa[all]"` installs that extra plus `tiktoken`. For the same model without PyTorch (203 MB installed instead of 5.6 GB), install `"ompa[semantic-lite]"`; it is used when `sentence-transformers` is not installed (pass `semantic_backend="lite"` or set `OMPA_SEMANTIC_BACKEND=lite` to choose it when both are); see [Semantic search without PyTorch](https://github.com/jmiaie/ompa/blob/main/docs/guides/semantic-lite.md). If the CLI came from `uv tool install`, add the extra with that same installer (`uv tool install --upgrade "ompa[semantic-lite]"`); a `pip install` goes into the current Python environment and does not change the uv-installed `ompa`.
 
 On the full LongMemEval-S set (470 questions) this default install measures **R@5 0.970** out of the box (keyword, no ML dependencies), and **R@5 0.981** with `[semantic]` (hybrid BM25 + local MiniLM). `[semantic-lite]`, the same model without PyTorch, measures R@5 0.9787 in OMPA's own harness. Every mode makes **0 LLM calls**. Method and caveats: [Benchmarks](#benchmarks).
 
@@ -94,7 +94,7 @@ pip install -U ompa                # upgrade in the current Python environment
 uvx ompa@latest --version          # run the newest CLI with nothing installed
 ```
 
-`uv tool install --upgrade ompa`, `pip install -U ompa` and `uvx ompa@latest` were checked against PyPI for this tree (they resolve to 1.6.0). `@latest` makes `uvx` check for a newer release. Pin `ompa==1.6.0` when a frozen install matters more than picking up the next release.
+`uv tool install --upgrade ompa`, `pip install -U ompa` and `uvx ompa@latest` were checked against PyPI for this tree (they resolve to 1.6.0). `@latest` makes `uvx` check for a newer release. Pin `ompa==1.6.0` when a frozen install matters more than picking up the next release. These three lines are alternatives: extras belong on the same installer as the CLI (`uv tool install --upgrade "ompa[semantic-lite]"`, `pip install -U "ompa[semantic]"`, or `uvx --from "ompa[semantic-lite]@latest" ompa`).
 
 ## Install
 

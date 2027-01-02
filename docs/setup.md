@@ -6,11 +6,14 @@ The [quick start](https://github.com/jmiaie/ompa/blob/main/README.md#quick-start
 
 ### 1. Install
 
+Pick one installer. `uv tool install` isolates the CLI, so a later `pip install` does not add extras to that `ompa`.
+
 ```bash
-uv tool install --upgrade ompa     # CLI on PATH; upgrades a previous uv tool install
-pip install -U ompa                # Core: keyword (BM25) search, no ML dependencies
-uvx ompa@latest --version          # newest CLI with nothing installed
-pip install -U "ompa[all]"         # Adds local semantic search for hybrid ranking
+uv tool install --upgrade ompa                  # CLI on PATH; keyword search
+uv tool install --upgrade "ompa[semantic-lite]" # same CLI, hybrid search without PyTorch
+pip install -U ompa                             # current Python environment; keyword search
+pip install -U "ompa[all]"                      # current Python environment; hybrid search plus tiktoken
+uvx ompa@latest --version                       # newest CLI with nothing installed
 ```
 
 ### 2. Initialize a vault
