@@ -1,7 +1,7 @@
 [project]
 name = "ompa"
 version = "1.6.0"
-description = "Universal AI agent memory layer — vault + palace + temporal knowledge graph"
+description = "Give your agent a memory it can write and cite"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"

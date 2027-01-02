@@ -18,7 +18,7 @@ print(c.routing_hints)    # ["Contains explicit decision language", ...]
 Or via CLI:
 
 ```bash
-ao classify "We decided to use Postgres"
+ompa classify "We decided to use Postgres"
 # Type:       DECISION
 # Confidence: 92%
 # Action:     File in work/decisions/

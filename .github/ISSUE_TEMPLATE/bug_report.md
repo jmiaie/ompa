@@ -26,7 +26,7 @@ What actually happened, including any error messages or tracebacks.
 - OMPA version: (run `pip show ompa`)
 - Python version: (run `python --version`)
 - OS: 
-- Install type: `pip install ompa` / `pip install ompa[all]` / source
+- Install type: `pip install ompa` / `pip install -U ompa` / `uv tool install ompa` / `pip install ompa[all]` / source
 
 **Additional context**
 Any other context, logs, or screenshots.

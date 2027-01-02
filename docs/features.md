@@ -21,7 +21,7 @@ Auto-classified and routed to the right vault folder:
 `DECISION` · `INCIDENT` · `WIN` · `LOSS` · `BLOCKER` · `QUESTION` · `SUGGESTION` · `REVIEW` · `BUG` · `FEATURE` · `LEARN` · `RETROSPECTIVE` · `ALERT` · `STATUS` · `CHORE`
 
 ```bash
-ao classify "We decided to go with Postgres over MySQL"
+ompa classify "We decided to go with Postgres over MySQL"
 # → MessageType.DECISION → vault/work/decisions/2026-05-07-postgres.md
 ```
 
@@ -30,9 +30,9 @@ ao classify "We decided to go with Postgres over MySQL"
 Plug directly into **Claude Desktop, Cursor, or Windsurf** with one command:
 
 ```bash
-claude mcp add ompa -- python -m ompa.mcp_server
-# or pin the vault with the installed console script
-claude mcp add ompa -e OMPA_VAULT_PATH=/path/to/vault -- ao-mcp
+claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa@latest ompa-mcp
+# or, after pip install ompa / uv tool install ompa:
+claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- ompa-mcp
 ```
 
 | Tool | Description |
@@ -104,30 +104,30 @@ ao = Ompa(config=config)
 ## CLI Reference
 
 ```
-ao init              Initialize a new vault
-ao status            Health check and stats
-ao session-start     Inject memory context (use at session start)
-ao classify <msg>    Classify and route a message
-ao search <query>    Hybrid search (BM25 + semantic)
-ao orphans           Detect orphaned notes
-ao wrap-up           Session summary and save
-ao wings             List palace wings
-ao rooms <wing>      List rooms in a wing
-ao tunnel            Create/traverse cross-wing tunnel
-ao kg-query <entity> Query knowledge graph
-ao kg-timeline <e>   Entity timeline
-ao kg-view [entity]  See the graph as a picture, in your browser
-ao kg-stats          Knowledge graph statistics
-ao validate          Validate vault structure
-ao rebuild-index     Rebuild the search indexes
-ao audit …           enable | verify | head | log | export | verify-bundle | keygen | as-of
-ao forget <subject>  Right-to-erasure with a tombstone in the audit chain
-ao delete <path>     Move a note to the trash
-ao restore <id>      Put a deleted note back
-ao trash …           (list) | empty               (deleted notes)
-ao retention …       add | list | apply | remove   (TTL rules)
-ao hold …            add | release                 (legal hold)
-ao acl …             init | show                   (vault access control)
+ompa init              Initialize a new vault
+ompa status            Health check and stats
+ompa session-start     Inject memory context (use at session start)
+ompa classify <msg>    Classify and route a message
+ompa search <query>    Hybrid search (BM25 + semantic)
+ompa orphans           Detect orphaned notes
+ompa wrap-up           Session summary and save
+ompa wings             List palace wings
+ompa rooms <wing>      List rooms in a wing
+ompa tunnel            Create/traverse cross-wing tunnel
+ompa kg-query <entity> Query knowledge graph
+ompa kg-timeline <e>   Entity timeline
+ompa kg-view [entity]  See the graph as a picture, in your browser
+ompa kg-stats          Knowledge graph statistics
+ompa validate          Validate vault structure
+ompa rebuild-index     Rebuild the search indexes
+ompa audit …           enable | verify | head | log | export | verify-bundle | keygen | as-of
+ompa forget <subject>  Right-to-erasure with a tombstone in the audit chain
+ompa delete <path>     Move a note to the trash
+ompa restore <id>      Put a deleted note back
+ompa trash …           (list) | empty               (deleted notes)
+ompa retention …       add | list | apply | remove   (TTL rules)
+ompa hold …            add | release                 (legal hold)
+ompa acl …             init | show                   (vault access control)
 ```
 
 ## Framework Compatibility

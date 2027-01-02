@@ -6,26 +6,31 @@ The [quick start](https://github.com/jmiaie/ompa/blob/main/README.md#quick-start
 
 ### 1. Install
 
+Pick one installer. `uv tool install` isolates the CLI, so a later `pip install` does not add extras to that `ompa`.
+
 ```bash
-pip install ompa          # Core: keyword (BM25) search, no ML dependencies
-pip install "ompa[all]"   # Adds local semantic search for hybrid ranking
+uv tool install --upgrade ompa                  # CLI on PATH; keyword search
+uv tool install --upgrade "ompa[semantic-lite]" # same CLI, hybrid search without PyTorch
+pip install -U ompa                             # current Python environment; keyword search
+pip install -U "ompa[all]"                      # current Python environment; hybrid search plus tiktoken
+uvx ompa@latest --version                       # newest CLI with nothing installed
 ```
 
 ### 2. Initialize a vault
 
 ```bash
-ao init              # Create vault structure
-ao status            # Verify everything looks good
+ompa init              # Create vault structure
+ompa status            # Verify everything looks good
 ```
 
 ### 3. Use in a session
 
 ```bash
-ao session-start                              # ~2K token context injection
-ao classify "We decided to go with Postgres"  # Routes to right folder automatically
-ao search "authentication decisions"          # Local hybrid search (keyword-only without ompa[semantic])
-ao kg-query Kai                               # Query the knowledge graph
-ao wrap-up                                    # Session summary + save to vault
+ompa session-start                              # ~2K token context injection
+ompa classify "We decided to go with Postgres"  # Routes to right folder automatically
+ompa search "authentication decisions"          # Local hybrid search (keyword-only without ompa[semantic])
+ompa kg-query Kai                               # Query the knowledge graph
+ompa wrap-up                                    # Session summary + save to vault
 ```
 
 ### 4. Python API

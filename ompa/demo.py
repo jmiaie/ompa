@@ -620,7 +620,7 @@ def run_cli(target: str | Path = DEFAULT_DIR, reset: bool = False, out=None) -> 
     say("Give this vault to your agent over MCP (Claude Code shown):")
     say(
         f"   $ claude mcp add ompa-demo --env OMPA_VAULT_PATH={_q(folder.resolve())} "
-        "-- uvx --from ompa ompa-mcp"
+        "-- uvx --from ompa@latest ompa-mcp"
     )
     say('   Then tell it: "Remember that Dana wants pricing changes in writing first."')
     say(

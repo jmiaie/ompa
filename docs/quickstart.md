@@ -2,21 +2,38 @@
 
 This guide walks you from zero to a running OMPA vault in under 5 minutes.
 
-## Install
+## Install or upgrade
+
+Pick one installer. `uv tool install` keeps the CLI in its own environment, so a later `pip install` does not add packages to that `ompa`. Install extras with the same installer.
+
+CLI on PATH:
 
 ```bash
-pip install ompa          # Core only (vault + palace + KG + CLI + MCP)
-pip install ompa[all]     # Adds local semantic search (sentence-transformers)
+uv tool install --upgrade ompa                  # keyword search; upgrades a previous uv tool install
+uv tool install --upgrade "ompa[semantic-lite]" # hybrid search without PyTorch
 ```
 
-Requires Python 3.10+.
+Current Python environment, including the Python API examples below:
+
+```bash
+pip install -U ompa                # keyword search, no ML dependencies
+pip install -U "ompa[all]"         # hybrid search (sentence-transformers) plus tiktoken
+```
+
+Newest CLI with nothing installed:
+
+```bash
+uvx ompa@latest --version
+```
+
+Requires Python 3.10+. `@latest` makes `uvx` check PyPI for a newer release. Pin `ompa==1.6.0` when you need a frozen install.
 
 ## Initialize a vault
 
 Navigate to your project directory and run:
 
 ```bash
-ao init
+ompa init
 ```
 
 This creates the vault structure:
@@ -33,8 +50,8 @@ This creates the vault structure:
 Verify with:
 
 ```bash
-ao status
-ao doctor      # Full health check
+ompa status
+ompa doctor      # Full health check
 ```
 
 ## Use in a session
@@ -43,21 +60,23 @@ ao doctor      # Full health check
 
 ```bash
 # At session start — inject ~2K tokens of context
-ao session-start
+ompa session-start
 
 # Route a message to the right vault folder
-ao classify "We decided to go with Postgres over MySQL"
+ompa classify "We decided to go with Postgres over MySQL"
 # → MessageType.DECISION → work/decisions/...
 
-# Semantic search (zero API cost)
-ao search "database decisions"
+# Search (keyword-only without a semantic extra)
+ompa search "database decisions"
 
 # Query the knowledge graph
-ao kg-query "Postgres"
+ompa kg-query "Postgres"
 
 # End of session
-ao wrap-up
+ompa wrap-up
 ```
+
+`ao` is the same CLI under its older name.
 
 ### Python API
 
@@ -76,7 +95,7 @@ ao.handle_message("We're switching to Postgres for the main DB")
 # After a tool call
 ao.post_tool("write", {"file_path": "work/decisions/postgres.md"})
 
-# Semantic search
+# Search
 results = ao.search("authentication decisions")
 for r in results:
     print(f"{r.score:.2f}  {r.path}")
@@ -94,21 +113,24 @@ ao.stop()
 Add OMPA as an MCP server so Claude can access your vault directly:
 
 ```bash
-claude mcp add ompa -- python -m ompa.mcp_server
+claude mcp add ompa --env OMPA_VAULT_PATH=/path/to/vault -- uvx --from ompa@latest ompa-mcp
 ```
 
-Then restart Claude Desktop. The server exposes 28 tools, including `ao_session_start`, `ao_search`, `ao_retrieve`, and `ao_classify`. By default it lists the 9 tools of the `core` profile; add `--profile full` for all of them (see [Tool profiles](guides/mcp.md#tool-profiles)).
+Then restart the client. The server exposes 28 tools, including `ao_session_start`, `ao_search`, `ao_retrieve`, and `ao_classify`. By default it lists the 9 tools of the `core` profile; add `--profile full` for all of them (see [Tool profiles](guides/mcp.md#tool-profiles)).
 
 See the [MCP Server guide](guides/mcp.md) for full setup instructions.
 
 ## Semantic search
 
-Semantic search is optional and uses `sentence-transformers` locally — no OpenAI/Anthropic API calls.
+Semantic search is optional and uses local embeddings — no OpenAI/Anthropic API calls.
 
 ```bash
-pip install ompa[all]       # Install with semantic support
-ao rebuild-index            # Build the index from your vault
-ao search "your query"      # Now uses semantic similarity
+# Same installer as the CLI:
+uv tool install --upgrade "ompa[semantic]"   # or "ompa[semantic-lite]" without PyTorch
+# or, in the current Python environment:
+pip install -U "ompa[semantic]"              # or "ompa[semantic-lite]"
+ompa rebuild-index                           # Build the index from your vault
+ompa search "your query"                     # hybrid ranking when a semantic extra is installed
 ```
 
 ## Next steps

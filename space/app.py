@@ -1291,7 +1291,7 @@ a minute while it wakes. A restart deletes every sandbox.
 
 ```bash
 uvx ompa@latest demo                                           # the same four examples in your terminal
-claude mcp add ompa --env OMPA_VAULT_PATH=$HOME/ompa-vault -- uvx --from ompa ompa-mcp   # give it to an agent
+claude mcp add ompa --env OMPA_VAULT_PATH=$HOME/ompa-vault -- uvx --from ompa@latest ompa-mcp   # give it to an agent
 ```
 
 Source for this page: [`space/app.py`](https://github.com/jmiaie/ompa/blob/main/space/app.py). MIT licensed.

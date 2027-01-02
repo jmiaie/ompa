@@ -101,28 +101,28 @@ result = ao.import_to_personal(
 
 ```bash
 # Init dual-vault
-ao init --shared-vault ./team-vault --personal-vault ~/.ompa-personal
+ompa init --shared-vault ./team-vault --personal-vault ~/.ompa-personal
 
 # Search
-ao search "postgres" --vault shared
-ao search "drafts" --vault personal
+ompa search "postgres" --vault shared
+ompa search "drafts" --vault personal
 
 # Sync both vaults
-ao sync --shared-vault ./team-vault --personal-vault ~/.ompa-personal
+ompa sync --shared-vault ./team-vault --personal-vault ~/.ompa-personal
 
 # Export to shared (preview first)
-ao export work/decisions/postgres.md \
+ompa export work/decisions/postgres.md \
   --shared-vault ./team-vault \
   --personal-vault ~/.ompa-personal
 
 # Export with confirmation
-ao export work/decisions/postgres.md \
+ompa export work/decisions/postgres.md \
   --shared-vault ./team-vault \
   --personal-vault ~/.ompa-personal \
   --confirm
 
 # Import from shared
-ao import-note work/decisions/postgres.md \
+ompa import-note work/decisions/postgres.md \
   --shared-vault ./team-vault \
   --personal-vault ~/.ompa-personal
 ```
@@ -140,7 +140,7 @@ print(f"Shared: {result['shared_notes']} | Personal: {result['personal_notes']}"
 ```
 
 ```bash
-ao migrate \
+ompa migrate \
   --shared-path ./team-vault \
   --personal-path ~/.ompa-personal \
   --rules auto

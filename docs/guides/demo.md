@@ -113,7 +113,7 @@ What to notice: mentions are replaced with `[REDACTED]`, search no longer finds 
 2. Write a memory of your own and search for it: `ompa write-note "We chose weekly releases on Tuesdays." --file-path work/decisions/release-day.md --vault-path ompa-demo`
 3. Look at the latest entries of the audit log: `ompa audit log --last 8 --vault-path ompa-demo`. The `note.write` and `forget` rows are the ones to read.
 4. Open a note in `ompa-demo/work/` in any editor, change a word, and run `ompa audit verify --vault-path ompa-demo` to see it reported.
-5. Give the vault to your agent over MCP. Claude Code: `claude mcp add ompa-demo --env OMPA_VAULT_PATH=/absolute/path/to/ompa-demo -- uvx --from ompa ompa-mcp`. Tell it "Remember that Dana wants pricing changes in writing first." In a new session ask "What does Dana want before a pricing meeting, and where is that written?"
+5. Give the vault to your agent over MCP. Claude Code: `claude mcp add ompa-demo --env OMPA_VAULT_PATH=/absolute/path/to/ompa-demo -- uvx --from ompa@latest ompa-mcp`. Tell it "Remember that Dana wants pricing changes in writing first." In a new session ask "What does Dana want before a pricing meeting, and where is that written?"
 
 When you are done, delete the `ompa-demo` folder. Running `ompa demo --reset` also removes anything you added to it.
 

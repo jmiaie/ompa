@@ -1,45 +1,44 @@
 # OMPA
 
-**Universal AI Agent Memory Layer** — Vault · Palace · Temporal Knowledge Graph
+**Give your agent a memory it can write and cite.**
 
-[![CI](https://github.com/jmiaie/ompa/actions/workflows/ci.yml/badge.svg)](https://github.com/jmiaie/ompa/actions/workflows/ci.yml)
+A verbatim markdown vault, a temporal knowledge graph and local search, served over MCP. With an audit trail and right-to-erasure. No LLM calls to store or search.
+
 [![PyPI](https://img.shields.io/pypi/v/ompa?color=blue)](https://pypi.org/project/ompa/)
 [![Python](https://img.shields.io/pypi/pyversions/ompa)](https://pypi.org/project/ompa/)
 [![License](https://img.shields.io/pypi/l/ompa)](https://github.com/jmiaie/ompa/blob/main/LICENSE)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-listed-blueviolet?logo=modelcontextprotocol&logoColor=white)](https://registry.modelcontextprotocol.io/?q=io.github.jmiaie/ompa)
 
 ---
 
-OMPA gives any AI agent persistent memory in one `pip install`. It combines three layers:
+OMPA stores what an agent writes as markdown a person can read, and search returns the note path and the line it is on. LongMemEval-S R@5 **0.970** out of the box (keyword, no ML dependencies); **0.981** with `[semantic]` (hybrid BM25 + local MiniLM). 470 questions, 0 LLM calls. See [Benchmarks](benchmarks.md).
 
-```
-┌──────────────────────────────────────────────────────┐
-│  Layer 1: Vault  — human-navigable markdown          │
-├──────────────────────────────────────────────────────┤
-│  Layer 2: Palace — agent-accessible metadata         │
-├──────────────────────────────────────────────────────┤
-│  Layer 3: Knowledge Graph — temporal SQLite triples  │
-└──────────────────────────────────────────────────────┘
-```
-
-Verbatim storage plus local hybrid search (BM25 + embeddings). Measured on the full LongMemEval-S (n=470): R@5 **0.979** for hybrid search and **0.970** for keyword-only search. See [benchmarks/README.md](https://github.com/jmiaie/ompa/blob/main/benchmarks/README.md).
-
-## Install
+## Install or upgrade
 
 ```bash
-pip install ompa          # Core
-pip install ompa[all]     # Core + local semantic search
+uv tool install --upgrade ompa     # CLI on PATH; upgrades a previous uv tool install
+pip install -U ompa                # upgrade in the current Python environment
+uvx ompa@latest --version          # newest CLI with nothing installed
 ```
+
+`@latest` makes `uvx` check PyPI for a newer release. Pin `ompa==1.6.0` when you need a frozen install. These lines are alternatives. `uv tool install` isolates the CLI, so add a semantic extra with the same installer (`uv tool install --upgrade "ompa[semantic-lite]"`), not with a later `pip install`.
 
 ## Quick start
 
 ```bash
-ao init
-ao session-start
-ao classify "We decided to use Postgres"
-ao search "database decisions"
-ao wrap-up
+pip install ompa
+mkdir my-vault && cd my-vault && ompa init
+ompa write-note "We decided to use Postgres for sessions." --file-path work/decisions/postgres.md
+ompa search "Postgres sessions"
 ```
 
+`ompa` is the CLI and `ompa-mcp` is the MCP server. `ao` and `ao-mcp` are the same commands under their older names.
+
+MCP clients (Claude Code shown):
+
+```bash
+claude mcp add ompa --env OMPA_VAULT_PATH=$HOME/ompa-vault -- uvx --from ompa@latest ompa-mcp
+```
 
 ## Why OMPA (vs raw Obsidian)?
 
@@ -56,9 +55,9 @@ ao wrap-up
 
 ## What's next
 
-- [Locus vs OMPA](ompa-vs-locus.md) — which library to install
-- [OMPA vs raw Obsidian](why-ompa.md): what OMPA adds for an agent
 - [Quickstart guide](quickstart.md) — detailed walkthrough
+- [Install or upgrade](quickstart.md#install-or-upgrade)
 - [Lifecycle Hooks](guides/hooks.md) — wire OMPA into any agent
 - [MCP Server](guides/mcp.md) — Claude Desktop / Cursor setup
 - [API Reference](api/ompa.md) — full Python API docs
+- [Release checklist](RELEASING.md) — keep public descriptions in sync
