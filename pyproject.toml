@@ -1,6 +1,6 @@
 [project]
 name = "ompa"
-version = "1.6.0"
+version = "1.6.1"
 description = "Give your agent a memory it can write and cite"
 readme = "README.md"
 license = {text = "MIT"}

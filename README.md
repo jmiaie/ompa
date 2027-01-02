@@ -94,11 +94,11 @@ pip install -U ompa                # upgrade in the current Python environment
 uvx ompa@latest --version          # run the newest CLI with nothing installed
 ```
 
-`uv tool install --upgrade ompa`, `pip install -U ompa` and `uvx ompa@latest` were checked against PyPI for this tree (they resolve to 1.6.0). `@latest` makes `uvx` check for a newer release. Pin `ompa==1.6.0` when a frozen install matters more than picking up the next release. These three lines are alternatives: extras belong on the same installer as the CLI (`uv tool install --upgrade "ompa[semantic-lite]"`, `pip install -U "ompa[semantic]"`, or `uvx --from "ompa[semantic-lite]@latest" ompa`).
+`uv tool install --upgrade ompa`, `pip install -U ompa` and `uvx ompa@latest` install the latest published release. `@latest` makes `uvx` check for a newer release. Pin `ompa==1.6.1` when a frozen install matters more than picking up the next release. These three lines are alternatives: extras belong on the same installer as the CLI (`uv tool install --upgrade "ompa[semantic-lite]"`, `pip install -U "ompa[semantic]"`, or `uvx --from "ompa[semantic-lite]@latest" ompa`).
 
 ## Install
 
-Every client runs the same server command, `uvx --from ompa@latest ompa-mcp`, with the vault folder in the `OMPA_VAULT_PATH` environment variable. `uvx` is part of [uv](https://docs.astral.sh/uv/); it downloads and runs OMPA on demand, so there is no separate install step. `--from ompa@latest` names the package and asks `uvx` to check PyPI for a newer release; `uvx` would otherwise look for a package called `ompa-mcp`, and plain `--from ompa` can reuse a copy it downloaded earlier. Pin a version (`--from ompa==1.6.0`) when you need a frozen install. The MCP Registry listing stays pinned to the published version. The folder does not have to exist yet: the first write creates the vault structure. Use an absolute path in config files.
+Every client runs the same server command, `uvx --from ompa@latest ompa-mcp`, with the vault folder in the `OMPA_VAULT_PATH` environment variable. `uvx` is part of [uv](https://docs.astral.sh/uv/); it downloads and runs OMPA on demand, so there is no separate install step. `--from ompa@latest` names the package and asks `uvx` to check PyPI for a newer release; `uvx` would otherwise look for a package called `ompa-mcp`, and plain `--from ompa` can reuse a copy it downloaded earlier. Pin a version (`--from ompa==1.6.1`) when you need a frozen install. The MCP Registry listing stays pinned to the published version. The folder does not have to exist yet: the first write creates the vault structure. Use an absolute path in config files.
 
 | Client | How to add OMPA |
 |:---|:---|
@@ -172,7 +172,7 @@ These forms were checked against each vendor's documentation on 2026-12-11. If a
 
 **Read-only (from 1.6.0).** Add `--read-only`, or set `OMPA_MCP_READ_ONLY=1`, to serve search and lookups without any way to change a note or a fact. Writing tools are neither listed nor run, and no `acl.json` is needed. See [read-only mode](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md#read-only-mode).
 
-**Local models.** llama.cpp, LM Studio, Jan, Open WebUI and Ollama: setup, what was run and how small models did with the core tools are in the [local models guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/local-models.md). On 1.3.0, start the server from inside the vault folder; that page explains why. Release 1.3.1 removed the cause; if `uvx` already downloaded 1.3.0, run `uvx --from ompa@latest ompa-mcp` once or pin a release from 1.3.1 on, such as `ompa==1.6.0`.
+**Local models.** llama.cpp, LM Studio, Jan, Open WebUI and Ollama: setup, what was run and how small models did with the core tools are in the [local models guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/local-models.md). On 1.3.0, start the server from inside the vault folder; that page explains why. Release 1.3.1 removed the cause; if `uvx` already downloaded 1.3.0, run `uvx --from ompa@latest ompa-mcp` once or pin a release from 1.3.1 on, such as `ompa==1.6.1`.
 
 **Which folders the server opens.** Only `OMPA_VAULT_PATH` (the working directory when that is unset) and directories listed in `OMPA_VAULT_ROOTS`. A `vault_path` outside those is refused. Upgrading from a release that accepted any client path: [changelog](https://github.com/jmiaie/ompa/blob/main/CHANGELOG.md) and [MCP guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md).
 

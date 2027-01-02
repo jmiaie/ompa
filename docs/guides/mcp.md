@@ -4,7 +4,7 @@ OMPA exposes all of its capabilities as an MCP (Model Context Protocol) server w
 
 ## Setup
 
-Every client can run `uvx --from ompa@latest ompa-mcp`. `@latest` asks `uvx` to check PyPI for a newer release; pin `ompa==1.6.0` when you need a frozen install. After `pip install ompa` or `uv tool install ompa`, the same server is `ompa-mcp`.
+Every client can run `uvx --from ompa@latest ompa-mcp`. `@latest` asks `uvx` to check PyPI for a newer release; pin `ompa==1.6.1` when you need a frozen install. After `pip install ompa` or `uv tool install ompa`, the same server is `ompa-mcp`.
 
 ### Claude Desktop
 
