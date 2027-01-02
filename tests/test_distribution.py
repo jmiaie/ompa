@@ -274,6 +274,10 @@ def test_docs_home_and_quickstart_use_current_commands_and_numbers():
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert "ompa = Ompa(" not in text, rel
         assert "ao = Ompa(" in text, rel
+    desktop = (ROOT / "examples" / "mcp_desktop" / "README.md").read_text(encoding="utf-8")
+    assert "shared_vault_path" in desktop and "personal_vault_path" in desktop
+    assert "ao_search" in desktop and "vault_path" in desktop
+    assert "write or search that should use both vaults" not in desktop
     releasing = (ROOT / "docs" / "RELEASING.md").read_text(encoding="utf-8")
     for needle in (
         "server.json",

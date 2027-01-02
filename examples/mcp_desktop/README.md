@@ -120,7 +120,7 @@ pip install -U "ompa[semantic-lite]"
 }
 ```
 
-Then a write or search that should use both vaults passes those two paths, for example `ao_write` with `"shared_vault_path": "/path/to/shared-vault"` and `"personal_vault_path": "/path/to/personal-vault"`. See the [dual-vault guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/dual-vault.md) and [which directories the server will open](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md#which-directories-the-server-will-open).
+A dual-vault write passes both paths, for example `ao_write` with `"shared_vault_path": "/path/to/shared-vault"` and `"personal_vault_path": "/path/to/personal-vault"`. `ao_search` and `ao_retrieve` take only `vault_path`, so search each vault in a separate call (`"vault_path": "/path/to/shared-vault"`, then `"vault_path": "/path/to/personal-vault"`). See the [dual-vault guide](https://github.com/jmiaie/ompa/blob/main/docs/guides/dual-vault.md) and [which directories the server will open](https://github.com/jmiaie/ompa/blob/main/docs/guides/mcp.md#which-directories-the-server-will-open).
 
 ## Verifying the connection
 
